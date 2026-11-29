@@ -116,6 +116,9 @@ export default function HomePage() {
   const [adminStatus, setAdminStatus] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
+  const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
+  const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
+  const [showAllPlayers, setShowAllPlayers] = useState(false);
 
   const slugHint = useMemo(() => clubSlug.trim().toLowerCase(), [clubSlug]);
 
@@ -180,7 +183,7 @@ export default function HomePage() {
           const failedSections = await loadClubWorkspace(auth.accessToken, body.club as ClubProfile);
           if (active) setStatus(failedSections.length
             ? `وارد باشگاه شدی؛ بارگذاری این بخش‌ها ناموفق بود: ${failedSections.join("، ")}. می‌توانی بخش‌های دیگر را استفاده کنی و بعد دوباره تلاش کنی.`
-            : "خوش آمدی! اطلاعات باشگاهت بارگذاری شد.");
+            : "");
         } else if (active) {
           setStatus("ورود امن انجام شد؛ برای شروع، باشگاهت را ثبت کن.");
         }
@@ -850,16 +853,12 @@ export default function HomePage() {
                 <button type="button" onClick={saveTrainingPlan}>ذخیره برنامه</button>
                 {trainingStatus && <p className="notice" role="status">{trainingStatus}</p>}
               </div>
-              {players.length === 0 ? <p className="muted">هنوز بازیکنی در تیم اصلی ثبت نشده است. از آکادمی بازیکن جذب و ارتقا بده.</p> : <div className="prospects">
-                {players.map((player) => <article className="prospect" key={player.id}>
-                  <div><strong>{countryFlag(player.nationality_code) && <span aria-label={`پرچم ${player.nationality_code ?? ""}`} title={player.nationality_code ?? undefined}>{countryFlag(player.nationality_code)} </span>}{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential} · {player.player_class === "special" ? "ویژه" : player.player_class === "professional" ? "حرفه‌ای" : ({base:"پایه",prospect:"مستعد",elite:"نخبه"} as Record<string,string>)[player.ordinary_tier ?? "base"]}</p><small>رضایت‌نامه {Number(player.release_clause).toLocaleString("fa-IR")} سکه · آمادگی {player.fitness} · روحیه {player.morale} · {player.squad_slot?.[0] ? `ترکیب اصلی، جایگاه ${player.squad_slot[0].slot_no}` : "ذخیره"} · قرارداد تا {player.contract_until ?? "نامشخص"} · دستمزد هفتگی {Number(player.weekly_wage).toLocaleString("fa-IR")}</small>
-                    <form className="contract-form" onSubmit={(event) => renewPlayerContract(event, player.id)}>
-                      <label>تمدید تا<input required name="contractUntil" type="date" defaultValue={player.contract_until ?? ""} /></label>
-                      <label>حقوق هفتگی<input required name="weeklyWage" type="number" min={0} max={100000000} defaultValue={player.weekly_wage} /></label>
-                      <button type="submit">ثبت قرارداد</button>
-                    </form></div>
-                  <label><input type="checkbox" checked={selectedPlayerIds.includes(player.id)} onChange={(event) => setSelectedPlayerIds((ids) => event.target.checked ? [...ids, player.id] : ids.filter((id) => id !== player.id))} /> انتخاب برای ترکیب</label>
+              {players.length === 0 ? <p className="muted">هنوز بازیکنی در تیم اصلی ثبت نشده است. از آکادمی بازیکن جذب و ارتقا بده.</p> : <div className="prospects compact-list">
+                {(showAllPlayers ? players : players.slice(0, 5)).map((player) => <article className="prospect compact-player" key={player.id}>
+                  <div className="player-summary"><strong>{countryFlag(player.nationality_code)} {player.full_name}</strong><span className="player-stats"><b>⚽ {player.position}</b><b>⭐ {player.overall}</b><b>📈 {player.potential}</b><b>⚡ {player.fitness}</b></span></div>
+                  <div className="player-actions"><label className="lineup-check"><input type="checkbox" checked={selectedPlayerIds.includes(player.id)} onChange={(event) => setSelectedPlayerIds((ids) => event.target.checked ? [...ids, player.id] : ids.filter((id) => id !== player.id))} /> ترکیب</label><button type="button" className="secondary-button" onClick={() => setSelectedPlayer(player)}>جزئیات</button></div>
                 </article>)}
+                {players.length > 5 && <button type="button" className="secondary-button list-toggle" onClick={() => setShowAllPlayers((value) => !value)}>{showAllPlayers ? "نمایش کمتر" : `نمایش همهٔ ${players.length} بازیکن`}</button>}
               </div>}
               {contractStatus && <p className="notice" role="status">{contractStatus}</p>}
               <p className="muted">انتخاب‌شده: {selectedPlayerIds.length} از ۱۱</p>
@@ -901,7 +900,7 @@ export default function HomePage() {
               <h3>بازیکنان قابل فروش</h3>
               {players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).length === 0 ? <p className="muted">بازیکن قابل فروش دیگری ندارید.</p> : <div className="prospects">{players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).map((player) => <article className="prospect" key={player.id}><div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div><label>قیمت فروش<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label><button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>ثبت آگهی</button></article>)}</div>}
               <h3>آگهی‌های بازار</h3>
-              {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects">{marketListings.map((listing) => <article className="prospect" key={listing.id}><div><strong>{countryFlag(listing.player.nationality_code) && <span aria-label={`پرچم ${listing.player.nationality_code ?? ""}`} title={listing.player.nationality_code ?? undefined}>{countryFlag(listing.player.nationality_code)} </span>}{listing.player.full_name}</strong><p>{listing.player.position} · قدرت {listing.player.overall} · پتانسیل {listing.player.potential}</p><small>باشگاه فروشنده: {listing.seller.name}</small><p>قیمت: {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید بازیکن"}</button></article>)}</div>}
+              {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.slice(0, 8).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
               {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
             </section>
             <section hidden={activeTab !== "market"} className="academy" aria-labelledby="staff-heading">
@@ -977,6 +976,8 @@ export default function HomePage() {
           </div>
         )}
         {status && <p className="notice" role="status">{status}</p>}
+        {selectedPlayer && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedPlayer(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="player-detail-title" onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setSelectedPlayer(null)} aria-label="بستن">×</button><h2 id="player-detail-title">{countryFlag(selectedPlayer.nationality_code)} {selectedPlayer.full_name}</h2><div className="detail-grid"><span>⚽ پست<strong>{selectedPlayer.position}</strong></span><span>⭐ قدرت<strong>{selectedPlayer.overall}</strong></span><span>📈 پتانسیل<strong>{selectedPlayer.potential}</strong></span><span>⚡ آمادگی<strong>{selectedPlayer.fitness}</strong></span><span>💚 روحیه<strong>{selectedPlayer.morale}</strong></span><span>🪙 رضایت‌نامه<strong>{Number(selectedPlayer.release_clause).toLocaleString("fa-IR")}</strong></span></div><p className="muted">قرارداد: {selectedPlayer.contract_until ?? "نامشخص"} · دستمزد هفتگی: {Number(selectedPlayer.weekly_wage).toLocaleString("fa-IR")} سکه</p><form className="contract-form" onSubmit={(event) => { void renewPlayerContract(event, selectedPlayer.id); }}><label>تمدید تا<input required name="contractUntil" type="date" defaultValue={selectedPlayer.contract_until ?? ""} /></label><label>حقوق هفتگی<input required name="weeklyWage" type="number" min={0} max={100000000} defaultValue={selectedPlayer.weekly_wage} /></label><button type="submit">ثبت قرارداد</button></form></section></div>}
+        {selectedMarketListing && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedMarketListing(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="market-detail-title" onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setSelectedMarketListing(null)} aria-label="بستن">×</button><h2 id="market-detail-title">{countryFlag(selectedMarketListing.player.nationality_code)} {selectedMarketListing.player.full_name}</h2><div className="detail-grid"><span>⚽ پست<strong>{selectedMarketListing.player.position}</strong></span><span>⭐ قدرت<strong>{selectedMarketListing.player.overall}</strong></span><span>📈 پتانسیل<strong>{selectedMarketListing.player.potential}</strong></span><span>🪙 قیمت<strong>{Number(selectedMarketListing.asking_price).toLocaleString("fa-IR")}</strong></span></div><p className="muted">فروشنده: {selectedMarketListing.seller.name}</p><button type="button" disabled={marketBusy || selectedMarketListing.seller.id === clubId} onClick={() => { void buyListing(selectedMarketListing.id); setSelectedMarketListing(null); }}>{selectedMarketListing.seller.id === clubId ? "آگهی شما" : "خرید بازیکن"}</button></section></div>}
         {session && !clubId && <p className="muted">ورود انجام شده؛ ثبت باشگاه در حال تکمیل است.</p>}
         <footer>اطلاعات ورود فقط در سرور اعتبارسنجی می‌شود.</footer>
       </section>
@@ -984,9 +985,34 @@ export default function HomePage() {
         :global(*) { box-sizing: border-box; }
         :global(body) { margin: 0; background: #0b1220; color: #edf2f7; font-family: Tahoma, Arial, sans-serif; }
         .page { height: 100dvh; min-height: 0; display: flex; justify-content: center; overflow: hidden; padding: 8px 8px calc(76px + env(safe-area-inset-bottom)); background: radial-gradient(ellipse at 50% 0%, #173b6d 0%, #0b1220 52%); }
-        .panel { width: min(100%, 560px); height: 100%; min-height: 0; border: 1px solid #263d5c; border-radius: 24px; background: linear-gradient(180deg, #12243b 0%, #101a2a 100%); padding: 12px; box-shadow: 0 24px 70px #0005; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; } .panel::-webkit-scrollbar { display:none; } .panel > header { padding:4px 8px 8px; margin-bottom:8px; } .panel > header h1 { font-size:24px; } .panel > header .subtitle { display:none; } [hidden] { display:none !important; }
+        .panel { width: min(100%, 560px); height: 100%; min-height: 0; border: 1px solid #263d5c; border-radius: 24px; background: linear-gradient(180deg, #12243b 0%, #101a2a 100%); padding: 12px; box-shadow: 0 24px 70px #0005; overflow: hidden; display:flex; flex-direction:column; } .panel > header { padding:4px 8px 8px; margin-bottom:8px; } .panel > header h1 { font-size:24px; } .panel > header .subtitle { display:none; } [hidden] { display:none !important; }
         header { margin-bottom: 16px; padding: 12px 10px 16px; border-bottom: 1px solid #2b4261; }
         .game-dashboard { margin: 12px 0 24px; }
+        .panel > .success { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+        .panel > .success > p { display:none; }
+        .panel > .success > h2 { display:none; }
+        .panel > .success > .game-dashboard { flex:1; min-height:0; overflow:hidden; margin:4px 0 0; }
+        .panel > .success > .game-bottom-nav { flex-shrink:0; }
+        .compact-list { gap:6px; }
+        .compact-player { min-height:62px; padding:8px 10px; gap:8px; }
+        .player-summary { min-width:0; display:grid; gap:5px; }
+        .player-summary strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .player-stats { display:flex; flex-wrap:wrap; gap:8px; color:#b9cce3; font-size:11px; }
+        .player-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+        .lineup-check { display:flex; align-items:center; gap:4px; font-size:10px; }
+        .lineup-check input { width:16px; height:16px; }
+        .secondary-button { background:#284767; border:1px solid #52749b; padding:8px 10px; font-size:11px; white-space:nowrap; }
+        .list-toggle { width:100%; }
+        .modal-backdrop { position:fixed; z-index:50; inset:0; display:grid; place-items:center; padding:18px; background:#020814c9; backdrop-filter:blur(8px); animation:tab-enter .18s ease-out both; }
+        .detail-modal { position:relative; width:min(100%,420px); max-height:min(82dvh,680px); overflow:auto; padding:22px; border:1px solid #4a6e96; border-radius:22px; background:linear-gradient(160deg,#193554,#0e1a2b); box-shadow:0 25px 80px #000b; }
+        .detail-modal h2 { margin:0 32px 18px 0; font-size:20px; }
+        .modal-close { position:absolute; top:10px; left:10px; width:34px; height:34px; margin:0; padding:0; border-radius:50%; background:#ffffff18; font-size:24px; }
+        .detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+        .detail-grid span { display:grid; gap:5px; padding:12px; border-radius:12px; background:#0b1728; color:#9fc4ec; font-size:12px; }
+        .detail-grid strong { color:#fff; font-size:17px; }
+        .contract-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+        .contract-form button { grid-column:1/-1; }
+        .game-dashboard { display:flex; flex-direction:column; }
         .club-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid #36577e; border-radius:18px; background:linear-gradient(120deg,#173b6d,#17243c); }
         .club-topline h2 { margin:6px 0 2px; font-size:20px; }
         .club-topline p { margin:0; color:#b9cbe0; font-size:12px; }
