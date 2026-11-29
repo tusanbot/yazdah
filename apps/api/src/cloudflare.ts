@@ -261,6 +261,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
     "GET /clubs/me/matches", "GET /clubs/me/missions", "GET /clubs/me/academy",
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
+    "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
   ]);
   if (!nativePaths.has(method + " " + path)) return null;
@@ -364,6 +365,59 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       }
       return addCors(json({ academy: academy.data ?? { enabled: false, academy_level: 1, capacity: 5, last_intake_month: null },
         intake: intake.data, prospects: prospects.data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/shop") {
+      const [catalog, facilities, inventory, packs, economy] = await Promise.all([
+        supabase.from("shop_catalog").select("item_key,category,title,description,base_price,max_level,effect_profile").eq("active", true).order("category").order("base_price"),
+        supabase.from("club_facilities").select("facility_key,level").eq("club_id", clubId),
+        supabase.from("club_inventory").select("item_key,quantity").eq("club_id", clubId),
+        supabase.from("special_player_packs").select("pack_key,title,price,active").eq("active", true).order("price"),
+        supabase.from("club_economy").select("balance").eq("club_id", clubId).single(),
+      ]);
+      const error = catalog.error ?? facilities.error ?? inventory.error ?? packs.error ?? economy.error;
+      if (error) { logSupabaseError("miniapp.shop", error); return addCors(json({ error: "shop_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ catalog: catalog.data ?? [], facilities: facilities.data ?? [], inventory: inventory.data ?? [], packs: packs.data ?? [], balance: economy.data.balance }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/special-player-packs") {
+      const [packs, economy] = await Promise.all([
+        supabase.from("special_player_packs").select("pack_key,title,price,active").eq("active", true).order("price"),
+        supabase.from("club_economy").select("balance").eq("club_id", clubId).single(),
+      ]);
+      if (packs.error || economy.error) { logSupabaseError("miniapp.special_packs", packs.error ?? economy.error); return addCors(json({ error: "special_packs_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ packs: packs.data ?? [], balance: economy.data.balance }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/shop/purchase") {
+      const { itemKey, idempotencyKey } = body;
+      if (typeof itemKey !== "string" || !/^[a-z0-9_]{2,60}$/.test(itemKey) || typeof idempotencyKey !== "string" || idempotencyKey.trim().length < 1 || idempotencyKey.trim().length > 160) {
+        return addCors(json({ error: "shop_input_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("purchase_club_shop_item", { p_club_id: clubId, p_item_key: itemKey, p_idempotency_key: idempotencyKey.trim() });
+      if (error) {
+        logSupabaseError("miniapp.shop.purchase", error);
+        if (error.code === "22023") return addCors(json({ error: error.message.includes("max_level") ? "shop_facility_max_level" : "shop_insufficient_funds" }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "shop_item_unavailable" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "shop_purchase_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ purchase: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/special-player-packs/open") {
+      const { packKey, idempotencyKey } = body;
+      if (typeof packKey !== "string" || !["epic", "legendary", "iconic"].includes(packKey) || typeof idempotencyKey !== "string" || idempotencyKey.trim().length < 1 || idempotencyKey.trim().length > 160) {
+        return addCors(json({ error: "special_pack_input_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("open_special_player_pack", { p_user_id: userId, p_club_id: clubId, p_pack_key: packKey, p_idempotency_key: idempotencyKey.trim() });
+      if (error) {
+        logSupabaseError("miniapp.special_packs.open", error);
+        if (error.code === "22023") return addCors(json({ error: "special_pack_input_invalid" }, 400), request, allowedOrigins);
+        if (error.code === "42501") return addCors(json({ error: "club_owner_required" }, 403), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: error.message.includes("pool_empty") ? "special_pack_pool_empty" : "special_pack_unavailable" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "special_pack_open_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ opening: Array.isArray(data) ? data[0] : data }), request, allowedOrigins);
     }
 
     if (method === "GET" && path === "/clubs/me/staff") {
