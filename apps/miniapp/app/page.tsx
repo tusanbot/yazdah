@@ -1105,32 +1105,82 @@ export default function HomePage() {
               <button type="button" disabled={lineupBusy || selectedPlayerIds.length !== 11} onClick={saveLineup}>{lineupBusy ? "در حال ذخیره…" : "ذخیره ترکیب اصلی"}</button>
               {lineupStatus && <p className="notice" role="status">{lineupStatus}</p>}
             </section>
-            <section hidden={activeTab !== "matches"} className="academy" aria-labelledby="matches-heading">
-              <h2 id="matches-heading">مسابقات باشگاه</h2>
-              <p className="muted">برنامه و نتایج مسابقات باشگاه. نتیجه فقط پس از زمان شروع و در سرور ثبت می‌شود.</p>
-              {matches.length === 0 ? <p className="muted">هنوز مسابقه‌ای برای باشگاه برنامه‌ریزی نشده است.</p> : <div className="prospects">
-                {matches.slice(0, 5).map((match) => {
-                  const home = match.home_club_id === clubId;
-                  const opponentId = home ? match.away_club_id : match.home_club_id;
-                  const result = match.home_score === null || match.away_score === null ? "در انتظار برگزاری" : home ? `${match.home_score} - ${match.away_score}` : `${match.away_score} - ${match.home_score}`;
-                  const canResolve = match.status === "scheduled" && new Date(match.kickoff_at).getTime() <= Date.now();
-                  return <article className="prospect" key={match.id}>
-                    <div><strong>{match.competition?.name ?? "مسابقه دوستانه"}</strong><p>{home ? "میزبان" : "میهمان"} · حریف: {opponentId.slice(0, 8)}</p><small>{new Date(match.kickoff_at).toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" })} · {result}</small></div>
-                    <div className="actions">
-                      {match.competition_id && <button type="button" disabled={standingsBusyId === match.competition_id} onClick={() => loadStandings(match.competition_id!)}>{standingsBusyId === match.competition_id ? "در حال بارگذاری…" : "جدول رقابت"}</button>}
-                      {canResolve && <button type="button" disabled={matchBusyId === match.id} onClick={() => resolveMatch(match.id)}>{matchBusyId === match.id ? "در حال ثبت…" : "ثبت نتیجه"}</button>}
-                    </div>
-                    {match.competition_id && standings[match.competition_id] && <div className="standings">
-                      <strong>جدول رقابت</strong>
-                      <ol>{standings[match.competition_id].map((entry) => <li key={entry.club_id}>
-                        <span>{entry.club?.name ?? entry.club_id.slice(0, 8)}</span>
-                        <small>{entry.points} امتیاز · {entry.played} بازی · {entry.wins} برد · {entry.draws} مساوی · {entry.losses} باخت · تفاضل {entry.goals_for - entry.goals_against}</small>
-                      </li>)}</ol>
-                    </div>}
-                  </article>;
-                })}
+            <section hidden={activeTab !== "matches"} className="academy league-workspace" aria-labelledby="matches-heading">
+              <h2 id="matches-heading">🏆 لیگ‌ها و مسابقات</h2>
+              <div className="league-tier-banner">
+                <div><span className="club-level">سطح فعلی باشگاه</span><strong>{leagueData?.tier?.name ?? "لیگ پایه"}</strong><small>مسابقات هر روز ساعت {leagueData?.settings?.kickoffTime ?? "۲۰:۰۰"} به وقت ایران</small></div>
+                <span className="league-emblem">🏆</span>
+              </div>
+              <nav className="section-subnav league-subnav" aria-label="بخش‌های لیگ">
+                <button type="button" className={leagueSubTab === "overview" ? "active" : ""} onClick={() => setLeagueSubTab("overview")}>نمای کلی</button>
+                <button type="button" className={leagueSubTab === "table" ? "active" : ""} onClick={() => setLeagueSubTab("table")}>جدول</button>
+                <button type="button" className={leagueSubTab === "schedule" ? "active" : ""} onClick={() => setLeagueSubTab("schedule")}>بازی‌ها</button>
+                <button type="button" className={leagueSubTab === "scorers" ? "active" : ""} onClick={() => setLeagueSubTab("scorers")}>گلزنان</button>
+                <button type="button" className={leagueSubTab === "players" ? "active" : ""} onClick={() => setLeagueSubTab("players")}>بهترین‌ها</button>
+              </nav>
+              {leagueSubTab === "overview" && <>
+                {leagueBusy ? <p className="muted">در حال دریافت وضعیت لیگ…</p> : <>
+                  {leagueData?.currentSeason ? <article className="prospect league-status-card">
+                    <div><strong>⚽ {leagueData.currentSeason.name}</strong><p>فصل {Number(leagueData.currentSeason.seasonNo).toLocaleString("fa-IR")} · ۸ باشگاه · ۱۴ هفته</p><small>لیگ فعال است؛ مسابقات طبق برنامه به‌صورت خودکار برگزار می‌شوند.</small></div>
+                    {(() => {
+                      const next = leagueData.matches.filter((m) => (m.homeClubId === clubId || m.awayClubId === clubId) && m.status === "scheduled").sort((a,b) => a.kickoffAt.localeCompare(b.kickoffAt))[0];
+                      return next ? <div className="next-fixture"><b>بازی بعدی</b><strong>{next.homeClubName} - {next.awayClubName}</strong><small>{new Date(next.kickoffAt).toLocaleString("fa-IR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"})}</small></div> : <small>تمام مسابقات این فصل برگزار شده‌اند.</small>;
+                    })()}
+                  </article> : leagueData?.queue?.status === "waiting" ? <article className="prospect league-status-card">
+                    <strong>⏳ باشگاه در صف انتظار لیگ قرار دارد</strong>
+                    <p>جایگاه شما: {leagueData.queue.position.toLocaleString("fa-IR")} · تعداد منتظران: {leagueData.queue.waitingCount.toLocaleString("fa-IR")} از ۸ تیم</p>
+                    <div className="league-progress"><span style={{width: String(Math.min(100,(leagueData.queue.waitingCount/8)*100))+"%"}} /></div>
+                    <small>با تکمیل ۸ تیم در سطح {leagueData.tier?.name ?? "پایه"}، لیگ با شناسه مستقل تشکیل و برنامه بازی‌ها اعلام می‌شود.</small>
+                  </article> : <article className="prospect league-status-card">
+                    <strong>🚀 ورود به رقابت‌های هرمی یازده</strong>
+                    <p>برای تشکیل هر لیگ باید دقیقاً ۸ باشگاه در صف همان سطح ثبت‌نام کنند. تا آن زمان ثبت‌نام‌ها به‌ترتیب در صف باقی می‌مانند.</p>
+                    <div className="player-stats"><b>🏅 سطح شروع: {leagueData?.tier?.name ?? "پایه"}</b><b>👥 ظرفیت هر لیگ: ۸ تیم</b></div>
+                    <button type="button" disabled={leagueJoinBusy || !session} onClick={joinLeague}>{leagueJoinBusy ? "در حال ثبت‌نام…" : "ثبت‌نام در لیگ"}</button>
+                  </article>}
+                  {leagueData?.currentSeason && <div className="league-quick-table">
+                    <strong>جدول فعلی</strong>
+                    {leagueData.standings.slice(0,4).map((entry,index)=><div className="league-table-row" key={entry.clubId}><b>{(index+1).toLocaleString("fa-IR")}</b><span>{entry.clubName}</span><strong>{entry.points.toLocaleString("fa-IR")} امتیاز</strong></div>)}
+                    <button type="button" className="secondary-button" onClick={()=>setLeagueSubTab("table")}>مشاهده جدول کامل</button>
+                  </div>}
+                  <p className="muted league-promotion-note">صعود: دو تیم اول هر لیگ · سقوط: دو تیم پایین · در سطح پایه و قهرمانان صعود یا سقوط انجام نمی‌شود.</p>
+                </>}
+              </>}
+              {leagueSubTab === "table" && <div className="league-table">
+                <h3>جدول رده‌بندی {leagueData?.currentSeason ? "· "+leagueData.currentSeason.name : ""}</h3>
+                {!leagueData?.standings.length ? <p className="muted">جدول پس از تشکیل لیگ نمایش داده می‌شود.</p> : <>
+                  <div className="league-table-head"><span>رتبه</span><span>باشگاه</span><span>بازی</span><span>تفاضل</span><b>امتیاز</b></div>
+                  {leagueData.standings.map((entry,index)=><div className={entry.clubId===clubId?"league-table-row mine":"league-table-row"} key={entry.clubId}>
+                    <b>{(index+1).toLocaleString("fa-IR")}</b><span>{entry.clubName}</span><small>{entry.played.toLocaleString("fa-IR")}</small><small>{entry.goalDifference.toLocaleString("fa-IR")}</small><strong>{entry.points.toLocaleString("fa-IR")}</strong>
+                  </div>)}
+                  <small className="muted">دو رده اول صعود · دو رده آخر سقوط</small>
+                </>}
               </div>}
+              {leagueSubTab === "schedule" && <div className="league-schedule">
+                <h3>برنامه و نتایج مسابقات</h3>
+                {leagueData?.currentSeason ? <>
+                  <div className="league-round-switch"><button type="button" disabled={leagueRound<=1} onClick={()=>setLeagueRound((n)=>Math.max(1,n-1))}>هفته قبل</button><strong>هفته {leagueRound.toLocaleString("fa-IR")} از ۱۴</strong><button type="button" disabled={leagueRound>=14} onClick={()=>setLeagueRound((n)=>Math.min(14,n+1))}>هفته بعد</button></div>
+                  {leagueData.matches.filter((match)=>match.round===leagueRound).map((match)=><article className="prospect league-fixture" key={match.id}>
+                    <small>{new Date(match.kickoffAt).toLocaleDateString("fa-IR",{dateStyle:"medium",timeZone:"Asia/Tehran"})}</small>
+                    <strong>{match.homeClubName}</strong><b>{match.status==="completed" ? String(match.homeScore)+" - "+String(match.awayScore) : "- : -"}</b><strong>{match.awayClubName}</strong>
+                  </article>)}
+                </> : <p className="muted">با تشکیل لیگ، برنامه کامل ۱۴ هفته‌ای در این بخش قرار می‌گیرد.</p>}
+              </div>}
+              {leagueSubTab === "scorers" && <div className="league-table">
+                <h3>🥅 بهترین گلزنان لیگ</h3>
+                {!leagueData?.topScorers.length ? <p className="muted">پس از برگزاری مسابقات، آمار گلزنان ثبت می‌شود.</p> : leagueData.topScorers.slice(0,8).map((player,index)=><div className="league-table-row" key={player.playerId}><b>{(index+1).toLocaleString("fa-IR")}</b><span>{player.playerName}<small>{player.clubName}</small></span><strong>{player.goals.toLocaleString("fa-IR")} گل</strong></div>)}
+              </div>}
+              {leagueSubTab === "players" && <div className="league-table">
+                <h3>⭐ بهترین بازیکنان لیگ</h3>
+                {!leagueData?.bestPlayers.length ? <p className="muted">رتبه‌بندی بازیکنان پس از شروع مسابقات شکل می‌گیرد.</p> : leagueData.bestPlayers.slice(0,8).map((player,index)=><div className="league-table-row" key={player.playerId}><b>{(index+1).toLocaleString("fa-IR")}</b><span>{player.playerName}<small>{player.clubName} · {player.goals.toLocaleString("fa-IR")} گل</small></span><strong>{Number(player.averageRating).toLocaleString("fa-IR",{maximumFractionDigits:2})}</strong></div>)}
+              </div>}
+              {leagueStatus && <p className="notice" role="status">{leagueStatus}</p>}
               {matchStatus && <p className="notice" role="status">{matchStatus}</p>}
+              {matches.some((match)=>!match.competition_id) && <div className="league-other-matches"><h3>مسابقات دوستانه</h3>
+                {matches.filter((match)=>!match.competition_id).slice(0,3).map((match)=><article className="prospect compact-player" key={match.id}>
+                  <span>{match.competition?.name ?? "مسابقه دوستانه"} · {new Date(match.kickoff_at).toLocaleDateString("fa-IR")}</span>
+                  <button type="button" disabled={matchBusyId===match.id} onClick={()=>resolveMatch(match.id)}>ثبت نتیجه</button>
+                </article>)}
+              </div>}
             </section>
             <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
               <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => setMarketSubTab("browse")}>🔎 بازار</button>
