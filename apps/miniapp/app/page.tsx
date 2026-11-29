@@ -28,6 +28,8 @@ type SquadPlayer = { id: string; full_name: string; nationality_code: string | n
 type StaffMember = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number; generated_source: string; effect_profile: Record<string, number>; contract_until: string | null; released_at: string | null };
 type AcademyProspect = { id: string; full_name: string; birth_date: string; nationality_code: string | null; position: string; potential: number; current_rating: number; development: number; status: "training" | "promoted" | "released" | "sold" | "loaned"; created_at: string; transfer_value: number };
 type AcademyConfig = { enabled: boolean; academy_level: number; capacity: number; last_intake_month: string | null };
+type AcademyOffer = { id: string; prospect_id: string; offer_type: "sale" | "loan"; asking_price: number; loan_days: number | null; player: { id: string; full_name: string; position: string; current_rating: number; potential: number; nationality_code: string | null } | null; seller: { id: string; name: string; slug: string } | null };
+type AcademyLoan = { id: string; prospect_id: string; lender_club_id: string; borrower_club_id: string; ends_at: string; status: string; player: { id: string; full_name: string; position: string; current_rating: number; potential: number } | null };
 type ShopItem = { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; max_level: number; effect_profile: Record<string, number> };
 type ShopPack = { pack_key: "epic" | "legendary" | "iconic"; title: string; price: number; active: boolean };
 type ShopFacility = { facility_key: string; level: number };
@@ -78,6 +80,9 @@ export default function HomePage() {
   const [academyGrowth, setAcademyGrowth] = useState(0);
   const [academyBusy, setAcademyBusy] = useState(false);
   const [academyStatus, setAcademyStatus] = useState("");
+  const [academyOffers, setAcademyOffers] = useState<AcademyOffer[]>([]);
+  const [academyLoans, setAcademyLoans] = useState<AcademyLoan[]>([]);
+  const [academyLoanDays, setAcademyLoanDays] = useState(14);
   const [players, setPlayers] = useState<SquadPlayer[]>([]);
   const [trainingPlan, setTrainingPlan] = useState("balanced");
   const [trainingStatus, setTrainingStatus] = useState("");
@@ -637,6 +642,8 @@ export default function HomePage() {
     if (!response.ok) throw new Error(body.error ?? "بارگذاری آکادمی ناموفق بود.");
     setAcademy(body.academy as AcademyConfig);
     setProspects(body.prospects as AcademyProspect[]);
+    setAcademyOffers((body.offers ?? []) as AcademyOffer[]);
+    setAcademyLoans((body.loans ?? []) as AcademyLoan[]);
     setAcademyIntake(Number(body.intake?.created ?? 0));
     setAcademyGrowth(Number(body.intake?.growth ?? 0));
   }
@@ -782,6 +789,60 @@ export default function HomePage() {
     } finally {
       setStaffBusy(false);
     }
+  }
+
+  async function createAcademyOffer(prospectId: string, offerType: "sale" | "loan") {
+    if (!session) return;
+    const rawPrice = marketPrices[`academy:${prospectId}`] ?? "";
+    const askingPrice = Number(rawPrice);
+    if (!Number.isSafeInteger(askingPrice) || askingPrice < 1) {
+      setAcademyStatus("مبلغ پیشنهادی معتبر نیست.");
+      return;
+    }
+    setAcademyBusy(true); setAcademyStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/academy/offers`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ academyPlayerId: prospectId, offerType, askingPrice, loanDays: offerType === "loan" ? academyLoanDays : null }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "academy_offer_already_listed" ? "این استعداد قبلاً در بازار عرضه شده است." : body.error ?? "ثبت پیشنهاد ناموفق بود.");
+      await loadAcademy(session.accessToken);
+      setAcademyStatus(offerType === "sale" ? "استعداد در فهرست فروش بازار قرار گرفت." : "پیشنهاد قرض‌دادن استعداد ثبت شد.");
+    } catch (error) { setAcademyStatus(error instanceof Error ? error.message : "ثبت پیشنهاد ناموفق بود."); }
+    finally { setAcademyBusy(false); }
+  }
+
+  async function acceptAcademyOffer(offer: AcademyOffer) {
+    if (!session) return;
+    setAcademyBusy(true); setAcademyStatus("");
+    try {
+      const response = await fetch(offer.offer_type === "sale" ? `${API_URL}/market/academy/buy` : `${API_URL}/market/academy/loan`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ listingId: offer.id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه کافی نیست." : body.error ?? "انجام معامله ناموفق بود.");
+      await Promise.all([loadAcademy(session.accessToken), refreshClubProfile()]);
+      setAcademyStatus(offer.offer_type === "sale" ? "استعداد به باشگاه شما منتقل شد." : "استعداد با قرارداد قرضی به باشگاه شما پیوست.");
+    } catch (error) { setAcademyStatus(error instanceof Error ? error.message : "انجام معامله ناموفق بود."); }
+    finally { setAcademyBusy(false); }
+  }
+
+  async function returnAcademyLoan(loanId: string) {
+    if (!session) return;
+    setAcademyBusy(true); setAcademyStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/academy/loans/return`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ loanId }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "academy_loan_not_due" ? "بازیکن تا پایان مدت قرارداد قابل بازگرداندن نیست." : body.error ?? "بازگرداندن بازیکن ناموفق بود.");
+      await loadAcademy(session.accessToken);
+      setAcademyStatus("بازیکن به باشگاه اصلی بازگشت.");
+    } catch (error) { setAcademyStatus(error instanceof Error ? error.message : "بازگرداندن بازیکن ناموفق بود."); }
+    finally { setAcademyBusy(false); }
   }
 
   async function promoteProspect(prospectId: string) {
@@ -1129,9 +1190,30 @@ export default function HomePage() {
                       <strong>{countryFlag(prospect.nationality_code)} {prospect.full_name}</strong>
                       <span className="player-stats"><b>⚽ {prospect.position}</b><b>⭐ {prospect.current_rating}</b><b>📈 {prospect.potential}</b><b>🎂 {new Date(prospect.birth_date).toLocaleDateString("fa-IR")}</b></span>
                     </div>
-                    <div className="player-actions"><button type="button" className="secondary-button" disabled={academyBusy} onClick={() => promoteProspect(prospect.id)}>ارتقا</button></div>
+                    <div className="player-actions">
+                      <button type="button" className="secondary-button" disabled={academyBusy} onClick={() => promoteProspect(prospect.id)}>ارتقا به تیم اصلی</button>
+                      <input aria-label={`قیمت پیشنهادی ${prospect.full_name}`} type="number" min="1" placeholder="مبلغ سکه" value={marketPrices[`academy:${prospect.id}`] ?? ""} onChange={(event) => setMarketPrices((values) => ({ ...values, [`academy:${prospect.id}`]: event.target.value }))} />
+                      <button type="button" disabled={academyBusy} onClick={() => createAcademyOffer(prospect.id, "sale")}>عرضه برای فروش</button>
+                      <select aria-label="مدت قرض" value={academyLoanDays} onChange={(event) => setAcademyLoanDays(Number(event.target.value))}><option value={7}>۷ روز</option><option value={14}>۱۴ روز</option><option value={30}>۳۰ روز</option></select>
+                      <button type="button" disabled={academyBusy} onClick={() => createAcademyOffer(prospect.id, "loan")}>پیشنهاد قرض</button>
+                    </div>
                   </article>)}
                 </div>}
+                {academyOffers.length > 0 && <><h3>بازار استعدادها</h3><div className="prospects compact-list">
+                  {academyOffers.slice(0, 5).map((offer) => <article className="prospect compact-player" key={offer.id}>
+                    <div className="player-summary"><strong>{countryFlag(offer.player?.nationality_code)} {offer.player?.full_name ?? "استعداد آکادمی"}</strong>
+                      <span className="player-stats"><b>{offer.offer_type === "sale" ? "انتقال قطعی" : `قرضی · ${offer.loan_days} روز`}</b><b>⭐ {offer.player?.current_rating ?? "—"}</b><b>📈 {offer.player?.potential ?? "—"}</b><b>🪙 {Number(offer.asking_price).toLocaleString("fa-IR")}</b></span>
+                      <small>باشگاه عرضه‌کننده: {offer.seller?.name ?? "نامشخص"}</small></div>
+                    <button type="button" disabled={academyBusy || (clubProfile?.economy.balance ?? 0) < offer.asking_price} onClick={() => acceptAcademyOffer(offer)}>{offer.offer_type === "sale" ? "خرید" : "قرض‌گرفتن"}</button>
+                  </article>)}
+                </div></>}
+                {academyLoans.length > 0 && <><h3>قراردادهای قرضی فعال</h3><div className="prospects compact-list">
+                  {academyLoans.map((loan) => <article className="prospect compact-player" key={loan.id}>
+                    <div className="player-summary"><strong>{loan.player?.full_name ?? "بازیکن قرضی"}</strong><small>پایان قرارداد: {new Date(loan.ends_at).toLocaleDateString("fa-IR")}</small></div>
+                    {loan.borrower_club_id === clubProfile?.id && <button type="button" disabled={academyBusy} onClick={() => returnAcademyLoan(loan.id)}>بازگشت زودتر</button>}
+                    {loan.lender_club_id === clubProfile?.id && <small>بازگشت خودکار در موعد قرارداد</small>}
+                  </article>)}
+                </div></>}
               </>}
               {academyStatus && <p className="notice" role="status">{academyStatus}</p>}
             </section>

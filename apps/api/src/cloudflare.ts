@@ -823,20 +823,31 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     }
 
     if (method === "GET" && path === "/clubs/me/academy") {
+      const returned = await supabase.rpc("return_due_academy_loans");
+      if (returned.error) logSupabaseError("miniapp.academy.return_due", returned.error);
       const intake = await supabase.rpc("refresh_academy_intake", { p_club_id: clubId });
       if (intake.error) { logSupabaseError("miniapp.academy.intake", intake.error); return addCors(json({ error: "academy_intake_failed" }, 500), request, allowedOrigins); }
-      const [academy, prospects] = await Promise.all([
+      const [academy, prospects, offers, loans] = await Promise.all([
         supabase.from("club_academies").select("enabled,academy_level,capacity,last_intake_month").eq("club_id", clubId).maybeSingle(),
-        supabase.from("academy_players").select("id,full_name,birth_date,nationality_code,position,potential,current_rating,development,status,created_at,transfer_value")
+        supabase.from("academy_players").select("id,full_name,birth_date,nationality_code,position,potential,current_rating,development,status,created_at,transfer_value,target_club_id,loan_until")
           .eq("club_id", clubId).order("created_at", { ascending: false }).limit(100),
+        supabase.from("academy_transfer_listings")
+          .select("id,prospect_id,offer_type,asking_price,loan_days,created_at,player:academy_players(id,full_name,position,current_rating,potential,nationality_code),seller:clubs!academy_transfer_listings_seller_club_id_fkey(id,name,slug)")
+          .eq("status", "listed").neq("seller_club_id", clubId).order("created_at", { ascending: false }).limit(20),
+        supabase.from("academy_player_loans")
+          .select("id,prospect_id,lender_club_id,borrower_club_id,ends_at,status,player:academy_players(id,full_name,position,current_rating,potential)")
+          .eq("status", "active").or("lender_club_id.eq." + clubId + ",borrower_club_id.eq." + clubId).order("ends_at").limit(20),
       ]);
-      if (academy.error || prospects.error) {
+      const error = academy.error ?? prospects.error ?? offers.error ?? loans.error;
+      if (error) {
         if (academy.error) logSupabaseError("miniapp.academy.config", academy.error);
         if (prospects.error) logSupabaseError("miniapp.academy.players", prospects.error);
+        if (offers.error) logSupabaseError("miniapp.academy.market", offers.error);
+        if (loans.error) logSupabaseError("miniapp.academy.loans", loans.error);
         return addCors(json({ error: "academy_load_failed" }, 500), request, allowedOrigins);
       }
       return addCors(json({ academy: academy.data ?? { enabled: false, academy_level: 1, capacity: 5, last_intake_month: null },
-        intake: intake.data, prospects: prospects.data ?? [] }), request, allowedOrigins);
+        intake: intake.data, prospects: prospects.data ?? [], offers: offers.data ?? [], loans: loans.data ?? [] }), request, allowedOrigins);
     }
 
     if (method === "GET" && path === "/clubs/me/shop") {
@@ -965,6 +976,67 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         return addCors(json({ error: "academy_upgrade_failed" }, 500), request, allowedOrigins);
       }
       return addCors(json({ academy: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/academy/offers") {
+      const { academyPlayerId, offerType, askingPrice, loanDays } = body;
+      if (typeof academyPlayerId !== "string" || !uuid.test(academyPlayerId) ||
+          !["sale", "loan"].includes(String(offerType)) || !Number.isSafeInteger(askingPrice) ||
+          (askingPrice as number) < 1 || (askingPrice as number) > 1000000000000 ||
+          (offerType === "loan" && ![7, 14, 30].includes(Number(loanDays))) ||
+          (offerType === "sale" && loanDays != null)) {
+        return addCors(json({ error: "academy_offer_input_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("create_academy_offer", {
+        p_club_id: clubId, p_prospect_id: academyPlayerId, p_offer_type: offerType,
+        p_asking_price: askingPrice, p_loan_days: offerType === "loan" ? loanDays : null,
+      });
+      if (error) {
+        logSupabaseError("miniapp.academy.offer", error);
+        if (error.code === "22023") return addCors(json({ error: error.message }, 400), request, allowedOrigins);
+        if (error.code === "23505") return addCors(json({ error: "academy_offer_already_listed" }, 409), request, allowedOrigins);
+        return addCors(json({ error: "academy_offer_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ offerId: data }, 201), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/market/academy/buy") {
+      const listingId = body.listingId;
+      if (typeof listingId !== "string" || !uuid.test(listingId)) return addCors(json({ error: "academy_offer_id_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("buy_academy_prospect", { p_buyer_club_id: clubId, p_listing_id: listingId });
+      if (error) {
+        logSupabaseError("miniapp.academy.buy", error);
+        if (error.code === "22023") return addCors(json({ error: error.message }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "academy_offer_not_found" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "academy_purchase_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ success: true }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/market/academy/loan") {
+      const listingId = body.listingId;
+      if (typeof listingId !== "string" || !uuid.test(listingId)) return addCors(json({ error: "academy_offer_id_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("accept_academy_loan", { p_borrower_club_id: clubId, p_listing_id: listingId });
+      if (error) {
+        logSupabaseError("miniapp.academy.loan", error);
+        if (error.code === "22023") return addCors(json({ error: error.message }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "academy_offer_not_found" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "academy_loan_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ loanId: data }, 201), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/academy/loans/return") {
+      const loanId = body.loanId;
+      if (typeof loanId !== "string" || !uuid.test(loanId)) return addCors(json({ error: "academy_loan_id_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("return_academy_loan", { p_loan_id: loanId, p_requesting_club_id: clubId });
+      if (error) {
+        logSupabaseError("miniapp.academy.loan_return", error);
+        if (error.code === "22023") return addCors(json({ error: error.message }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "academy_loan_not_found" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "academy_loan_return_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ success: true }), request, allowedOrigins);
     }
 
     if (method === "POST" && path === "/clubs/me/academy/promote") {
