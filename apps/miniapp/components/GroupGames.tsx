@@ -193,6 +193,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
     const params = new URLSearchParams(window.location.search);
     const initialChat = params.get("groupChatId");
     if (initialChat) setChatId(initialChat);
+    if (params.get("groupPanel") === "league") setGroupPanel("league");
   }, []);
 
   useEffect(() => {
