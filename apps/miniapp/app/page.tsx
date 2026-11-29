@@ -1166,7 +1166,7 @@ export default function HomePage() {
                   const score = match.home_score===null || match.away_score===null ? "در انتظار نتیجه" : String(match.home_score)+" - "+String(match.away_score);
                   const canResolve = match.status==="scheduled" && new Date(match.kickoff_at).getTime()<=Date.now();
                   return <article className="prospect compact-player" key={match.id}>
-                    <span>{match.competition?.name ?? "مسابقه دوستانه"} · {home?"میزبان":"میهمان"} · حریف "+opponent.slice(0,6)+" · "+new Date(match.kickoff_at).toLocaleDateString("fa-IR")+" · "+score}</span>
+                    <span>{(match.competition?.name ?? "مسابقه دوستانه") + " · " + (home ? "میزبان" : "میهمان") + " · حریف " + opponent.slice(0,6) + " · " + new Date(match.kickoff_at).toLocaleDateString("fa-IR") + " · " + score}</span>
                     {canResolve && <button type="button" disabled={matchBusyId===match.id} onClick={()=>resolveMatch(match.id)}>ثبت نتیجه</button>}
                   </article>;
                 })}
