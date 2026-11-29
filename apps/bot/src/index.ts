@@ -242,15 +242,41 @@ function groupChallengeMenu() {
     .text("🏃 چالش بقا", "challenge_create:survival");
 }
 
-bot.command("challenge", async (ctx) => {
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
-    await ctx.reply("برای ساخت چالش، این دستور را داخل گروه تلگرام بفرست.");
+type ActiveGroupGame = { id: string; game_type: string; title: string | null; entry_fee: number; prize_pool: number; max_participants: number; status: string; participant_count: number };
+
+async function replyActiveGroupChallenges(ctx: Context) {
+  if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+    await ctx.reply("برای دیدن چالش‌های فعال، این دستور را داخل گروه تلگرام بفرست.");
     return;
   }
-  await ctx.reply("نوع چالش گروه را انتخاب کن. برای ساخت مستقیم هم می‌توانی بنویسی «چالش درفت».", {
-    reply_markup: groupChallengeMenu(),
-  });
-});
+  if (!apiUrl || !botInternalSecret) { await ctx.reply("سرویس چالش‌های گروهی در دسترس نیست."); return; }
+  try {
+    const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games`);
+    url.searchParams.set("chatId", String(ctx.chat.id));
+    const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
+    const body = await response.json().catch(() => ({})) as { games?: ActiveGroupGame[]; error?: string };
+    if (!response.ok) throw new Error(body.error ?? "group_games_load_failed");
+    const games = body.games ?? [];
+    if (!games.length) {
+      await ctx.reply("هنوز چالش فعالی در این گروه وجود ندارد. نوع چالش را انتخاب کن یا مستقیم بنویس «چالش درفت».", { reply_markup: groupChallengeMenu() });
+      return;
+    }
+    const labels: Record<string, string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", survival: "بقا", quiz: "اطلاعات", guess: "حدس" };
+    const keyboard = new InlineKeyboard();
+    for (const game of games.slice(0, 8)) {
+      const title = game.title ?? labels[game.game_type] ?? game.game_type;
+      keyboard.text(`🎮 ${title} · ${game.participant_count}/${game.max_participants}`, `challenge_join:${game.id}`).row();
+    }
+    keyboard.text("➕ ساخت چالش جدید", "challenge_show_types");
+    const lines = games.slice(0, 8).map((game, index) => `${index + 1}. ${game.title ?? labels[game.game_type] ?? game.game_type} · ${game.participant_count}/${game.max_participants} نفر · جایزه ${Number(game.prize_pool).toLocaleString("fa-IR")} سکه`);
+    await ctx.reply(`⚽ چالش‌های فعال گروه\n${lines.join("\n")}\n\nبرای ورود، یکی از دکمه‌ها را انتخاب کن.`, { reply_markup: keyboard });
+  } catch (error) {
+    console.error("Active group challenges lookup failed", error);
+    await ctx.reply("بارگذاری چالش‌های فعال انجام نشد؛ کمی بعد دوباره تلاش کن.");
+  }
+}
+
+bot.command("challenge", async (ctx) => replyActiveGroupChallenges(ctx));
 
 bot.command("game", async (ctx) => {
   const aliases: Record<string, string> = {
@@ -265,9 +291,40 @@ bot.command("game", async (ctx) => {
   await createGroupGameForChat(ctx, gameType);
 });
 
-bot.hears(/^چالش$/u, async (ctx) => {
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
-  await ctx.reply("نوع چالش را انتخاب کن:", { reply_markup: groupChallengeMenu() });
+bot.hears(/^چالش$/u, async (ctx) => replyActiveGroupChallenges(ctx));
+
+bot.callbackQuery("challenge_show_types", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply("نوع چالش جدید را انتخاب کن:", { reply_markup: groupChallengeMenu() });
+});
+
+bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) {
+    await ctx.answerCallbackQuery({ text: "اطلاعات گروه یا سرویس در دسترس نیست.", show_alert: true });
+    return;
+  }
+  await ctx.answerCallbackQuery({ text: "در حال ورود به چالش…" });
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games/join`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, gameId: ctx.match[1] }),
+    });
+    const body = await response.json().catch(() => ({})) as { error?: string };
+    if (!response.ok) {
+      const message = body.error === "telegram_group_membership_required" ? "برای ورود باید عضو گروه باشی."
+        : body.error === "telegram_user_not_registered" ? "ابتدا در گفت‌وگوی خصوصی ربات /start را بزن."
+        : body.error === "club_required_before_group_game" ? "ابتدا باشگاهت را بساز."
+        : body.error ?? "ورود به چالش انجام نشد.";
+      await ctx.reply(message);
+      return;
+    }
+    await ctx.reply("✅ وارد چالش شدی! برای ادامه و انجام حرکت‌ها، دکمه ورود به بازی را در پیام چالش بزن.");
+  } catch (error) {
+    console.error("Group challenge join failed", error);
+    await ctx.reply("ارتباط با سرویس چالش برقرار نشد.");
+  }
 });
 
 bot.hears(/^چالش\s+(درفت|پنالتی|کارت|بقا)$/u, async (ctx) => {
