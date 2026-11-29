@@ -473,8 +473,7 @@ export default function HomePage() {
       if (!response.ok) throw new Error(body.error ?? "بارگذاری لیگ ناموفق بود.");
       const dashboard = body.league as PyramidLeagueDashboard;
       setLeagueData(dashboard);
-      const nextFixture = dashboard.matches.find((match) =>
-        (match.homeClubId === clubId || match.awayClubId === clubId) && match.status === "scheduled");
+      const nextFixture = dashboard.matches.find((match) => match.status === "scheduled");
       if (nextFixture) setLeagueRound(nextFixture.round);
       else if (dashboard.matches.length) setLeagueRound(Math.max(...dashboard.matches.map((match) => match.round)));
       setLeagueStatus("");
