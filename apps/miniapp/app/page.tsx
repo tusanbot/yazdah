@@ -115,6 +115,7 @@ export default function HomePage() {
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [adminStatus, setAdminStatus] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
+  const [activeTab, setActiveTab] = useState("home");
 
   const slugHint = useMemo(() => clubSlug.trim().toLowerCase(), [clubSlug]);
 
@@ -155,20 +156,8 @@ export default function HomePage() {
     setClubProfile(club);
     setTactics(club.tactics);
 
-    const sections = [
-      ["ترکیب و بازیکنان", () => loadPlayers(accessToken)],
-      ["تمرین", () => loadTrainingPlan(accessToken)],
-      ["مسابقات", () => loadMatches(accessToken)],
-      ["بازار نقل‌وانتقالات", () => loadMarket(accessToken)],
-      ["آگهی‌های باشگاه", () => loadOwnListings(accessToken)],
-      ["آکادمی", () => loadAcademy(accessToken)],
-      ["کادر فنی", () => loadStaff(accessToken)],
-      ["جامعه و بازی‌های گروهی", () => loadCommunity(accessToken)],
-      ["پنل مدیریت", () => loadAdminOverview(accessToken)],
-    ] as const;
-
-    const results = await Promise.allSettled(sections.map(([, load]) => load()));
-    return results.flatMap((result, index) => result.status === "rejected" ? [sections[index][0]] : []);
+    try { await loadPlayers(accessToken); return []; }
+    catch (error) { console.error("Initial squad load failed", error); return []; }
   }
 
   useEffect(() => {
@@ -728,7 +717,7 @@ export default function HomePage() {
               <p>موجودی: {clubProfile.economy.balance.toLocaleString("fa-IR")} سکه</p>
               <p>آرایش اولیه: {clubProfile.tactics.formation}</p>
             </>}
-            <section id="club-dashboard" className="game-dashboard" aria-label="نمای کلی باشگاه">
+            <section id="club-dashboard" hidden={activeTab !== "home"} className="game-dashboard" aria-label="نمای کلی باشگاه">
               <div className="club-topline">
                 <div><span className="club-level">سطح {clubProfile?.level ?? 1}</span><h2>{clubProfile?.name ?? "باشگاه من"} {countryFlag(clubProfile?.country_code)}</h2><p>{clubProfile?.city ?? "مرکز تمرین"} · مسیر قهرمانی</p></div>
                 <div className="wallet"><span>🪙 {clubProfile?.economy.balance.toLocaleString("fa-IR") ?? "۰"}</span><small>موجودی باشگاه</small></div>
@@ -751,9 +740,13 @@ export default function HomePage() {
               </div>
             </section>
             <nav className="game-bottom-nav" aria-label="پیمایش اصلی">
-              <a href="#club-dashboard"><span>⌂</span>خانه</a><a href="#squad-heading"><span>⚽</span>باشگاه</a><a href="#matches-heading"><span>🏆</span>مسابقات</a><a href="#community-heading"><span>🎯</span>مأموریت</a><a href="#market-heading"><span>🛒</span>بازار</a>
+              <button type="button" className={activeTab === "home" ? "active" : ""} onClick={() => setActiveTab("home")}><span>⌂</span>خانه</button>
+              <button type="button" className={activeTab === "club" ? "active" : ""} onClick={() => { setActiveTab("club"); if (session) { void loadPlayers(session.accessToken); void loadTrainingPlan(session.accessToken); } }}><span>⚽</span>باشگاه</button>
+              <button type="button" className={activeTab === "matches" ? "active" : ""} onClick={() => { setActiveTab("matches"); if (session) void loadMatches(session.accessToken); }}><span>🏆</span>لیگ</button>
+              <button type="button" className={activeTab === "missions" ? "active" : ""} onClick={() => { setActiveTab("missions"); if (session) void loadCommunity(session.accessToken); }}><span>🎯</span>ماموریت</button>
+              <button type="button" className={activeTab === "market" ? "active" : ""} onClick={() => { setActiveTab("market"); if (session) { void loadMarket(session.accessToken); void loadOwnListings(session.accessToken); void loadStaff(session.accessToken); } }}><span>🛒</span>بازار</button>
             </nav>
-            {adminOverview && <><section className="training-plan" aria-labelledby="admin-heading">
+            {adminOverview && <><section hidden={activeTab !== "home"} className="training-plan" aria-labelledby="admin-heading">
               <h2 id="admin-heading">پنل مدیریت یازده</h2>
               <p className="muted">سطح دسترسی: {adminOverview.role === "super_admin" ? "مدیر ارشد" : "مدیر"}</p>
               <div className="prospects">
@@ -777,7 +770,7 @@ export default function HomePage() {
               {adminStatus && <p className="notice" role="status">{adminStatus}</p>}
             </section>
             {session && <AdminSpecialPlayerTools apiUrl={API_URL} accessToken={session.accessToken} />}</>}
-            <section className="academy" aria-labelledby="community-heading">
+            <section hidden={activeTab !== "missions"} className="academy" aria-labelledby="community-heading">
               <h2 id="community-heading">مأموریت‌ها و اتحادیه‌ها</h2>
               <h3>مأموریت‌های باشگاه</h3>
               {missions.length === 0 ? <p className="muted">فعلاً مأموریتی در دسترس نیست.</p> : <div className="prospects">
@@ -827,7 +820,7 @@ export default function HomePage() {
               {session && <GroupGames accessToken={session.accessToken} />}
               {communityStatus && <p className="notice" role="status">{communityStatus}</p>}
             </section>
-            <section className="training-plan" aria-labelledby="tactics-heading">
+            <section hidden={activeTab !== "club"} className="training-plan" aria-labelledby="tactics-heading">
               <h2 id="tactics-heading">تاکتیک مسابقه</h2>
               <label>آرایش<select value={tactics.formation} onChange={(event) => setTactics((value) => ({ ...value, formation: event.target.value }))}>
                 <option value="4-3-3">۴-۳-۳</option><option value="4-4-2">۴-۴-۲</option><option value="4-2-3-1">۴-۲-۳-۱</option><option value="3-5-2">۳-۵-۲</option><option value="5-3-2">۵-۳-۲</option>
@@ -844,7 +837,7 @@ export default function HomePage() {
               <button type="button" onClick={saveTactics}>ذخیره تاکتیک</button>
               {tacticsStatus && <p className="notice" role="status">{tacticsStatus}</p>}
             </section>
-            <section className="academy" aria-labelledby="squad-heading">
+            <section hidden={activeTab !== "club"} className="academy" aria-labelledby="squad-heading">
               <h2 id="squad-heading">فهرست بازیکنان</h2>
               <p className="muted">بازیکنان تحت قرارداد باشگاه؛ بازیکنانی که از آکادمی ارتقا می‌یابند در این فهرست دیده می‌شوند.</p>
               <div className="training-plan">
@@ -873,7 +866,7 @@ export default function HomePage() {
               <button type="button" disabled={lineupBusy || selectedPlayerIds.length !== 11} onClick={saveLineup}>{lineupBusy ? "در حال ذخیره…" : "ذخیره ترکیب اصلی"}</button>
               {lineupStatus && <p className="notice" role="status">{lineupStatus}</p>}
             </section>
-            <section className="academy" aria-labelledby="matches-heading">
+            <section hidden={activeTab !== "matches"} className="academy" aria-labelledby="matches-heading">
               <h2 id="matches-heading">مسابقات باشگاه</h2>
               <p className="muted">برنامه و نتایج مسابقات باشگاه. نتیجه فقط پس از زمان شروع و در سرور ثبت می‌شود.</p>
               {matches.length === 0 ? <p className="muted">هنوز مسابقه‌ای برای باشگاه برنامه‌ریزی نشده است.</p> : <div className="prospects">
@@ -900,7 +893,7 @@ export default function HomePage() {
               </div>}
               {matchStatus && <p className="notice" role="status">{matchStatus}</p>}
             </section>
-            <section className="academy" aria-labelledby="market-heading">
+            <section hidden={activeTab !== "market"} className="academy" aria-labelledby="market-heading">
               <h2 id="market-heading">بازار نقل‌وانتقالات</h2>
               <p className="muted">بازیکن بفروش یا با موجودی باشگاه بازیکن بخَر. خریدوفروش و تسویهٔ مالی در یک تراکنش انجام می‌شود.</p>
               <h3>آگهی‌های باشگاه</h3>
@@ -911,7 +904,7 @@ export default function HomePage() {
               {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects">{marketListings.map((listing) => <article className="prospect" key={listing.id}><div><strong>{countryFlag(listing.player.nationality_code) && <span aria-label={`پرچم ${listing.player.nationality_code ?? ""}`} title={listing.player.nationality_code ?? undefined}>{countryFlag(listing.player.nationality_code)} </span>}{listing.player.full_name}</strong><p>{listing.player.position} · قدرت {listing.player.overall} · پتانسیل {listing.player.potential}</p><small>باشگاه فروشنده: {listing.seller.name}</small><p>قیمت: {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید بازیکن"}</button></article>)}</div>}
               {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
             </section>
-            <section className="academy" aria-labelledby="staff-heading">
+            <section hidden={activeTab !== "market"} className="academy" aria-labelledby="staff-heading">
               <h2 id="staff-heading">مدیریت کادر فنی</h2>
               <p className="muted">استخدام و فسخ قرارداد اعضای کادر. هزینهٔ اولیهٔ قرارداد برابر دو هفته حقوق است.</p>
               {staff.length === 0 ? <p className="muted">کادر فنی هنوز عضوی ندارد.</p> : <div className="prospects">
@@ -932,7 +925,7 @@ export default function HomePage() {
               </form>
               {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
             </section>
-            <section className="academy" aria-labelledby="academy-heading">
+            <section hidden={activeTab !== "club"} className="academy" aria-labelledby="academy-heading">
               <h2 id="academy-heading">آکادمی باشگاه</h2>
               <p className="muted">استعدادهای جوان را بررسی کن و بازیکنان آماده را به تیم اصلی ارتقا بده.</p>
               {prospects.length === 0 ? <p className="muted">هنوز استعدادی در آکادمی ثبت نشده است.</p> : <div className="prospects">
@@ -990,8 +983,8 @@ export default function HomePage() {
       <style jsx>{`
         :global(*) { box-sizing: border-box; }
         :global(body) { margin: 0; background: #0b1220; color: #edf2f7; font-family: Tahoma, Arial, sans-serif; }
-        .page { min-height: 100vh; display: flex; justify-content: center; padding: 14px 10px 100px; background: radial-gradient(ellipse at 50% 0%, #173b6d 0%, #0b1220 52%); }
-        .panel { width: min(100%, 560px); border: 1px solid #263d5c; border-radius: 26px; background: linear-gradient(180deg, #12243b 0%, #101a2a 100%); padding: 16px; box-shadow: 0 24px 70px #0005; overflow: hidden; }
+        .page { height: 100dvh; min-height: 0; display: flex; justify-content: center; overflow: hidden; padding: 8px 8px calc(76px + env(safe-area-inset-bottom)); background: radial-gradient(ellipse at 50% 0%, #173b6d 0%, #0b1220 52%); }
+        .panel { width: min(100%, 560px); height: 100%; min-height: 0; border: 1px solid #263d5c; border-radius: 24px; background: linear-gradient(180deg, #12243b 0%, #101a2a 100%); padding: 12px; box-shadow: 0 24px 70px #0005; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; } .panel::-webkit-scrollbar { display:none; } .panel > header { padding:4px 8px 8px; margin-bottom:8px; } .panel > header h1 { font-size:24px; } .panel > header .subtitle { display:none; } [hidden] { display:none !important; }
         header { margin-bottom: 16px; padding: 12px 10px 16px; border-bottom: 1px solid #2b4261; }
         .game-dashboard { margin: 12px 0 24px; }
         .club-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid #36577e; border-radius:18px; background:linear-gradient(120deg,#173b6d,#17243c); }
@@ -1009,8 +1002,8 @@ export default function HomePage() {
         .dashboard-heading { display:flex; align-items:baseline; justify-content:space-between; margin:0 2px 10px; }
         .dashboard-heading h3 { margin:0; font-size:16px; }
         .dashboard-heading span { color:#8fa9c6; font-size:11px; }
-        .game-tile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-        .game-tile { min-height:108px; display:grid; grid-template-columns:48px 1fr; grid-template-rows:auto auto; align-content:center; align-items:center; column-gap:10px; padding:14px; border:1px solid #ffffff26; border-radius:17px; color:#fff; text-decoration:none; box-shadow:inset 0 1px 0 #ffffff24,0 7px 16px #0002; transition:transform .15s ease,border-color .15s ease; }
+        .game-tile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+        .game-tile { min-height:76px; display:grid; grid-template-columns:48px 1fr; grid-template-rows:auto auto; align-content:center; align-items:center; column-gap:10px; padding:14px; border:1px solid #ffffff26; border-radius:17px; color:#fff; text-decoration:none; box-shadow:inset 0 1px 0 #ffffff24,0 7px 16px #0002; transition:transform .15s ease,border-color .15s ease; }
         .game-tile:active { transform:scale(.98); }
         .tile-icon { grid-row:span 2; display:grid; place-items:center; width:46px; height:46px; border-radius:14px; background:#06172a55; font-size:27px; }
         .game-tile strong { align-self:end; font-size:14px; }
@@ -1024,9 +1017,9 @@ export default function HomePage() {
         .tile-academy { background:linear-gradient(135deg,#087f9c,#164c82); }
         .tile-community { background:linear-gradient(135deg,#355a9c,#273d6e); }
         .game-bottom-nav { position:fixed; z-index:20; bottom: max(8px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(calc(100% - 20px),540px); display:grid; grid-template-columns:repeat(5,1fr); gap:2px; padding:8px 6px; border:1px solid #4a6283; border-radius:20px; background:#0b1728f2; box-shadow:0 10px 35px #0009; backdrop-filter:blur(14px); }
-        .game-bottom-nav a { display:grid; justify-items:center; gap:3px; color:#b9cce3; text-decoration:none; font-size:10px; }
+        .game-bottom-nav button { display:grid; justify-items:center; gap:3px; margin:0; padding:6px 2px; border:0; border-radius:12px; background:transparent; color:#b9cce3; font-size:10px; font-weight:600; } .game-bottom-nav button span { font-size:20px; line-height:1.2; } .game-bottom-nav button.active { color:#20e5b0; background:#12a98222; text-shadow:0 0 14px #20e5b080; }
         .game-bottom-nav a span { font-size:20px; line-height:1.2; }
-        @media (min-width:700px) { .page { padding-top:28px; } .panel { padding:24px; } .game-tile-grid { gap:14px; } .game-tile { min-height:125px; } }
+        @keyframes tab-enter { from { opacity:0; transform:translateY(8px) scale(.99); } to { opacity:1; transform:translateY(0) scale(1); } } .academy:not([hidden]),.training-plan:not([hidden]),.game-dashboard:not([hidden]) { animation:tab-enter .22s ease-out both; } .prospects { gap:7px; } .prospect { padding:10px; border-radius:13px; background:#172a42; border:1px solid #314b69; } @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } } @media (min-width:700px) { .page { padding-top:8px; } .panel { padding:24px; } .game-tile-grid { gap:14px; } .game-tile { min-height:125px; } }
         header .eyebrow { letter-spacing:.02em; }
         h1 { font-size:30px; margin:0; }
         .eyebrow { color: #82b7ff; font-size: 13px; margin: 0 0 8px; }
