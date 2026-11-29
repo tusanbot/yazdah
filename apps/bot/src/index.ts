@@ -98,6 +98,15 @@ bot.command("start", async (ctx) => {
     });
     return;
   }
+  const leagueLink = payload.match(/^league_(-?\d+)$/i);
+  if (leagueLink) {
+    const groupChatId = leagueLink[1] ?? "";
+    const url = appUrlWithParams({ groupChatId, groupPanel: "league" });
+    await ctx.reply("برای مشاهده و ثبت‌نام در لیگ محلی این گروه، مینی‌اپ را باز کن.", {
+      reply_markup: new InlineKeyboard().webApp("🏆 ورود به لیگ محلی", url),
+    });
+    return;
+  }
   const groupLink = payload.match(/^group_(-?\d+)(?:_([0-9a-f-]{36}))?$/i);
   if (groupLink) {
     const groupChatId = groupLink[1];
