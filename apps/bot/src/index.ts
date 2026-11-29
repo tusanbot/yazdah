@@ -255,7 +255,7 @@ function groupChallengeMenu() {
 type ActiveGroupGame = { id: string; game_type: string; title: string | null; entry_fee: number; prize_pool: number; max_participants: number; status: string; participant_count: number };
 
 async function replyActiveGroupChallenges(ctx: Context) {
-  if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+  if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
     await ctx.reply("برای دیدن چالش‌های فعال، این دستور را داخل گروه تلگرام بفرست.");
     return;
   }
@@ -263,6 +263,7 @@ async function replyActiveGroupChallenges(ctx: Context) {
   try {
     const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games`);
     url.searchParams.set("chatId", String(ctx.chat.id));
+    url.searchParams.set("telegramUserId", String(ctx.from.id));
     const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
     const body = await response.json().catch(() => ({})) as { games?: ActiveGroupGame[]; error?: string };
     if (!response.ok) throw new Error(body.error ?? "group_games_load_failed");
@@ -425,7 +426,7 @@ bot.command("games", async (ctx) => {
 });
 
 type GroupShopData = {
-  catalog: { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; max_level: number }[];
+  catalog: { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; next_price: number; current_level: number; max_level: number }[];
   packs: { pack_key: "epic" | "legendary" | "iconic"; title: string; price: number }[];
 };
 
@@ -445,7 +446,7 @@ async function replyGroupShop(ctx: Context) {
     if (!response.ok) throw new Error(body.error ?? "shop_load_failed");
     const keyboard = new InlineKeyboard();
     for (const item of body.catalog ?? []) {
-      keyboard.text(`${item.category === "facility" ? "🏟" : "🎒"} ${item.title} · ${Number(item.base_price).toLocaleString("fa-IR")}`, `group_shop_buy:${item.item_key}`).row();
+      keyboard.text(`${item.category === "facility" ? "🏟" : "🎒"} ${item.title} · ${Number(item.next_price ?? item.base_price).toLocaleString("fa-IR")}`, `group_shop_buy:${item.item_key}`).row();
     }
     for (const pack of body.packs ?? []) {
       keyboard.text(`🎁 ${pack.title} · ${Number(pack.price).toLocaleString("fa-IR")}`, `group_shop_pack:${pack.pack_key}`).row();
