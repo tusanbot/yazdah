@@ -1,4 +1,6 @@
+import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { verifyTelegramInitData } from "./telegram-auth.js";
 import { app } from "./server.js";
 
 type TelegramSectionBody = { telegramUserId?: number; section?: string };
@@ -125,6 +127,53 @@ async function handleTelegramSection(request: Request, supabase: any, internalSe
 
 }
 
+async function handleTelegramWebAppAuth(
+  request: Request,
+  supabase: any,
+  botToken: string,
+  sessionSecret: string,
+  allowedOrigins: string[],
+): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin && !allowedOrigins.includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "vary": "Origin" });
+  if (origin) headers.set("access-control-allow-origin", origin);
+
+  let body: unknown;
+  try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: "init_data_required" }), { status: 400, headers }); }
+  if (!isRecord(body) || typeof body.initData !== "string" || body.initData.length > 8192) {
+    return new Response(JSON.stringify({ error: "init_data_required" }), { status: 400, headers });
+  }
+
+  let telegramUser;
+  try { telegramUser = verifyTelegramInitData(body.initData, botToken); }
+  catch { return new Response(JSON.stringify({ error: "telegram_auth_failed" }), { status: 401, headers }); }
+
+  const { data, error } = await supabase.from("game_users").upsert({
+    telegram_user_id: telegramUser.id,
+    username: telegramUser.username ?? null,
+    first_name: telegramUser.first_name,
+    last_name: telegramUser.last_name ?? null,
+    language_code: telegramUser.language_code ?? "fa",
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "telegram_user_id" })
+    .select("id, telegram_user_id, username, first_name, last_name, language_code").single();
+
+  if (error || !data) {
+    if (error) logSupabaseError("miniapp.telegram_auth.user_upsert", error);
+    return new Response(JSON.stringify({ error: "account_initialization_failed" }), { status: 500, headers });
+  }
+
+  const payload = Buffer.from(JSON.stringify({
+    sub: data.id,
+    exp: Math.floor(Date.now() / 1000) + 15 * 60,
+  })).toString("base64url");
+  const signature = createHmac("sha256", sessionSecret).update(payload).digest("base64url");
+  return new Response(JSON.stringify({ user: data, accessToken: `${payload}.${signature}`, expiresIn: 900 }), {
+    status: 200, headers,
+  });
+}
+
 async function handleTelegramClubCreate(request: Request, supabase: any, internalSecret: string): Promise<Response> {
   const supplied = request.headers.get("x-bot-internal-secret");
   if (!supplied) return json({ error: "bot_auth_required" }, 401);
@@ -175,6 +224,9 @@ export default {
     const supabaseUrl = process.env.SUPABASE_URL;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const internalSecret = process.env.BOT_INTERNAL_SECRET;
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    const sessionSecret = process.env.SESSION_SECRET;
+    const allowedOrigins = (process.env.CORS_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
 
     // Handle browser CORS preflights natively. Fastify's app.inject() path is
     // not safe for OPTIONS requests in the Cloudflare Workers runtime.
@@ -196,6 +248,23 @@ export default {
       }
       if (origin) headers.set("access-control-allow-origin", origin);
       return new Response(null, { status: 204, headers });
+    }
+
+    if (url.pathname === "/auth/telegram" && request.method === "POST") {
+      if (!supabaseUrl || !serviceRoleKey || !botToken || !sessionSecret) {
+        return json({ error: "auth_not_configured" }, 503);
+      }
+      const supabase = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      try {
+        return await handleTelegramWebAppAuth(request, supabase, botToken, sessionSecret, allowedOrigins);
+      } catch (error) {
+        console.error("[miniapp-auth] unhandled request failure", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return json({ error: "telegram_auth_request_failed" }, 500);
+      }
     }
 
     if (url.pathname.startsWith("/internal/telegram-clubs/") && request.method === "POST") {
