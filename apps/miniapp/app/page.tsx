@@ -26,7 +26,8 @@ type Standing = { club_id: string; points: number; played: number; wins: number;
 type ClubMatch = { id: string; competition_id: string | null; home_club_id: string; away_club_id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; competition: { name: string; competition_type: string; season: number } | null };
 type SquadPlayer = { id: string; full_name: string; nationality_code: string | null; position: string; overall: number; potential: number; fitness: number; morale: number; contract_until: string | null; weekly_wage: number; player_class: "ordinary" | "professional" | "special"; ordinary_tier: "base" | "prospect" | "elite" | null; release_clause: number; acquisition_source: string; squad_slot: { slot_no: number }[] | null };
 type StaffMember = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number; generated_source: string; effect_profile: Record<string, number>; contract_until: string | null; released_at: string | null };
-type AcademyProspect = { id: string; full_name: string; birth_date: string; position: string; potential: number; development: number; status: "training" | "promoted" | "released"; created_at: string };
+type AcademyProspect = { id: string; full_name: string; birth_date: string; nationality_code: string | null; position: string; potential: number; current_rating: number; development: number; status: "training" | "promoted" | "released" | "sold" | "loaned"; created_at: string; transfer_value: number };
+type AcademyConfig = { enabled: boolean; academy_level: number; capacity: number; last_intake_month: string | null };
 type ClubMission = { id: string; title: string; description: string; target_count: number; reward_coins: number; progress: number; claimedAt: string | null };
 type ClubUnion = { id: string; name: string; tag: string; leader_club_id: string; members?: { count: number }[] };
 type GroupChallenge = { id: string; telegram_chat_id: number; challenger_club_id: string; opponent_club_id: string; match_id: string | null; requested_kickoff_at: string; status: string; created_at: string };
@@ -68,12 +69,10 @@ export default function HomePage() {
   const [tactics, setTactics] = useState({ formation: "4-3-3", mentality: "balanced", tempo: "normal", pressing: "standard" });
   const [tacticsStatus, setTacticsStatus] = useState("");
   const [prospects, setProspects] = useState<AcademyProspect[]>([]);
+  const [academy, setAcademy] = useState<AcademyConfig>({ enabled: false, academy_level: 1, capacity: 5, last_intake_month: null });
+  const [academyIntake, setAcademyIntake] = useState(0);
   const [academyBusy, setAcademyBusy] = useState(false);
   const [academyStatus, setAcademyStatus] = useState("");
-  const [prospectName, setProspectName] = useState("");
-  const [prospectBirthDate, setProspectBirthDate] = useState("");
-  const [prospectPosition, setProspectPosition] = useState("ST");
-  const [prospectPotential, setProspectPotential] = useState(60);
   const [players, setPlayers] = useState<SquadPlayer[]>([]);
   const [trainingPlan, setTrainingPlan] = useState("balanced");
   const [trainingStatus, setTrainingStatus] = useState("");
@@ -601,7 +600,53 @@ export default function HomePage() {
     const response = await fetch(`${API_URL}/clubs/me/academy`, { headers: { Authorization: `Bearer ${accessToken}` } });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "بارگذاری آکادمی ناموفق بود.");
+    setAcademy(body.academy as AcademyConfig);
     setProspects(body.prospects as AcademyProspect[]);
+    setAcademyIntake(Number(body.intake?.created ?? 0));
+  }
+
+  async function refreshClubProfile() {
+    if (!session) return;
+    const response = await fetch(`${API_URL}/clubs/me`, { headers: { Authorization: `Bearer ${session.accessToken}` } });
+    const body = await response.json();
+    if (response.ok && body.club) setClubProfile(body.club as ClubProfile);
+  }
+
+  async function activateAcademy() {
+    if (!session) return;
+    setAcademyBusy(true); setAcademyStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/academy/activate`, {
+        method: "POST", headers: { Authorization: `Bearer ${session.accessToken}` },
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        const message = body.error === "academy_club_level_required" ? "برای فعال‌سازی آکادمی، سطح باشگاه باید حداقل ۳ باشد."
+          : body.error === "academy_insufficient_funds" ? "برای فعال‌سازی آکادمی به ۵۰٬۰۰۰ سکه نیاز داری."
+          : body.error ?? "فعال‌سازی آکادمی ناموفق بود.";
+        throw new Error(message);
+      }
+      await Promise.all([loadAcademy(session.accessToken), refreshClubProfile()]);
+      setAcademyStatus("آکادمی فعال شد؛ از ماه آینده هر ماه ۱ تا ۳ استعداد جدید معرفی می‌شود.");
+    } catch (error) { setAcademyStatus(error instanceof Error ? error.message : "فعال‌سازی آکادمی ناموفق بود."); }
+    finally { setAcademyBusy(false); }
+  }
+
+  async function upgradeAcademy() {
+    if (!session) return;
+    setAcademyBusy(true); setAcademyStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/academy/upgrade`, {
+        method: "POST", headers: { Authorization: `Bearer ${session.accessToken}` },
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "academy_max_level" ? "آکادمی به بالاترین سطح رسیده است."
+        : body.error === "academy_insufficient_funds" ? "موجودی باشگاه برای ارتقای آکادمی کافی نیست."
+        : body.error ?? "ارتقای آکادمی ناموفق بود.");
+      await Promise.all([loadAcademy(session.accessToken), refreshClubProfile()]);
+      setAcademyStatus("سطح آکادمی ارتقا یافت؛ ظرفیت و کیفیت پرورش استعدادها افزایش پیدا کرد.");
+    } catch (error) { setAcademyStatus(error instanceof Error ? error.message : "ارتقای آکادمی ناموفق بود."); }
+    finally { setAcademyBusy(false); }
   }
 
   async function loadStaff(accessToken: string) {
@@ -652,30 +697,6 @@ export default function HomePage() {
       setStaffStatus(error instanceof Error ? error.message : "خطای نامشخص در کادر فنی.");
     } finally {
       setStaffBusy(false);
-    }
-  }
-
-  async function recruitProspect(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!session) return;
-    setAcademyBusy(true);
-    setAcademyStatus("");
-    try {
-      const response = await fetch(`${API_URL}/clubs/me/academy`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
-        body: JSON.stringify({ fullName: prospectName.trim(), birthDate: prospectBirthDate, position: prospectPosition, potential: prospectPotential }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "ثبت استعداد ناموفق بود.");
-      await loadAcademy(session.accessToken);
-      setProspectName("");
-      setProspectBirthDate("");
-      setAcademyStatus("استعداد جدید به آکادمی اضافه شد.");
-    } catch (error) {
-      setAcademyStatus(error instanceof Error ? error.message : "خطای نامشخص در آکادمی.");
-    } finally {
-      setAcademyBusy(false);
     }
   }
 
@@ -744,7 +765,7 @@ export default function HomePage() {
             </section>
             <nav className="game-bottom-nav" aria-label="پیمایش اصلی">
               <button type="button" className={activeTab === "home" ? "active" : ""} onClick={() => setActiveTab("home")}><span>⌂</span>خانه</button>
-              <button type="button" className={activeTab === "club" ? "active" : ""} onClick={() => { setActiveTab("club"); if (session) { void loadPlayers(session.accessToken); void loadTrainingPlan(session.accessToken); } }}><span>⚽</span>باشگاه</button>
+              <button type="button" className={activeTab === "club" ? "active" : ""} onClick={() => { setActiveTab("club"); if (session) { void loadPlayers(session.accessToken); void loadTrainingPlan(session.accessToken); void loadAcademy(session.accessToken); } }}><span>⚽</span>باشگاه</button>
               <button type="button" className={activeTab === "matches" ? "active" : ""} onClick={() => { setActiveTab("matches"); if (session) void loadMatches(session.accessToken); }}><span>🏆</span>لیگ</button>
               <button type="button" className={activeTab === "missions" ? "active" : ""} onClick={() => { setActiveTab("missions"); if (session) void loadCommunity(session.accessToken); }}><span>🎯</span>ماموریت</button>
               <button type="button" className={activeTab === "market" ? "active" : ""} onClick={() => { setActiveTab("market"); if (session) { void loadMarket(session.accessToken); void loadOwnListings(session.accessToken); void loadStaff(session.accessToken); } }}><span>🛒</span>بازار</button>
@@ -925,22 +946,34 @@ export default function HomePage() {
               {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
             </section>
             <section hidden={activeTab !== "club"} className="academy" aria-labelledby="academy-heading">
-              <h2 id="academy-heading">آکادمی باشگاه</h2>
-              <p className="muted">استعدادهای جوان را بررسی کن و بازیکنان آماده را به تیم اصلی ارتقا بده.</p>
-              {prospects.length === 0 ? <p className="muted">هنوز استعدادی در آکادمی ثبت نشده است.</p> : <div className="prospects">
-                {prospects.map((prospect) => <article className="prospect" key={prospect.id}>
-                  <div><strong>{prospect.full_name}</strong><p>{prospect.position} · پتانسیل {prospect.potential} · پیشرفت {prospect.development}</p><small>وضعیت: {prospect.status === "training" ? "در حال پرورش" : prospect.status === "promoted" ? "ارتقایافته" : "آزادشده"}</small></div>
-                  {prospect.status === "training" && <button type="button" disabled={academyBusy} onClick={() => promoteProspect(prospect.id)}>{academyBusy ? "در حال انتقال…" : "ارتقا به تیم اصلی"}</button>}
-                </article>)}
-              </div>}
-              <form className="recruit-form" onSubmit={recruitProspect}>
-                <h3>ثبت استعداد جدید</h3>
-                <label>نام بازیکن<input required minLength={2} maxLength={80} value={prospectName} onChange={(event) => setProspectName(event.target.value)} /></label>
-                <label>تاریخ تولد<input required type="date" value={prospectBirthDate} onChange={(event) => setProspectBirthDate(event.target.value)} /></label>
-                <label>پست<select required value={prospectPosition} onChange={(event) => setProspectPosition(event.target.value)}><option value="GK">دروازه‌بان</option><option value="CB">مدافع میانی</option><option value="LB">مدافع چپ</option><option value="RB">مدافع راست</option><option value="DM">هافبک دفاعی</option><option value="CM">هافبک میانی</option><option value="AM">هافبک هجومی</option><option value="LW">وینگر چپ</option><option value="RW">وینگر راست</option><option value="ST">مهاجم</option></select></label>
-                <label>پتانسیل (۱ تا ۱۰۰)<input required type="number" min={1} max={100} value={prospectPotential} onChange={(event) => setProspectPotential(Number(event.target.value))} /></label>
-                <button type="submit" disabled={academyBusy}>{academyBusy ? "در حال ثبت…" : "افزودن به آکادمی"}</button>
-              </form>
+              <h2 id="academy-heading">🎓 آکادمی باشگاه</h2>
+              {!academy.enabled ? <>
+                <article className="prospect academy-locked">
+                  <strong>🔒 آکادمی هنوز فعال نیست</strong>
+                  <p>برای پرورش استعدادهای اختصاصی، سطح باشگاه باید حداقل ۳ باشد و هزینه فعال‌سازی پرداخت شود.</p>
+                  <div className="player-stats"><b>🏅 سطح فعلی: {clubProfile?.level ?? 1} از ۳</b><b>🪙 هزینه فعال‌سازی: ۵۰٬۰۰۰ سکه</b></div>
+                  {clubProfile && clubProfile.level < 3
+                    ? <small>با پیشرفت باشگاه و افزایش سطح، امکان فعال‌سازی باز می‌شود.</small>
+                    : <button type="button" disabled={academyBusy || (clubProfile?.economy.balance ?? 0) < 50000} onClick={activateAcademy}>{academyBusy ? "در حال فعال‌سازی…" : "فعال‌سازی آکادمی"}</button>}
+                </article>
+              </> : <>
+                <div className="club-topline academy-topline">
+                  <div><span className="club-level">سطح {academy.academy_level} آکادمی</span><h3>🌱 مرکز پرورش استعداد</h3><p>ظرفیت: {prospects.filter((p) => p.status === "training").length} از {academy.capacity}</p></div>
+                  <div className="wallet"><span>🎓 {prospects.filter((p) => p.status === "training").length}/{academy.capacity}</span><small>ظرفیت فعال</small></div>
+                </div>
+                <p className="muted">هر ماه ۱ تا ۳ استعداد با سطح و پتانسیل متفاوت معرفی می‌شود. کیفیت آن‌ها به سطح، اعتبار و کادر فنی باشگاه وابسته است.</p>
+                {academyIntake > 0 && <p className="notice">✨ این ماه {academyIntake} استعداد جدید به آکادمی معرفی شد.</p>}
+                {academy.academy_level < 5 && <button type="button" className="secondary-button" disabled={academyBusy || (clubProfile?.economy.balance ?? 0) < academy.academy_level * 40000} onClick={upgradeAcademy}>⬆️ ارتقای آکادمی · {((academy.academy_level) * 40000).toLocaleString("fa-IR")} سکه</button>}
+                {prospects.filter((p) => p.status === "training").length === 0 ? <p className="muted">در حال حاضر استعداد فعالی وجود ندارد؛ با شروع ماه جدید، نسل بعدی معرفی می‌شود.</p> : <div className="prospects compact-list">
+                  {prospects.filter((p) => p.status === "training").map((prospect) => <article className="prospect compact-player" key={prospect.id}>
+                    <div className="player-summary">
+                      <strong>{countryFlag(prospect.nationality_code)} {prospect.full_name}</strong>
+                      <span className="player-stats"><b>⚽ {prospect.position}</b><b>⭐ {prospect.current_rating}</b><b>📈 {prospect.potential}</b><b>🎂 {new Date(prospect.birth_date).toLocaleDateString("fa-IR")}</b></span>
+                    </div>
+                    <div className="player-actions"><button type="button" className="secondary-button" disabled={academyBusy} onClick={() => promoteProspect(prospect.id)}>ارتقا</button></div>
+                  </article>)}
+                </div>}
+              </>}
               {academyStatus && <p className="notice" role="status">{academyStatus}</p>}
             </section>
           </div>
