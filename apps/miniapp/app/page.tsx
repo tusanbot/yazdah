@@ -92,6 +92,7 @@ export default function HomePage() {
   const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
   const [marketBusy, setMarketBusy] = useState(false);
   const [marketStatus, setMarketStatus] = useState("");
+  const [marketPositionFilter, setMarketPositionFilter] = useState("all");
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
   const [lineupStatus, setLineupStatus] = useState("");
   const [lineupBusy, setLineupBusy] = useState(false);
@@ -1023,7 +1024,12 @@ export default function HomePage() {
               <h3>بازیکنان قابل فروش</h3>
               {players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).length === 0 ? <p className="muted">بازیکن قابل فروش دیگری ندارید.</p> : <div className="prospects">{players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).slice(0, 4).map((player) => <article className="prospect" key={player.id}><div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div><label>قیمت فروش<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label><button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>ثبت آگهی</button></article>)}</div>}
               <h3>آگهی‌های بازار</h3>
-              {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.slice(0, 4).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
+              <label className="market-filter">فیلتر پست بازیکن
+                <select value={marketPositionFilter} onChange={(event) => setMarketPositionFilter(event.target.value)}>
+                  <option value="all">همه پست‌ها</option><option value="GK">دروازه‌بان</option><option value="CB">مدافع میانی</option><option value="LB">مدافع چپ</option><option value="RB">مدافع راست</option><option value="DM">هافبک دفاعی</option><option value="CM">هافبک میانی</option><option value="AM">هافبک هجومی</option><option value="LW">وینگر چپ</option><option value="RW">وینگر راست</option><option value="ST">مهاجم</option>
+                </select>
+              </label>
+              {marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).slice(0, 4).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
               {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
             </section>
             <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
@@ -1071,7 +1077,7 @@ export default function HomePage() {
               <form className="recruit-form" onSubmit={hireStaff}>
                 <h3>استخدام عضو جدید</h3>
                 <label>نام<input required minLength={2} maxLength={80} value={staffName} onChange={(event) => setStaffName(event.target.value)} /></label>
-                <label>سمت<select value={staffRole} onChange={(event) => setStaffRole(event.target.value)}><option value="coach">مربی</option><option value="technical">مدیر فنی</option><option value="medical">پزشک</option><option value="fitness">مربی بدنساز</option><option value="transfer_director">مدیر نقل‌وانتقالات</option></select></label>
+                <label>سمت<select value={staffRole} onChange={(event) => setStaffRole(event.target.value)}><option value="head_coach">سرمربی</option><option value="coach">مربی</option><option value="technical">مدیر فنی</option><option value="medical">پزشک</option><option value="fitness">مربی بدنساز</option><option value="transfer_director">مدیر نقل‌وانتقالات</option></select></label>
                 <label>سطح<select value={staffTier} onChange={(event) => setStaffTier(event.target.value)}><option value="ordinary">معمولی</option><option value="professional">حرفه‌ای</option><option value="legendary">افسانه‌ای</option></select></label>
                 <label>مهارت<input required type="number" min={1} max={100} value={staffSkill} onChange={(event) => setStaffSkill(Number(event.target.value))} /></label>
                 <label>حقوق هفتگی (سکه)<input required type="number" min={0} max={100000000} value={staffWage} onChange={(event) => setStaffWage(Number(event.target.value))} /></label>
@@ -1232,6 +1238,8 @@ export default function HomePage() {
         .tile-shop { background:linear-gradient(135deg,#ad267f,#60235f); }
         .tile-academy { background:linear-gradient(135deg,#087f9c,#164c82); }
         .tile-community { background:linear-gradient(135deg,#355a9c,#273d6e); }
+        .market-filter { display:flex; align-items:center; gap:8px; margin:6px 0; color:#b9cce3; font-size:12px; }
+        .market-filter select { max-width:190px; margin-inline-start:auto; padding:7px; font-size:12px; }
         .mission-copy { min-width:0; flex:1; }
         .mission-copy p { margin:5px 0; font-size:12px; color:#b9cce3; }
         .mission-meter { height:7px; margin:8px 0 5px; overflow:hidden; border-radius:99px; background:#091525; border:1px solid #3b5573; }
