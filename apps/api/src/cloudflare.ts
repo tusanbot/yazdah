@@ -1118,7 +1118,57 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
   }
 }
 
+async function deliverTelegramOutbox(supabase: any, botToken: string, table: "telegram_notification_outbox" | "pyramid_league_notification_outbox", claimRpc: string): Promise<void> {
+  const { data: rows, error } = await supabase.rpc(claimRpc, { p_limit: 50 });
+  if (error) { console.error("[league-scheduler] notification claim failed", { table, message: error.message }); return; }
+  for (const row of rows ?? []) {
+    let sent = false;
+    let failure = "telegram_send_failed";
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: row.telegram_user_id, text: row.message_text, disable_web_page_preview: true }),
+      });
+      const body = await response.json().catch(() => ({})) as { ok?: boolean; description?: string };
+      sent = response.ok && body.ok === true;
+      if (!sent) failure = body.description ?? `telegram_http_${response.status}`;
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    if (table === "pyramid_league_notification_outbox") {
+      const { error: ackError } = await supabase.rpc("finish_pyramid_league_notification", { p_id: row.id, p_sent: sent, p_error: sent ? null : failure });
+      if (ackError) console.error("[league-scheduler] league notification acknowledgement failed", { id: row.id, message: ackError.message });
+    } else {
+      const now = new Date().toISOString();
+      const patch = sent
+        ? { status: "sent", sent_at: now, locked_at: null, last_error: null }
+        : { status: "failed", locked_at: null, last_error: failure.slice(0, 1000), available_at: new Date(Date.now() + Math.min(3600000, 15000 * (2 ** Math.max(0, Number(row.attempts ?? 1) - 1)))).toISOString() };
+      const { error: ackError } = await supabase.from(table).update(patch).eq("id", row.id).eq("status", "processing");
+      if (ackError) console.error("[league-scheduler] match notification acknowledgement failed", { id: row.id, message: ackError.message });
+    }
+  }
+}
+
+async function runLeagueScheduler(): Promise<void> {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!supabaseUrl || !serviceRoleKey) throw new Error("league_scheduler_database_not_configured");
+  const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data, error } = await supabase.rpc("process_pyramid_league_tick");
+  if (error) throw new Error(`league_scheduler_tick_failed: ${error.message}`);
+  console.log("[league-scheduler] tick completed", data);
+  if (botToken) {
+    await deliverTelegramOutbox(supabase, botToken, "pyramid_league_notification_outbox", "claim_pyramid_league_notifications");
+    await deliverTelegramOutbox(supabase, botToken, "telegram_notification_outbox", "claim_telegram_notifications");
+  }
+}
+
 export default {
+  async scheduled(): Promise<void> {
+    await runLeagueScheduler();
+  },
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const supabaseUrl = process.env.SUPABASE_URL;
