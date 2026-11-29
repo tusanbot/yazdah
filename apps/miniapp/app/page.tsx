@@ -75,6 +75,7 @@ export default function HomePage() {
   const [prospects, setProspects] = useState<AcademyProspect[]>([]);
   const [academy, setAcademy] = useState<AcademyConfig>({ enabled: false, academy_level: 1, capacity: 5, last_intake_month: null });
   const [academyIntake, setAcademyIntake] = useState(0);
+  const [academyGrowth, setAcademyGrowth] = useState(0);
   const [academyBusy, setAcademyBusy] = useState(false);
   const [academyStatus, setAcademyStatus] = useState("");
   const [players, setPlayers] = useState<SquadPlayer[]>([]);
@@ -635,6 +636,7 @@ export default function HomePage() {
     setAcademy(body.academy as AcademyConfig);
     setProspects(body.prospects as AcademyProspect[]);
     setAcademyIntake(Number(body.intake?.created ?? 0));
+    setAcademyGrowth(Number(body.intake?.growth ?? 0));
   }
 
   async function refreshClubProfile() {
@@ -1091,7 +1093,7 @@ export default function HomePage() {
                 </article>
               </> : <>
                 <div className="club-topline academy-topline">
-                  <div><span className="club-level">سطح {academy.academy_level} آکادمی</span><h3>🌱 مرکز پرورش استعداد</h3><p>ظرفیت: {prospects.filter((p) => p.status === "training").length} از {academy.capacity}</p></div>
+                  <div><span className="club-level">سطح {academy.academy_level} آکادمی</span><h3>🌱 مرکز پرورش استعداد</h3><p>ظرفیت: {prospects.filter((p) => p.status === "training").length} از {academy.capacity} · رشد ماهانه: +{academyGrowth}</p></div>
                   <div className="wallet"><span>🎓 {prospects.filter((p) => p.status === "training").length}/{academy.capacity}</span><small>ظرفیت فعال</small></div>
                 </div>
                 <p className="muted">هر ماه ۱ تا ۳ استعداد با سطح و پتانسیل متفاوت معرفی می‌شود. کیفیت آن‌ها به سطح، اعتبار و کادر فنی باشگاه وابسته است.</p>
