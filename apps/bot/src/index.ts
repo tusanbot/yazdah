@@ -658,12 +658,53 @@ bot.callbackQuery(/^club_section:(overview|squad|matches|finance|missions|academ
       console.error("Telegram club section request failed", { section, status: response.status, error: body.error ?? "non_json_error" });
       return;
     }
-    await ctx.reply(sectionMessage(section, body), { reply_markup: new InlineKeyboard()
-      .text("↻ به‌روزرسانی", `club_section:${section}`)
-      .text("☰ منوی اصلی", "main_menu") });
+    const keyboard = new InlineKeyboard()
+      .text("↻ به‌روزرسانی", "club_section:" + section)
+      .text("☰ منوی اصلی", "main_menu");
+    if (section === "matches") {
+      const league = body.league ?? {};
+      if (!league.currentSeason && league.queue?.status !== "waiting") keyboard.row().text("📝 ثبت‌نام در لیگ", "league_join");
+      keyboard.row().webApp("📲 نمایش کامل لیگ", appSectionUrl("matches-heading"));
+    }
+    await ctx.reply(sectionMessage(section, body), { reply_markup: keyboard });
   } catch (error) {
     console.error("Telegram club section request failed", { section, error });
     await ctx.reply("ارتباط با سرویس باشگاه برقرار نشد؛ کمی بعد دوباره تلاش کن.");
+  }
+});
+
+bot.callbackQuery("league_join", async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "در حال ثبت‌نام باشگاه در لیگ…" });
+  if (!ctx.from || !apiUrl || !botInternalSecret) {
+    await ctx.reply("اتصال امن به سرویس لیگ در دسترس نیست.");
+    return;
+  }
+  try {
+    const response = await fetch(apiUrl.replace(/\/$/, "") + "/internal/telegram-clubs/league/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramUserId: ctx.from.id }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const body = await response.json().catch(() => ({})) as { result?: { status?: string; tierName?: string; queuePosition?: number; waitingCount?: number }; error?: string };
+    if (!response.ok) {
+      const errors: Record<string,string> = {
+        telegram_user_not_registered: "ابتدا حساب یازده و باشگاهت را ایجاد کن.",
+        club_not_found: "ابتدا یک باشگاه بساز.",
+        league_already_queued: "باشگاهت از قبل در صف لیگ قرار دارد.",
+        league_club_already_in_season: "باشگاهت هم‌اکنون در یک فصل لیگ حضور دارد.",
+      };
+      await ctx.reply(errors[body.error ?? ""] ?? "ثبت‌نام در لیگ ناموفق بود؛ دوباره تلاش کن.");
+      return;
+    }
+    const result = body.result ?? {};
+    const message = result.status === "assigned"
+      ? "🏆 ثبت‌نام کامل شد! لیگ " + (result.tierName ?? "") + " با ۸ تیم تشکیل شد. برنامه مسابقات در بخش لیگ قابل مشاهده است."
+      : "⏳ باشگاه در صف لیگ " + (result.tierName ?? "") + " ثبت شد.\nجایگاه شما: " + (result.queuePosition ?? 1) + " از " + (result.waitingCount ?? 1) + "\nبا تکمیل ۸ تیم، لیگ به‌صورت خودکار آغاز می‌شود.";
+    await ctx.reply(message, { reply_markup: new InlineKeyboard().text("⚽ مشاهده وضعیت لیگ", "club_section:matches").webApp("📲 مینی‌اپ", appSectionUrl("matches-heading")) });
+  } catch (error) {
+    console.error("Telegram pyramid league registration failed", error);
+    await ctx.reply("ارتباط با سرویس لیگ برقرار نشد؛ کمی بعد دوباره تلاش کن.");
   }
 });
 
