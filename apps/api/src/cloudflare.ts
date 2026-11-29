@@ -260,6 +260,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
     "GET /clubs/me/matches", "GET /clubs/me/missions", "GET /clubs/me/academy",
+    "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
   ]);
   if (!nativePaths.has(method + " " + path)) return null;
@@ -349,11 +350,20 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     }
 
     if (method === "GET" && path === "/clubs/me/academy") {
-      const { data, error } = await supabase.from("academy_players")
-        .select("id,full_name,birth_date,position,potential,development,status,created_at")
-        .eq("club_id", clubId).order("created_at", { ascending: true }).limit(100);
-      if (error) { logSupabaseError("miniapp.academy", error); return addCors(json({ error: "academy_load_failed" }, 500), request, allowedOrigins); }
-      return addCors(json({ prospects: data ?? [] }), request, allowedOrigins);
+      const intake = await supabase.rpc("refresh_academy_intake", { p_club_id: clubId });
+      if (intake.error) { logSupabaseError("miniapp.academy.intake", intake.error); return addCors(json({ error: "academy_intake_failed" }, 500), request, allowedOrigins); }
+      const [academy, prospects] = await Promise.all([
+        supabase.from("club_academies").select("enabled,academy_level,capacity,last_intake_month").eq("club_id", clubId).maybeSingle(),
+        supabase.from("academy_players").select("id,full_name,birth_date,nationality_code,position,potential,current_rating,development,status,created_at,transfer_value")
+          .eq("club_id", clubId).order("created_at", { ascending: false }).limit(100),
+      ]);
+      if (academy.error || prospects.error) {
+        if (academy.error) logSupabaseError("miniapp.academy.config", academy.error);
+        if (prospects.error) logSupabaseError("miniapp.academy.players", prospects.error);
+        return addCors(json({ error: "academy_load_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ academy: academy.data ?? { enabled: false, academy_level: 1, capacity: 5, last_intake_month: null },
+        intake: intake.data, prospects: prospects.data ?? [] }), request, allowedOrigins);
     }
 
     if (method === "GET" && path === "/clubs/me/staff") {
@@ -407,6 +417,39 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     try { body = await request.json(); } catch { return addCors(json({ error: "request_body_invalid" }, 400), request, allowedOrigins); }
     if (!isRecord(body)) return addCors(json({ error: "request_body_invalid" }, 400), request, allowedOrigins);
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (method === "POST" && path === "/clubs/me/academy/activate") {
+      const { data, error } = await supabase.rpc("activate_club_academy", { p_club_id: clubId });
+      if (error) {
+        logSupabaseError("miniapp.academy.activate", error);
+        if (error.code === "22023") return addCors(json({ error: error.message.includes("club_level") ? "academy_club_level_required" : "academy_insufficient_funds" }, 400), request, allowedOrigins);
+        return addCors(json({ error: "academy_activation_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ academy: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/academy/upgrade") {
+      const { data, error } = await supabase.rpc("upgrade_club_academy", { p_club_id: clubId });
+      if (error) {
+        logSupabaseError("miniapp.academy.upgrade", error);
+        if (error.code === "22023") return addCors(json({ error: error.message.includes("max_level") ? "academy_max_level" : "academy_insufficient_funds" }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "academy_not_enabled" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "academy_upgrade_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ academy: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/academy/promote") {
+      const academyPlayerId = body.academyPlayerId;
+      if (typeof academyPlayerId !== "string" || !uuid.test(academyPlayerId)) return addCors(json({ error: "academy_player_id_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("promote_academy_player", { p_club_id: clubId, p_academy_player_id: academyPlayerId });
+      if (error) {
+        logSupabaseError("miniapp.academy.promote", error);
+        if (error.code === "22023") return addCors(json({ error: "academy_prospect_unavailable" }, 400), request, allowedOrigins);
+        return addCors(json({ error: "academy_promotion_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ playerId: data }, 201), request, allowedOrigins);
+    }
 
     if (method === "POST" && path === "/clubs/me/transfer-listings") {
       const { playerId, askingPrice } = body;
