@@ -431,7 +431,7 @@ type GroupShopData = {
 };
 
 async function replyGroupShop(ctx: Context) {
-  if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+  if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
     await ctx.reply("🛒 فروشگاه باشگاه؛ برای خرید امکانات و تجهیزات، مینی‌اپ را باز کن.", {
       reply_markup: await appEntryKeyboard(ctx.chat?.type ?? "private", "🏪 ورود به فروشگاه", "shop-heading"),
     });
@@ -441,6 +441,7 @@ async function replyGroupShop(ctx: Context) {
   try {
     const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop`);
     url.searchParams.set("chatId", String(ctx.chat.id));
+    url.searchParams.set("telegramUserId", String(ctx.from.id));
     const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
     const body = await response.json().catch(() => ({})) as GroupShopData & { error?: string };
     if (!response.ok) throw new Error(body.error ?? "shop_load_failed");
