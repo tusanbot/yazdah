@@ -240,9 +240,7 @@ export default function HomePage() {
       if (sectionId === "academy-heading") setClubSubTab("academy");
       if (sectionId === "market-heading") setMarketSubTab("browse");
       if (sectionId === "staff-heading") setMarketSubTab("staff");
-      requestAnimationFrame(() => {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      // Navigation is state-driven; never scroll the fixed Mini App shell to an anchor.
     };
     scrollToSection();
     window.addEventListener("hashchange", scrollToSection);
