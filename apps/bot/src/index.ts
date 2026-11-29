@@ -45,7 +45,7 @@ function appUrlWithParams(params: Record<string, string>) {
 }
 
 const appSections = new Set([
-  "home", "squad-heading", "matches-heading", "market-heading",
+  "home", "squad-heading", "matches-heading", "market-heading", "shop-heading",
   "academy-heading", "staff-heading", "community-heading", "tactics-heading",
 ]);
 
@@ -300,6 +300,18 @@ bot.command("games", async (ctx) => {
   const privateLink = await groupStartUrl(ctx.chat.id);
   await ctx.reply("برای مشاهده چالش‌ها، کیف پول و مأموریت‌های گروه، دکمه را بزن و در گفت‌وگوی خصوصی ربات Start را انتخاب کن.", {
     reply_markup: new InlineKeyboard().url("باز کردن چالش‌های گروه", privateLink),
+  });
+});
+
+bot.command("shop", async (ctx) => {
+  await ctx.reply("🛒 فروشگاه یازده؛ برای خرید امکانات باشگاه، تجهیزات و بسته‌های بازیکن وارد فروشگاه شو.", {
+    reply_markup: await appEntryKeyboard(ctx.chat.type, "🏪 ورود به فروشگاه", "shop-heading"),
+  });
+});
+
+bot.hears(/^فروشگاه$/u, async (ctx) => {
+  await ctx.reply("🛒 فروشگاه باشگاه؛ امکانات، تجهیزات و بسته‌های بازیکن.", {
+    reply_markup: await appEntryKeyboard(ctx.chat.type, "🏪 ورود به فروشگاه", "shop-heading"),
   });
 });
 
