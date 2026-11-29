@@ -194,187 +194,92 @@ bot.command("union", async (ctx) => {
   });
 });
 
-bot.command("challenge", async (ctx) => {
-  if (!ctx.from) return;
-  if (ctx.chat.type === "private") {
-    await ctx.reply("برای ساخت یا پذیرش چالش، از بخش رقابت‌های گروه در مینی‌اپ استفاده کن.");
-    return;
-  }
-  const isAdmin = await ctx.getChatMember(ctx.from.id).then((member) =>
-    member.status === "creator" || member.status === "administrator",
-  ).catch(() => false);
-  if (!isAdmin) {
-    await ctx.reply("ساخت یا پذیرش چالش فقط توسط مالک یا مدیر گروه مجاز است.");
+async function createGroupGameForChat(ctx: Context, gameType: string) {
+  if (!ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+    await ctx.reply("این دستور را داخل گروه تلگرام اجرا کن.");
     return;
   }
   if (!apiUrl || !botInternalSecret) {
-    await ctx.reply("اتصال چالش‌ها هنوز در تنظیمات سرویس فعال نشده است.");
+    await ctx.reply("سرویس چالش‌های گروهی در دسترس نیست.");
     return;
   }
-  const args = ctx.match.trim().split(/\s+/).filter(Boolean);
-  const action = args[0]?.toLowerCase() === "accept" ? "accept" : "create";
-  const payload = action === "accept"
-    ? { action, challengeId: args[1] }
-    : { action, opponentClubId: args[0], kickoffAt: args[1] };
-  if ((action === "accept" && args.length !== 2) || (action === "create" && args.length !== 2)) {
-    await ctx.reply("اطلاعات چالش کامل نیست. از بخش رقابت‌های گروه در مینی‌اپ اقدام کن؛ زمان مسابقه باید در آینده باشد.");
-    return;
-  }
-  try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/challenge`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
-      body: JSON.stringify({ ...payload, telegramUserId: ctx.from.id, telegramChatId: ctx.chat.id }),
-    });
-    const body = await response.json() as { error?: string; challengeId?: string; matchId?: string; accepted?: boolean };
-    if (!response.ok) {
-      const messages: Record<string, string> = {
-        telegram_user_not_registered: "ابتدا در مینی‌اپ وارد بازی شو و باشگاهت را بساز.",
-        telegram_group_not_linked: "ابتدا گروه را از بخش بازی‌های گروه در مینی‌اپ به یازده متصل کن.",
-        telegram_group_owner_required: "فقط مدیری که گروه را به بازی متصل کرده می‌تواند چالش ثبت کند.",
-        club_required_before_group_challenge: "ابتدا باشگاهت را در مینی‌اپ ایجاد کن.",
-        challenge_opponent_club_required: "این باشگاه، حریف تعیین‌شده برای این چالش نیست.",
-        challenge_not_found: "چالش در این گروه پیدا نشد.",
-        challenge_not_available: "این چالش قبلاً پذیرفته شده یا دیگر در دسترس نیست.",
-      };
-      await ctx.reply(messages[body.error ?? ""] ?? "عملیات چالش انجام نشد؛ شناسه‌ها و زمان را بررسی کن.");
-      return;
-    }
-    if (action === "create" && body.challengeId) {
-      const acceptKeyboard = new InlineKeyboard().text("🤝 پذیرش چالش", `challenge_accept:${body.challengeId}`);
-      await replyRich(
-        ctx,
-        "<b>⚽ چالش ثبت شد</b>\nمدیر باشگاه حریف می‌تواند با دکمهٔ زیر آن را بررسی و بپذیرد.",
-        "چالش ثبت شد. مدیر باشگاه حریف می‌تواند آن را با دکمهٔ پذیرش بررسی کند.",
-        acceptKeyboard,
-      );
-    } else {
-      await replyRich(ctx, "<b>✅ چالش پذیرفته شد</b>\nمسابقه ساخته شد.", "چالش پذیرفته شد و مسابقه ساخته شد.");
-    }
-  } catch (error) {
-    console.error("Telegram group challenge failed", error);
-    await ctx.reply("ارتباط با سرویس بازی برقرار نشد؛ کمی بعد دوباره تلاش کن.");
-  }
-});
-
-bot.callbackQuery(/^challenge_accept:([0-9a-f-]{36})$/i, async (ctx) => {
-  const challengeId = ctx.match[1];
-  if (!challengeId) {
-    await ctx.answerCallbackQuery({ text: "شناسهٔ چالش معتبر نیست.", show_alert: true });
-    return;
-  }
-  const actor = ctx.callbackQuery.from;
-  const message = ctx.callbackQuery.message;
-  if (!message || (message.chat.type !== "group" && message.chat.type !== "supergroup")) {
-    await ctx.answerCallbackQuery({ text: "این دکمه فقط در گروه مربوطه قابل استفاده است.", show_alert: true });
-    return;
-  }
-  const isAdmin = await bot.api.getChatMember(message.chat.id, actor.id).then((member) =>
-    member.status === "creator" || member.status === "administrator",
-  ).catch(() => false);
-  if (!isAdmin) {
-    await ctx.answerCallbackQuery({ text: "فقط مدیران گروه می‌توانند چالش را بپذیرند.", show_alert: true });
-    return;
-  }
-  if (!apiUrl || !botInternalSecret) {
-    await ctx.answerCallbackQuery({ text: "سرویس چالش‌ها در دسترس نیست.", show_alert: true });
-    return;
-  }
-  await ctx.answerCallbackQuery({ text: "در حال ثبت پذیرش…" });
-  try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/challenge`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
-      body: JSON.stringify({
-        action: "accept", challengeId, telegramUserId: actor.id, telegramChatId: message.chat.id,
-      }),
-    });
-    const body = await response.json() as { error?: string; matchId?: string };
-    if (!response.ok) {
-      const errors: Record<string, string> = {
-        challenge_not_found: "چالش در این گروه پیدا نشد.",
-        challenge_not_available: "این چالش قبلاً پذیرفته شده یا دیگر در دسترس نیست.",
-        challenge_opponent_club_required: "این چالش برای باشگاه شما ثبت نشده است.",
-        telegram_group_not_linked: "این گروه به یازده متصل نیست.",
-        telegram_user_not_registered: "ابتدا در مینی‌اپ وارد بازی شو و باشگاهت را بساز.",
-      };
-      await ctx.api.sendMessage(message.chat.id, errors[body.error ?? ""] ?? "پذیرش چالش انجام نشد؛ کمی بعد دوباره تلاش کن.");
-      return;
-    }
-    await ctx.api.sendMessage(message.chat.id, "✅ چالش پذیرفته شد و مسابقه ساخته شد.");
-  } catch (error) {
-    console.error("Telegram challenge acceptance failed", error);
-    await ctx.api.sendMessage(message.chat.id, "ارتباط با سرویس بازی برقرار نشد؛ کمی بعد دوباره تلاش کن.");
-  }
-});
-
-bot.command("game", async (ctx) => {
-  if (!ctx.from) return;
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
-    await ctx.reply("برای ساخت چالش گروهی، از بخش بازی‌های گروه در مینی‌اپ نوع بازی و ورودی را انتخاب کن.");
-    return;
-  }
-  const isAdmin = await ctx.getChatMember(ctx.from.id).then((member) =>
-    member.status === "creator" || member.status === "administrator",
-  ).catch(() => false);
-  if (!isAdmin) {
-    await ctx.reply("فقط مدیران گروه می‌توانند چالش جدید ایجاد کنند.");
-    return;
-  }
-  if (!apiUrl || !botInternalSecret) {
-    await ctx.reply("سرویس چالش‌های گروهی پیکربندی نشده است.");
-    return;
-  }
-  const args = ctx.match.trim().split(/\s+/).filter(Boolean);
-  const aliases: Record<string, string> = {
-    draft: "draft", درفت: "draft",
-    penalty: "penalty", پنالتی: "penalty",
-    cards: "cards", کارت: "cards", "کارت-بازی": "cards",
-    quiz: "quiz", اطلاعات: "quiz",
-    guess: "guess", حدس: "guess",
-    survival: "survival", بقا: "survival",
-  };
-  const gameType = aliases[(args[0] ?? "").toLowerCase()];
-  const entryFee = args[1] === undefined ? 0 : Number(args[1]);
-  const maxParticipants = args[2] === undefined ? 2 : Number(args[2]);
-  if (!gameType || !Number.isSafeInteger(entryFee) || entryFee < 0 || entryFee > 1000000 ||
-    !Number.isSafeInteger(maxParticipants) || maxParticipants < 2 || maxParticipants > 30 ||
-    (["draft", "penalty", "cards"].includes(gameType) && maxParticipants !== 2)) {
-    await ctx.reply("تنظیمات چالش معتبر نیست. نوع بازی، ورودی سکه و تعداد شرکت‌کنندگان را در مینی‌اپ بررسی کن. درفت، پنالتی و کارت‌بازی دونفره‌اند.");
-    return;
-  }
+  const maxParticipants = gameType === "survival" ? 10 : 2;
   try {
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
-      body: JSON.stringify({
-        telegramUserId: ctx.from.id,
-        telegramChatId: ctx.chat.id,
-        gameType,
-        entryFee,
-        maxParticipants,
-      }),
+      body: JSON.stringify({ telegramUserId: ctx.from.id, telegramChatId: ctx.chat.id, gameType, entryFee: 0, maxParticipants }),
     });
-    const body = await response.json() as { error?: string; gameId?: string; maxParticipants?: number; prizePool?: number };
-    if (!response.ok) {
+    const body = await response.json() as { error?: string; gameId?: string; prizePool?: number };
+    if (!response.ok || !body.gameId) {
       const messages: Record<string, string> = {
-        telegram_group_admin_required: "تأیید مدیر بودن در تلگرام انجام نشد.",
-        telegram_group_not_linked: "ابتدا مدیر گروه باید گروه را از بخش بازی‌های گروه در مینی‌اپ به یازده متصل کند.",
-        telegram_user_not_registered: "ابتدا از طریق مینی‌اپ وارد یازده شو و باشگاهت را بساز.",
-        club_required_before_group_game: "برای ساخت چالش باید باشگاه داشته باشی.",
+        telegram_group_membership_required: "برای ساخت چالش باید عضو همین گروه باشی.",
+        telegram_group_not_linked: "گروه هنوز ثبت نشده است؛ ربات را یک‌بار از گروه خارج و دوباره اضافه کن.",
+        telegram_user_not_registered: "ابتدا در گفت‌وگوی خصوصی ربات /start را بزن و باشگاهت را بساز.",
+        club_required_before_group_game: "برای ساخت چالش ابتدا باشگاهت را بساز.",
       };
-      await ctx.reply(messages[body.error ?? ""] ?? "ایجاد چالش ناموفق بود؛ کمی بعد دوباره تلاش کن.");
+      await ctx.reply(messages[body.error ?? ""] ?? "ساخت چالش انجام نشد؛ دوباره تلاش کن.");
       return;
     }
     const privateLink = await groupStartUrl(ctx.chat.id, body.gameId);
+    const labels: Record<string, string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", survival: "بقا" };
     await ctx.reply(
-      `⚽ چالش جدید ایجاد شد!\nنوع: ${gameType}\nورودی: ${entryFee.toLocaleString("fa-IR")} سکه گروه\nجایزه فعلی: ${Number(body.prizePool ?? 0).toLocaleString("fa-IR")} سکه گروه\n\nبرای پیوستن، دکمهٔ زیر را بزن و در گفت‌وگوی خصوصی ربات ادامه بده.`,
-      { reply_markup: new InlineKeyboard().url("ورود به چالش", privateLink) },
+      `⚽ چالش ${labels[gameType] ?? gameType} ساخته شد!\nورودی: رایگان\nجایزه گروهی: ${Number(body.prizePool ?? 0).toLocaleString("fa-IR")} سکه\n\nبرای ورود به بازی، دکمه زیر را بزن.`,
+      { reply_markup: new InlineKeyboard().url("🎮 ورود و شرکت در چالش", privateLink) },
     );
   } catch (error) {
-    console.error("Group game creation failed", error);
+    console.error("Group challenge creation failed", error);
     await ctx.reply("ارتباط با سرویس چالش‌ها برقرار نشد.");
   }
+}
+
+function groupChallengeMenu() {
+  return new InlineKeyboard()
+    .text("🎴 چالش درفت", "challenge_create:draft")
+    .text("🥅 چالش پنالتی", "challenge_create:penalty")
+    .row()
+    .text("🃏 چالش کارت", "challenge_create:cards")
+    .text("🏃 چالش بقا", "challenge_create:survival");
+}
+
+bot.command("challenge", async (ctx) => {
+  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
+    await ctx.reply("برای ساخت چالش، این دستور را داخل گروه تلگرام بفرست.");
+    return;
+  }
+  await ctx.reply("نوع چالش گروه را انتخاب کن. برای ساخت مستقیم هم می‌توانی بنویسی «چالش درفت».", {
+    reply_markup: groupChallengeMenu(),
+  });
+});
+
+bot.command("game", async (ctx) => {
+  const aliases: Record<string, string> = {
+    draft: "draft", درفت: "draft", penalty: "penalty", پنالتی: "penalty",
+    cards: "cards", کارت: "cards", survival: "survival", بقا: "survival",
+  };
+  const gameType = aliases[ctx.match.trim().toLowerCase()];
+  if (!gameType) {
+    await ctx.reply("نوع بازی را مشخص کن: /game draft یا /game penalty یا /game cards یا /game survival");
+    return;
+  }
+  await createGroupGameForChat(ctx, gameType);
+});
+
+bot.hears(/^چالش$/u, async (ctx) => {
+  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
+  await ctx.reply("نوع چالش را انتخاب کن:", { reply_markup: groupChallengeMenu() });
+});
+
+bot.hears(/^چالش\s+(درفت|پنالتی|کارت|بقا)$/u, async (ctx) => {
+  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
+  const type = ctx.match[1] === "درفت" ? "draft" : ctx.match[1] === "پنالتی" ? "penalty" : ctx.match[1] === "کارت" ? "cards" : "survival";
+  await createGroupGameForChat(ctx, type);
+});
+
+bot.callbackQuery(/^challenge_create:(draft|penalty|cards|survival)$/, async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "در حال ساخت چالش…" });
+  const gameType = ctx.match[1];
+  await createGroupGameForChat(ctx, gameType);
 });
 
 bot.command("league", async (ctx) => {
