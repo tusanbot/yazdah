@@ -725,6 +725,7 @@ export default function HomePage() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error === "special_pack_pool_empty" ? "بازیکن ویژه‌ای برای این بسته موجود نیست."
         : body.error === "special_pack_unavailable" ? "این بسته در حال حاضر فعال نیست."
+        : body.error === "shop_insufficient_funds" ? "موجودی سکه باشگاه برای بازکردن این بسته کافی نیست."
         : body.error ?? "بازکردن بسته ناموفق بود.");
       await Promise.all([loadShop(session.accessToken), loadPlayers(session.accessToken), refreshClubProfile()]);
       setShopStatus("🎉 بسته باز شد و بازیکن جدید به ترکیب باشگاه اضافه شد.");
