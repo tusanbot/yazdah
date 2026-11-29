@@ -582,6 +582,7 @@ ${players.length ? players.map((p: any) => `• ${p.full_name} — ${p.position}
     const table = Array.isArray(league.standings) ? league.standings : [];
     const matches = Array.isArray(league.matches) ? league.matches : [];
     const next = matches.filter((m: any) => m.status === "scheduled").sort((a: any,b: any) => String(a.kickoffAt).localeCompare(String(b.kickoffAt)))[0];
+    const recentResults = matches.filter((m: any) => m.status === "completed").sort((a: any,b: any) => String(b.kickoffAt).localeCompare(String(a.kickoffAt))).slice(0,5);
     const scorers = Array.isArray(league.topScorers) ? league.topScorers.slice(0,5) : [];
     const best = Array.isArray(league.bestPlayers) ? league.bestPlayers.slice(0,5) : [];
     const lines = [
@@ -592,6 +593,7 @@ ${players.length ? players.map((p: any) => `• ${p.full_name} — ${p.position}
         "هنوز در لیگی ثبت‌نام نکرده‌اید.",
       season && table.length ? "🏆 جدول لیگ\n" + table.map((row: any,index: number) => (index+1) + ". " + row.clubName + " · " + row.points + " امتیاز · " + row.played + " بازی").join("\n") : "",
       next ? "⏰ بازی بعدی: " + next.homeClubName + " - " + next.awayClubName + "\n" + formatDate(next.kickoffAt) : "",
+      recentResults.length ? "📋 نتایج اخیر:\n" + recentResults.map((m: any) => m.homeClubName + " " + m.homeScore + " - " + m.awayScore + " " + m.awayClubName).join("\n") : "",
       scorers.length ? "🥅 گلزنان برتر: " + scorers.map((p: any) => p.playerName + " (" + p.goals + ")").join("، ") : "",
       best.length ? "⭐ بهترین بازیکنان: " + best.map((p: any) => p.playerName + " · " + Number(p.averageRating).toFixed(1)).join("، ") : "",
       "زمان مسابقات روزانه: " + (league.settings?.kickoffTime ?? "۲۰:۰۰") + " به وقت ایران",
