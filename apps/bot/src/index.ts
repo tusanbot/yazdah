@@ -575,14 +575,28 @@ function sectionMessage(section: string, data: Record<string, any>) {
 ${players.length ? players.map((p: any) => `• ${p.full_name} — ${p.position} | قدرت ${p.overall} | آمادگی ${p.fitness ?? "—"}`).join("\n") : "هنوز بازیکنی در ترکیب ثبت نشده است."}`;
   }
   if (section === "matches") {
-    const matches = Array.isArray(data.matches) ? data.matches : [];
-    return `${title}
-${matches.length ? matches.map((m: any) => {
-      const home = m.home_club_id === data.clubId ? "باشگاه شما" : `حریف ${String(m.home_club_id ?? "").slice(0, 6)}`;
-      const away = m.away_club_id === data.clubId ? "باشگاه شما" : `حریف ${String(m.away_club_id ?? "").slice(0, 6)}`;
-      const score = m.home_score == null || m.away_score == null ? "—" : `${m.home_score} - ${m.away_score}`;
-      return `• ${home} ${score} ${away}\n  ${formatDate(m.kickoff_at)} | ${m.status ?? "—"}`;
-    }).join("\n") : "هنوز مسابقه‌ای ثبت نشده است."}`;
+    const league = data.league ?? {};
+    const tier = league.tier?.name ?? "پایه";
+    const queue = league.queue;
+    const season = league.currentSeason;
+    const table = Array.isArray(league.standings) ? league.standings : [];
+    const matches = Array.isArray(league.matches) ? league.matches : [];
+    const next = matches.filter((m: any) => m.status === "scheduled").sort((a: any,b: any) => String(a.kickoffAt).localeCompare(String(b.kickoffAt)))[0];
+    const scorers = Array.isArray(league.topScorers) ? league.topScorers.slice(0,5) : [];
+    const best = Array.isArray(league.bestPlayers) ? league.bestPlayers.slice(0,5) : [];
+    const lines = [
+      title,
+      "سطح باشگاه: " + tier,
+      season ? "لیگ فعال: " + season.name + " · فصل " + season.seasonNo :
+        queue?.status === "waiting" ? "وضعیت: صف انتظار · جایگاه " + queue.position + " · " + queue.waitingCount + "/۸ تیم" :
+        "هنوز در لیگی ثبت‌نام نکرده‌اید.",
+      season && table.length ? "🏆 جدول لیگ\n" + table.map((row: any,index: number) => (index+1) + ". " + row.clubName + " · " + row.points + " امتیاز · " + row.played + " بازی").join("\n") : "",
+      next ? "⏰ بازی بعدی: " + next.homeClubName + " - " + next.awayClubName + "\n" + formatDate(next.kickoffAt) : "",
+      scorers.length ? "🥅 گلزنان برتر: " + scorers.map((p: any) => p.playerName + " (" + p.goals + ")").join("، ") : "",
+      best.length ? "⭐ بهترین بازیکنان: " + best.map((p: any) => p.playerName + " · " + Number(p.averageRating).toFixed(1)).join("، ") : "",
+      "زمان مسابقات روزانه: " + (league.settings?.kickoffTime ?? "۲۰:۰۰") + " به وقت ایران",
+    ].filter(Boolean);
+    return lines.join("\n\n");
   }
   if (section === "finance") {
     const recent = Array.isArray(data.transactions) ? data.transactions : [];
