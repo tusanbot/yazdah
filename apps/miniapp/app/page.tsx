@@ -887,7 +887,7 @@ export default function HomePage() {
                 {missions.slice(0, 4).map((mission) => {
                   const complete = mission.progress >= mission.target_count;
                   return <article className="prospect" key={mission.id}>
-                    <div><strong>{mission.title}</strong><p>{mission.description}</p><small>پیشرفت: {mission.progress} از {mission.target_count} · پاداش: {mission.reward_coins.toLocaleString("fa-IR")} سکه</small></div>
+                    <div className="mission-copy"><strong>🎯 {mission.title}</strong><p>{mission.description}</p><div className="mission-meter" role="progressbar" aria-valuenow={Math.min(100, Math.round((mission.progress / Math.max(1, mission.target_count)) * 100))} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${Math.min(100, Math.round((mission.progress / Math.max(1, mission.target_count)) * 100))}%` }} /></div><small>📈 {mission.progress} از {mission.target_count} · 🪙 پاداش {mission.reward_coins.toLocaleString("fa-IR")}</small></div>
                     <button type="button" disabled={communityBusy || !complete || Boolean(mission.claimedAt)} onClick={() => claimMission(mission.id)}>{mission.claimedAt ? "دریافت‌شده" : complete ? "دریافت پاداش" : "در حال انجام"}</button>
                   </article>;
                 })}
@@ -1230,6 +1230,10 @@ export default function HomePage() {
         .tile-shop { background:linear-gradient(135deg,#ad267f,#60235f); }
         .tile-academy { background:linear-gradient(135deg,#087f9c,#164c82); }
         .tile-community { background:linear-gradient(135deg,#355a9c,#273d6e); }
+        .mission-copy { min-width:0; flex:1; }
+        .mission-copy p { margin:5px 0; font-size:12px; color:#b9cce3; }
+        .mission-meter { height:7px; margin:8px 0 5px; overflow:hidden; border-radius:99px; background:#091525; border:1px solid #3b5573; }
+        .mission-meter span { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#16c79a,#7ce7c5); transition:width .35s ease; }
         .section-subnav { display:flex; gap:6px; margin:4px 0 8px; padding:5px; border:1px solid #38516e; border-radius:14px; background:#0b1728; flex-shrink:0; }
         .section-subnav[hidden] { display:none; }
         .section-subnav button { flex:1; margin:0; padding:8px 5px; border:0; border-radius:10px; background:transparent; color:#b9cce3; font-size:11px; }
