@@ -195,7 +195,7 @@ bot.command("union", async (ctx) => {
 });
 
 async function createGroupGameForChat(ctx: Context, gameType: string) {
-  if (!ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+  if (!ctx.from || !ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
     await ctx.reply("این دستور را داخل گروه تلگرام اجرا کن.");
     return;
   }
@@ -272,7 +272,8 @@ bot.hears(/^چالش$/u, async (ctx) => {
 
 bot.hears(/^چالش\s+(درفت|پنالتی|کارت|بقا)$/u, async (ctx) => {
   if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
-  const type = ctx.match[1] === "درفت" ? "draft" : ctx.match[1] === "پنالتی" ? "penalty" : ctx.match[1] === "کارت" ? "cards" : "survival";
+  const matchedType = ctx.match[1] ?? "";
+  const type = matchedType === "درفت" ? "draft" : matchedType === "پنالتی" ? "penalty" : matchedType === "کارت" ? "cards" : "survival";
   await createGroupGameForChat(ctx, type);
 });
 
