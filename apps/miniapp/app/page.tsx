@@ -121,6 +121,7 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState("home");
   const [clubSubTab, setClubSubTab] = useState("squad");
   const [marketSubTab, setMarketSubTab] = useState("players");
+  const [communitySubTab, setCommunitySubTab] = useState("missions");
   const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
   const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
   const [showAllPlayers, setShowAllPlayers] = useState(false);
@@ -868,7 +869,13 @@ export default function HomePage() {
             </section>
             {session && <AdminSpecialPlayerTools apiUrl={API_URL} accessToken={session.accessToken} />}</>}
             <section hidden={activeTab !== "missions"} className="academy" aria-labelledby="community-heading">
-              <h2 id="community-heading">مأموریت‌ها و اتحادیه‌ها</h2>
+              <h2 id="community-heading">مأموریت‌ها و جامعه</h2>
+              <nav className="section-subnav" aria-label="بخش‌های اجتماعی">
+                <button type="button" className={communitySubTab === "missions" ? "active" : ""} onClick={() => setCommunitySubTab("missions")}>🎯 مأموریت‌ها</button>
+                <button type="button" className={communitySubTab === "unions" ? "active" : ""} onClick={() => setCommunitySubTab("unions")}>🤝 اتحادیه‌ها</button>
+                <button type="button" className={communitySubTab === "games" ? "active" : ""} onClick={() => setCommunitySubTab("games")}>🎮 بازی گروهی</button>
+              </nav>
+              <div hidden={communitySubTab !== "missions"}>
               <h3>مأموریت‌های باشگاه</h3>
               {missions.length === 0 ? <p className="muted">فعلاً مأموریتی در دسترس نیست.</p> : <div className="prospects">
                 {missions.slice(0, 4).map((mission) => {
@@ -879,6 +886,8 @@ export default function HomePage() {
                   </article>;
                 })}
               </div>}
+              </div>
+              <div hidden={communitySubTab !== "unions"}>
               <h3>اتحادیه‌ها</h3>
               {unions.length === 0 ? <p className="muted">هنوز اتحادیه‌ای ثبت نشده است.</p> : <div className="prospects">
                 {unions.map((union) => <article className="prospect" key={union.id}>
@@ -892,6 +901,8 @@ export default function HomePage() {
                 <label>نشان لاتین (۲ تا ۶ حرف/عدد)<input required minLength={2} maxLength={6} pattern="[A-Za-z0-9]{2,6}" value={unionTag} onChange={(event) => setUnionTag(event.target.value.toUpperCase())} /></label>
                 <button type="submit" disabled={communityBusy}>ایجاد اتحادیه</button>
               </form>
+              </div>
+              <div hidden={communitySubTab !== "games"}>
               <section className="training-plan" aria-labelledby="group-challenges-heading">
                 <h3 id="group-challenges-heading">چالش‌های گروهی</h3>
                 <p className="muted">برای ایجاد چالش، گروه باید قبلاً با دستور /group متصل شده باشد. شناسه گروه تلگرام و شناسه باشگاه حریف را وارد کن.</p>
@@ -916,6 +927,7 @@ export default function HomePage() {
               </section>
               {session && <GroupGames accessToken={session.accessToken} />}
               {communityStatus && <p className="notice" role="status">{communityStatus}</p>}
+              </div>
             </section>
             <nav className="section-subnav" hidden={activeTab !== "club"} aria-label="بخش‌های باشگاه">
               <button type="button" className={clubSubTab === "squad" ? "active" : ""} onClick={() => setClubSubTab("squad")}>⚽ ترکیب</button>
