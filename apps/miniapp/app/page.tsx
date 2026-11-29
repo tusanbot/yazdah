@@ -28,6 +28,10 @@ type SquadPlayer = { id: string; full_name: string; nationality_code: string | n
 type StaffMember = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number; generated_source: string; effect_profile: Record<string, number>; contract_until: string | null; released_at: string | null };
 type AcademyProspect = { id: string; full_name: string; birth_date: string; nationality_code: string | null; position: string; potential: number; current_rating: number; development: number; status: "training" | "promoted" | "released" | "sold" | "loaned"; created_at: string; transfer_value: number };
 type AcademyConfig = { enabled: boolean; academy_level: number; capacity: number; last_intake_month: string | null };
+type ShopItem = { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; max_level: number; effect_profile: Record<string, number> };
+type ShopPack = { pack_key: "epic" | "legendary" | "iconic"; title: string; price: number; active: boolean };
+type ShopFacility = { facility_key: string; level: number };
+type ShopInventory = { item_key: string; quantity: number };
 type ClubMission = { id: string; title: string; description: string; target_count: number; reward_coins: number; progress: number; claimedAt: string | null };
 type ClubUnion = { id: string; name: string; tag: string; leader_club_id: string; members?: { count: number }[] };
 type GroupChallenge = { id: string; telegram_chat_id: number; challenger_club_id: string; opponent_club_id: string; match_id: string | null; requested_kickoff_at: string; status: string; created_at: string };
@@ -118,6 +122,13 @@ export default function HomePage() {
   const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
   const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
   const [showAllPlayers, setShowAllPlayers] = useState(false);
+  const [shopCatalog, setShopCatalog] = useState<ShopItem[]>([]);
+  const [shopPacks, setShopPacks] = useState<ShopPack[]>([]);
+  const [shopFacilities, setShopFacilities] = useState<ShopFacility[]>([]);
+  const [shopInventory, setShopInventory] = useState<ShopInventory[]>([]);
+  const [shopBalance, setShopBalance] = useState(0);
+  const [shopBusy, setShopBusy] = useState(false);
+  const [shopStatus, setShopStatus] = useState("");
 
   const slugHint = useMemo(() => clubSlug.trim().toLowerCase(), [clubSlug]);
 
@@ -649,6 +660,53 @@ export default function HomePage() {
     finally { setAcademyBusy(false); }
   }
 
+  async function loadShop(accessToken: string) {
+    const response = await fetch(`${API_URL}/clubs/me/shop`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error ?? "بارگذاری فروشگاه ناموفق بود.");
+    setShopCatalog(body.catalog as ShopItem[]);
+    setShopPacks(body.packs as ShopPack[]);
+    setShopFacilities(body.facilities as ShopFacility[]);
+    setShopInventory(body.inventory as ShopInventory[]);
+    setShopBalance(Number(body.balance ?? 0));
+  }
+
+  async function purchaseShopItem(itemKey: string) {
+    if (!session) return;
+    setShopBusy(true); setShopStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/shop/purchase`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ itemKey, idempotencyKey: crypto.randomUUID() }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "shop_insufficient_funds" ? "موجودی باشگاه کافی نیست."
+        : body.error === "shop_facility_max_level" ? "این امکان به بالاترین سطح رسیده است."
+        : body.error ?? "خرید از فروشگاه ناموفق بود.");
+      await Promise.all([loadShop(session.accessToken), refreshClubProfile()]);
+      setShopStatus("خرید با موفقیت انجام شد و به امکانات باشگاه اضافه شد.");
+    } catch (error) { setShopStatus(error instanceof Error ? error.message : "خرید ناموفق بود."); }
+    finally { setShopBusy(false); }
+  }
+
+  async function openPlayerPack(packKey: ShopPack["pack_key"]) {
+    if (!session) return;
+    setShopBusy(true); setShopStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/special-player-packs/open`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ packKey, idempotencyKey: crypto.randomUUID() }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "special_pack_pool_empty" ? "بازیکن ویژه‌ای برای این بسته موجود نیست."
+        : body.error === "special_pack_unavailable" ? "این بسته در حال حاضر فعال نیست."
+        : body.error ?? "بازکردن بسته ناموفق بود.");
+      await Promise.all([loadShop(session.accessToken), loadPlayers(session.accessToken), refreshClubProfile()]);
+      setShopStatus("🎉 بسته باز شد و بازیکن جدید به ترکیب باشگاه اضافه شد.");
+    } catch (error) { setShopStatus(error instanceof Error ? error.message : "بازکردن بسته ناموفق بود."); }
+    finally { setShopBusy(false); }
+  }
+
   async function loadStaff(accessToken: string) {
     const response = await fetch(`${API_URL}/clubs/me/staff`, { headers: { Authorization: `Bearer ${accessToken}` } });
     const body = await response.json();
@@ -758,7 +816,7 @@ export default function HomePage() {
                 <a className="game-tile tile-market" href="#market-heading"><span className="tile-icon">🔁</span><strong>نقل‌وانتقالات</strong><small>خرید و فروش بازیکن</small></a>
                 <a className="game-tile tile-missions" href="#community-heading"><span className="tile-icon">🎯</span><strong>مأموریت‌ها</strong><small>چالش و پاداش</small></a>
                 <a className="game-tile tile-competition" href="#matches-heading"><span className="tile-icon">🏆</span><strong>مسابقات</strong><small>برنامه و جدول</small></a>
-                <a className="game-tile tile-shop" href="#market-heading"><span className="tile-icon">🛒</span><strong>فروشگاه</strong><small>بازار بازیکنان</small></a>
+                <a className="game-tile tile-shop" href="#shop-heading" onClick={(event) => { event.preventDefault(); setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span className="tile-icon">🛒</span><strong>فروشگاه</strong><small>امکانات، تجهیزات و بسته بازیکن</small></a>
                 <a className="game-tile tile-academy" href="#academy-heading"><span className="tile-icon">🎓</span><strong>آکادمی</strong><small>پرورش استعدادها</small></a>
                 <a className="game-tile tile-community" href="#community-heading"><span className="tile-icon">👥</span><strong>اتحادیه و گروه</strong><small>بازی گروهی</small></a>
               </div>
@@ -769,6 +827,7 @@ export default function HomePage() {
               <button type="button" className={activeTab === "matches" ? "active" : ""} onClick={() => { setActiveTab("matches"); if (session) void loadMatches(session.accessToken); }}><span>🏆</span>لیگ</button>
               <button type="button" className={activeTab === "missions" ? "active" : ""} onClick={() => { setActiveTab("missions"); if (session) void loadCommunity(session.accessToken); }}><span>🎯</span>ماموریت</button>
               <button type="button" className={activeTab === "market" ? "active" : ""} onClick={() => { setActiveTab("market"); if (session) { void loadMarket(session.accessToken); void loadOwnListings(session.accessToken); void loadStaff(session.accessToken); } }}><span>🛒</span>بازار</button>
+              <button type="button" className={activeTab === "shop" ? "active" : ""} onClick={() => { setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span>🏪</span>فروشگاه</button>
             </nav>
             {adminOverview && <><section hidden={activeTab !== "home"} className="training-plan" aria-labelledby="admin-heading">
               <h2 id="admin-heading">پنل مدیریت یازده</h2>
@@ -923,6 +982,39 @@ export default function HomePage() {
               <h3>آگهی‌های بازار</h3>
               {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.slice(0, 8).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
               {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
+            </section>
+            <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
+              <h2 id="shop-heading">🏪 فروشگاه باشگاه</h2>
+              <div className="club-topline"><div><span className="club-level">خرید و ارتقای امکانات</span><h3>توسعه باشگاه</h3><p>امکانات دائمی و تجهیزات مصرفی</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی قابل خرید</small></div></div>
+              <h3>🏟️ امکانات باشگاه</h3>
+              <div className="prospects compact-list">
+                {shopCatalog.filter((item) => item.category === "facility").map((item) => {
+                  const level = shopFacilities.find((facility) => facility.facility_key === item.item_key)?.level ?? 0;
+                  const cost = item.base_price * (level + 1);
+                  return <article className="prospect compact-player" key={item.item_key}>
+                    <div className="player-summary"><strong>{item.title} · سطح {level}/{item.max_level}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {cost.toLocaleString("fa-IR")}</b><b>📈 ارتقا دائمی</b></span></div>
+                    <button type="button" disabled={shopBusy || level >= item.max_level || shopBalance < cost} onClick={() => purchaseShopItem(item.item_key)}>{level ? "ارتقا" : "ساخت"}</button>
+                  </article>;
+                })}
+              </div>
+              <h3>🎒 تجهیزات و اقلام</h3>
+              <div className="prospects compact-list">
+                {shopCatalog.filter((item) => item.category === "equipment").map((item) => {
+                  const quantity = shopInventory.find((entry) => entry.item_key === item.item_key)?.quantity ?? 0;
+                  return <article className="prospect compact-player" key={item.item_key}>
+                    <div className="player-summary"><strong>{item.title} · موجودی {quantity}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {item.base_price.toLocaleString("fa-IR")}</b></span></div>
+                    <button type="button" disabled={shopBusy || shopBalance < item.base_price} onClick={() => purchaseShopItem(item.item_key)}>خرید</button>
+                  </article>;
+                })}
+              </div>
+              <h3>🎁 بسته‌های بازیکن ویژه</h3>
+              {shopPacks.length === 0 ? <p className="muted">بسته ویژه‌ای در حال حاضر برای فروش فعال نشده است.</p> : <div className="prospects compact-list">
+                {shopPacks.map((pack) => <article className="prospect compact-player" key={pack.pack_key}>
+                  <div className="player-summary"><strong>{pack.title}</strong><span className="player-stats"><b>✨ {pack.pack_key === "epic" ? "حماسی" : pack.pack_key === "legendary" ? "افسانه‌ای" : "آیکونیک"}</b><b>🪙 {pack.price.toLocaleString("fa-IR")}</b></span></div>
+                  <button type="button" disabled={shopBusy || shopBalance < pack.price} onClick={() => openPlayerPack(pack.pack_key)}>بازکردن</button>
+                </article>)}
+              </div>}
+              {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
             </section>
             <section hidden={activeTab !== "market"} className="academy" aria-labelledby="staff-heading">
               <h2 id="staff-heading">مدیریت کادر فنی</h2>
@@ -1097,7 +1189,7 @@ export default function HomePage() {
         .tile-shop { background:linear-gradient(135deg,#ad267f,#60235f); }
         .tile-academy { background:linear-gradient(135deg,#087f9c,#164c82); }
         .tile-community { background:linear-gradient(135deg,#355a9c,#273d6e); }
-        .game-bottom-nav { position:fixed; z-index:20; bottom: max(8px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(calc(100% - 20px),540px); display:grid; grid-template-columns:repeat(5,1fr); gap:2px; padding:8px 6px; border:1px solid #4a6283; border-radius:20px; background:#0b1728f2; box-shadow:0 10px 35px #0009; backdrop-filter:blur(14px); }
+        .game-bottom-nav { position:fixed; z-index:20; bottom: max(8px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(calc(100% - 20px),540px); display:grid; grid-template-columns:repeat(6,1fr); gap:2px; padding:8px 6px; border:1px solid #4a6283; border-radius:20px; background:#0b1728f2; box-shadow:0 10px 35px #0009; backdrop-filter:blur(14px); }
         .game-bottom-nav button { display:grid; justify-items:center; gap:3px; margin:0; padding:6px 2px; border:0; border-radius:12px; background:transparent; color:#b9cce3; font-size:10px; font-weight:600; } .game-bottom-nav button span { font-size:20px; line-height:1.2; } .game-bottom-nav button.active { color:#20e5b0; background:#12a98222; text-shadow:0 0 14px #20e5b080; }
         .game-bottom-nav a span { font-size:20px; line-height:1.2; }
         @keyframes tab-enter { from { opacity:0; transform:translateY(8px) scale(.99); } to { opacity:1; transform:translateY(0) scale(1); } } .academy:not([hidden]),.training-plan:not([hidden]),.game-dashboard:not([hidden]) { animation:tab-enter .22s ease-out both; } .prospects { gap:7px; } .prospect { padding:10px; border-radius:13px; background:#172a42; border:1px solid #314b69; } @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } } @media (min-width:700px) { .page { padding-top:8px; } .panel { padding:24px; } .game-tile-grid { gap:14px; } .game-tile { min-height:125px; } }
