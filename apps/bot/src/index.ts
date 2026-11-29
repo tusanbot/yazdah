@@ -158,8 +158,11 @@ bot.command("menu", async (ctx) => {
   if (ctx.chat.type === "private") {
     await showStartMenuOrRegistration(ctx);
   } else {
-    await ctx.reply("برای باز کردن منوی بازی، یازده را در گفت‌وگوی خصوصی ربات باز کن.", {
-      reply_markup: await appEntryKeyboard(ctx.chat.type, "باز کردن منوی یازده"),
+    await ctx.reply("🏟 منوی گروه یازده", {
+      reply_markup: new InlineKeyboard()
+        .url("🎮 بازی‌ها و امکانات گروه", await groupStartUrl(ctx.chat.id))
+        .row()
+        .url("🏆 لیگ محلی", await groupLeagueStartUrl(ctx.chat.id)),
     });
   }
 });
