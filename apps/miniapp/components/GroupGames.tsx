@@ -107,6 +107,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   const [localLeague, setLocalLeague] = useState<LocalLeagueOverview | null>(null);
   const [detail, setDetail] = useState<GameDetail | null>(null);
   const [formation, setFormation] = useState("1-2-1");
+  const [groupPanel, setGroupPanel] = useState("games");
   const [guess, setGuess] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -362,7 +363,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         <div className="wallet"><small>کیف پول گروه</small><strong>{walletBalance.toLocaleString("fa-IR")} سکه</strong></div>
       </div>
 
-      <div className="group-connect">
+      <div className="group-connect" hidden={Boolean(chatId)}>
         <label>شناسه عددی گروه تلگرام
           <input value={chatId} inputMode="numeric" placeholder="-100..." onChange={(event) => setChatId(event.target.value)} />
         </label>
@@ -501,6 +502,13 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         </div>
       ) : (
         <>
+          {chatId && <nav className="group-subnav" aria-label="بخش‌های گروه">
+            <button type="button" className={groupPanel === "games" ? "active" : ""} onClick={() => setGroupPanel("games")}>🎮 چالش‌ها</button>
+            <button type="button" className={groupPanel === "league" ? "active" : ""} onClick={() => setGroupPanel("league")}>🏆 لیگ محلی</button>
+            <button type="button" className={groupPanel === "wallet" ? "active" : ""} onClick={() => setGroupPanel("wallet")}>🪙 کیف پول</button>
+            <button type="button" className={groupPanel === "missions" ? "active" : ""} onClick={() => setGroupPanel("missions")}>🎯 مأموریت‌ها</button>
+          </nav>}
+          <div hidden={groupPanel !== "games"}>
           <h3>چالش‌های گروه</h3>
           {games.length === 0 ? <p className="muted">چالش فعالی وجود ندارد. مدیر گروه می‌تواند با فرمان /game چالش ایجاد کند.</p> : (
             <div className="game-list">
@@ -517,6 +525,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
             </div>
           )}
 
+          </div>
+          <div hidden={groupPanel !== "league"}>
           <section className="local-league">
             <h3>لیگ محلی گروه</h3>
             <p>لیگ اختیاری گروه؛ مدیر گروه ثبت‌نام را فعال می‌کند، اعضا با باشگاه خود وارد می‌شوند و مدیر پس از ثبت‌نام حداقل دو باشگاه لیگ را آغاز می‌کند.</p>
@@ -539,6 +549,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
             )}
           </section>
 
+          </div>
+          <div hidden={groupPanel !== "wallet"}>
           <h3>گردش کیف پول گروه</h3>
           {walletTransactions.length === 0 ? <p className="muted">هنوز تراکنشی ثبت نشده است.</p> : (
             <div className="mission-list">
@@ -550,6 +562,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               ))}
             </div>
           )}
+          </div>
+          <div hidden={groupPanel !== "missions"}>
           <h3>مأموریت‌های گروه</h3>
           {missions.length === 0 ? <p className="muted">مأموریتی برای این گروه تعریف نشده است.</p> : (
             <div className="mission-list">
@@ -568,11 +582,18 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               })}
             </div>
           )}
+          </div>
           <button type="button" className="refresh" disabled={busy || !chatId} onClick={() => void loadOverview()}>به‌روزرسانی</button>
         </>
       )}
 
       <style jsx>{`
+        .group-subnav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:10px 0; padding:4px; border:1px solid #34465f; border-radius:12px; background:#0b1422; }
+        .group-subnav button { padding:8px 4px; font-size:11px; background:transparent; color:#b9c8dc; }
+        .group-subnav button.active { background:#28517b; color:white; }
+        .group-games { margin-top:4px; padding:9px; }
+        .group-connect[hidden] { display:none; }
+        .group-subnav + div { min-height:0; }
         .local-league { margin:14px 0 18px; padding:14px; border:1px solid #435a78; border-radius:12px; background:#142238; }
         .local-league > button { margin:4px; }
         .league-entries,.league-standings { display:grid; gap:8px; margin-top:12px; }
