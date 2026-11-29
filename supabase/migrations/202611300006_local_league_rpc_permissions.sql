@@ -1,0 +1,10 @@
+revoke all on function public.activate_group_local_league(bigint,uuid,text) from public,anon,authenticated;
+grant execute on function public.activate_group_local_league(bigint,uuid,text) to service_role;
+revoke all on function public.join_group_local_league(bigint,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.join_group_local_league(bigint,uuid,uuid) to service_role;
+revoke all on function public.start_group_local_league(bigint) from public,anon,authenticated;
+grant execute on function public.start_group_local_league(bigint) to service_role;
+revoke all on function public.process_group_local_league_tick() from public,anon,authenticated;
+grant execute on function public.process_group_local_league_tick() to service_role;
+revoke all on function public.reward_group_local_league_match() from public,anon,authenticated;
+revoke all on function public.finalize_group_local_league_rewards() from public,anon,authenticated;
