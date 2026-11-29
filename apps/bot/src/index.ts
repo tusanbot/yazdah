@@ -717,7 +717,22 @@ ${await getServiceStatus()}`);
 bot.on("message:new_chat_members", async (ctx) => {
   const addedBot = ctx.message.new_chat_members.some((member) => member.id === bot.botInfo.id);
   if (addedBot) {
-    await ctx.reply("⚽ ربات یازده به گروه اضافه شد. برای شروع رقابت گروهی، دکمهٔ بازی‌های گروه را باز کنید؛ مدیریت باشگاه از مینی‌اپ انجام می‌شود.", {
+    if (apiUrl && botInternalSecret && (ctx.chat.type === "group" || ctx.chat.type === "supergroup")) {
+      try {
+        const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+          body: JSON.stringify({ telegramChatId: ctx.chat.id, title: ctx.chat.title ?? "گروه تلگرام" }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({})) as { error?: string };
+          console.error("Automatic Telegram group registration failed", { chatId: ctx.chat.id, status: response.status, error: body.error });
+        }
+      } catch (error) {
+        console.error("Automatic Telegram group registration request failed", error);
+      }
+    }
+    await ctx.reply("⚽ ربات یازده به گروه اضافه شد و گروه در فهرست بازی‌ها ثبت شد. برای ساخت چالش از «چالش درفت» یا «چالش پنالتی» استفاده کنید؛ برای دیدن بازی‌های فعال «چالش» را بفرستید.", {
       reply_markup: new InlineKeyboard().url("باز کردن بازی‌های گروه", await groupStartUrl(ctx.chat.id)),
     });
   }
