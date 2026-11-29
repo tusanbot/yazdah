@@ -252,7 +252,7 @@ async function workerOwnedClubId(supabase: any, userId: string): Promise<string 
   return data?.club_id ?? null;
 }
 
-async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[]): Promise<Response | null> {
+async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[], internalSecret?: string): Promise<Response | null> {
   const path = new URL(request.url).pathname;
   const method = request.method.toUpperCase();
   const nativePaths = new Set([
@@ -263,6 +263,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
+    "POST /internal/telegram-groups/register",
   ]);
   if (!nativePaths.has(method + " " + path)) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
@@ -275,6 +276,29 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     return addCors(json({ status: "ok", service: "yazdah-api", database: "ok" }), request, allowedOrigins);
   }
   if (!supabase) return addCors(json({ error: "database_not_configured" }, 503), request, allowedOrigins);
+
+  if (method === "POST" && path === "/internal/telegram-groups/register") {
+    const supplied = request.headers.get("x-bot-internal-secret") ?? "";
+    if (!internalSecret || supplied.length !== internalSecret.length || supplied !== internalSecret) {
+      return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
+    }
+    let payload: unknown;
+    try { payload = await request.json(); } catch { return addCors(json({ error: "telegram_group_input_invalid" }, 400), request, allowedOrigins); }
+    if (!isRecord(payload) || !Number.isSafeInteger(payload.telegramChatId) ||
+        typeof payload.title !== "string" || payload.title.trim().length < 1 || payload.title.trim().length > 200) {
+      return addCors(json({ error: "telegram_group_input_invalid" }, 400), request, allowedOrigins);
+    }
+    const chatId = payload.telegramChatId as number;
+    const { data: existing, error: lookupError } = await supabase.from("telegram_game_groups")
+      .select("telegram_chat_id,linked_by_user_id").eq("telegram_chat_id", chatId).maybeSingle();
+    if (lookupError) { logSupabaseError("telegram_group.register.lookup", lookupError); return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins); }
+    const write = existing
+      ? await supabase.from("telegram_game_groups").update({ title: payload.title.trim() }).eq("telegram_chat_id", chatId)
+      : await supabase.from("telegram_game_groups").insert({ telegram_chat_id: chatId, title: payload.title.trim(), linked_by_user_id: null });
+    if (write.error) { logSupabaseError("telegram_group.register.write", write.error); return addCors(json({ error: "telegram_group_register_failed" }, 500), request, allowedOrigins); }
+    return addCors(json({ registered: true, alreadyRegistered: Boolean(existing), telegramChatId: chatId }), request, allowedOrigins);
+  }
+
   const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
   if (!userId) return addCors(json({ error: "session_invalid_or_expired" }, 401), request, allowedOrigins);
 
@@ -627,7 +651,7 @@ export default {
       const nativeSupabase = createClient(supabaseUrl, serviceRoleKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
-      const nativeResponse = await handleWorkerApiRoute(request, nativeSupabase, sessionSecret, allowedOrigins);
+      const nativeResponse = await handleWorkerApiRoute(request, nativeSupabase, sessionSecret, allowedOrigins, internalSecret);
       if (nativeResponse) return nativeResponse;
     }
 
