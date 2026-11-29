@@ -471,7 +471,12 @@ export default function HomePage() {
       const response = await fetch(`${API_URL}/clubs/me/league`, { headers: { Authorization: `Bearer ${accessToken}` } });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "بارگذاری لیگ ناموفق بود.");
-      setLeagueData(body.league as PyramidLeagueDashboard);
+      const dashboard = body.league as PyramidLeagueDashboard;
+      setLeagueData(dashboard);
+      const nextFixture = dashboard.matches.find((match) =>
+        (match.homeClubId === clubId || match.awayClubId === clubId) && match.status === "scheduled");
+      if (nextFixture) setLeagueRound(nextFixture.round);
+      else if (dashboard.matches.length) setLeagueRound(Math.max(...dashboard.matches.map((match) => match.round)));
       setLeagueStatus("");
     } catch (error) {
       setLeagueStatus(error instanceof Error ? error.message : "بارگذاری لیگ ناموفق بود.");
