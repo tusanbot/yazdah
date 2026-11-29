@@ -22,7 +22,6 @@ type AuthResult = {
 };
 type MarketListing = { id: string; asking_price: number; listed_at: string; player: { id: string; full_name: string; position: string; overall: number; potential: number; nationality_code: string | null }; seller: { id: string; name: string; slug: string } };
 type OwnListing = { id: string; player_id: string; asking_price: number; status: string };
-type Standing = { club_id: string; points: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; club: { name: string; slug: string } | null };
 type ClubMatch = { id: string; competition_id: string | null; home_club_id: string; away_club_id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; competition: { name: string; competition_type: string; season: number } | null };
 type PyramidLeagueDashboard = {
   tier: { id: number; tierNo: number; name: string } | null;
@@ -101,8 +100,6 @@ export default function HomePage() {
   const [matches, setMatches] = useState<ClubMatch[]>([]);
   const [matchBusyId, setMatchBusyId] = useState("");
   const [matchStatus, setMatchStatus] = useState("");
-  const [standings, setStandings] = useState<Record<string, Standing[]>>({});
-  const [standingsBusyId, setStandingsBusyId] = useState("");
   const [leagueData, setLeagueData] = useState<PyramidLeagueDashboard | null>(null);
   const [leagueBusy, setLeagueBusy] = useState(false);
   const [leagueJoinBusy, setLeagueJoinBusy] = useState(false);
@@ -506,23 +503,6 @@ export default function HomePage() {
     } catch (error) {
       setLeagueStatus(error instanceof Error ? error.message : "ثبت‌نام در لیگ ناموفق بود.");
     } finally { setLeagueJoinBusy(false); }
-  }
-
-  async function loadStandings(competitionId: string) {
-    if (!session) return;
-    setStandingsBusyId(competitionId);
-    try {
-      const response = await fetch(`${API_URL}/competitions/${competitionId}/standings`, {
-        headers: { Authorization: `Bearer ${session.accessToken}` },
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "بارگذاری جدول رقابت ناموفق بود.");
-      setStandings((current) => ({ ...current, [competitionId]: body.standings as Standing[] }));
-    } catch (error) {
-      setMatchStatus(error instanceof Error ? error.message : "بارگذاری جدول رقابت ناموفق بود.");
-    } finally {
-      setStandingsBusyId("");
-    }
   }
 
   async function resolveMatch(matchId: string) {
