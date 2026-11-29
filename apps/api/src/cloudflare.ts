@@ -566,7 +566,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
   const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
   if (!userId) return addCors(json({ error: "session_invalid_or_expired" }, 401), request, allowedOrigins);
 
-  const groupMatch = path.match(/^\\/groups\\/(-?\\d+)\\/(games|wallet|missions|local-league)(?:\\/([^/]+))?(?:\\/([^/]+))?$/);
+  const groupMatch = path.match(/^\/groups\/(-?\d+)\/(games|wallet|missions|local-league)(?:\/([^/]+))?(?:\/([^/]+))?$/);
   if (groupMatch) {
     const chatId = Number(groupMatch[1]);
     const resource = groupMatch[2] ?? "";
