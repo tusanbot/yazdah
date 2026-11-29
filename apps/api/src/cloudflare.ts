@@ -737,7 +737,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
               const meBody = await meResponse.json() as { ok?: boolean; result?: { username?: string } };
               const username = meBody.result?.username;
               if (meBody.ok && username) {
-                const joinUrl = "https://t.me/" + username + "?start=" + encodeURIComponent("group_" + chatId);
+                const joinUrl = "https://t.me/" + username + "?start=" + encodeURIComponent("league_" + chatId);
                 await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
                   method: "POST",
                   headers: { "content-type": "application/json" },
