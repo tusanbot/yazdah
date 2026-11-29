@@ -211,6 +211,13 @@ export default function HomePage() {
     const scrollToSection = () => {
       const sectionId = decodeURIComponent(window.location.hash.replace(/^#/, ""));
       if (!sectionId || !clubProfile) return;
+      const sectionTabs: Record<string, string> = {
+        "squad-heading": "club", "tactics-heading": "club", "academy-heading": "club",
+        "matches-heading": "matches", "market-heading": "market", "staff-heading": "market",
+        "community-heading": "missions", "shop-heading": "shop",
+      };
+      const targetTab = sectionTabs[sectionId];
+      if (targetTab) setActiveTab(targetTab);
       requestAnimationFrame(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
