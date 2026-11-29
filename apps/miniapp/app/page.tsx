@@ -1013,6 +1013,28 @@ export default function HomePage() {
         .contract-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
         .contract-form button { grid-column:1/-1; }
         .game-dashboard { display:flex; flex-direction:column; }
+        .panel > .success > section:not([hidden]):not(.game-dashboard) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding:8px 2px 18px; }
+        .panel > .success > section:not([hidden]):not(.game-dashboard)::-webkit-scrollbar { display:none; }
+        .panel > .success > section:not([hidden]) > h2 { position:sticky; top:-8px; z-index:2; padding:10px 4px; margin:0 0 8px; background:#12243b; }
+        .panel > .success > section:not([hidden]) .training-plan { padding:10px; margin:10px 0; }
+        .panel > .success > section:not([hidden]) .prospects { gap:6px; }
+        .panel > .success > section:not([hidden]) .prospect { padding:9px; }
+        .panel > .success > section:not([hidden]) > .muted { font-size:12px; margin:4px 0 10px; }
+        .panel > .success > section:not([hidden]) .recruit-form { gap:8px; margin-top:10px; padding-top:10px; }
+        .panel > .success > section:not([hidden]) .recruit-form label { font-size:12px; }
+        .panel > .success > section:not([hidden]) .recruit-form input,
+        .panel > .success > section:not([hidden]) .recruit-form select { padding:9px; }
+        .panel > .success > section:not([hidden]) .recruit-form button { padding:10px; }
+        .panel > .success > .game-dashboard .stadium-hero { min-height:104px; margin:8px 0 12px; padding:12px; }
+        .panel > .success > .game-dashboard .game-tile { min-height:64px; padding:9px; }
+        .panel > .success > .game-dashboard .tile-icon { width:38px; height:38px; font-size:23px; }
+        @media (max-height:700px) {
+          .panel > .success > .game-dashboard .stadium-hero { min-height:82px; }
+          .panel > .success > .game-dashboard .game-tile { min-height:54px; }
+          .panel > .success > .game-dashboard .club-topline { padding:9px; }
+          .panel > .success > .game-dashboard .club-topline h2 { font-size:16px; }
+          .panel > .success > .game-dashboard .stadium-lights { font-size:38px; }
+        }
         .club-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid #36577e; border-radius:18px; background:linear-gradient(120deg,#173b6d,#17243c); }
         .club-topline h2 { margin:6px 0 2px; font-size:20px; }
         .club-topline p { margin:0; color:#b9cbe0; font-size:12px; }
