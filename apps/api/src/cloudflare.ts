@@ -86,10 +86,13 @@ async function handleTelegramSection(request: Request, supabase: any, internalSe
     return json({ section, players: players.data ?? [], formation: lineup.data?.formation ?? null });
   }
   if (section === "matches") {
-    const { data, error } = await supabase.from("matches").select("id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,competition:competitions(name)")
-      .or(`home_club_id.eq.${clubId},away_club_id.eq.${clubId}`).order("kickoff_at", { ascending: false }).limit(8);
-    if (error) return json({ error: "matches_load_failed" }, 500);
-    return json({ section, clubId, matches: data ?? [] });
+    const [matches, league] = await Promise.all([
+      supabase.from("matches").select("id,competition_id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,competition:competitions(name)")
+        .or(`home_club_id.eq.${clubId},away_club_id.eq.${clubId}`).order("kickoff_at", { ascending: false }).limit(8),
+      supabase.rpc("get_pyramid_league_dashboard", { p_club_id: clubId }),
+    ]);
+    if (matches.error || league.error) return json({ error: "matches_load_failed" }, 500);
+    return json({ section, clubId, matches: matches.data ?? [], league: league.data ?? null });
   }
   if (section === "finance") {
     const [economy, ledger] = await Promise.all([
@@ -306,7 +309,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "GET /", "GET /health", "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
     "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
-    "GET /clubs/me/matches", "GET /clubs/me/missions", "GET /clubs/me/academy",
+    "GET /clubs/me/matches", "GET /clubs/me/league", "POST /clubs/me/league/join", "GET /clubs/me/missions", "GET /clubs/me/academy",
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
@@ -803,6 +806,23 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     const clubId = await workerOwnedClubId(supabase, userId);
     if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
 
+    if (method === "GET" && path === "/clubs/me/league") {
+      const { data, error } = await supabase.rpc("get_pyramid_league_dashboard", { p_club_id: clubId });
+      if (error) { logSupabaseError("miniapp.league.dashboard", error); return addCors(json({ error: "league_dashboard_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ league: data ?? null }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/league/join") {
+      const { data, error } = await supabase.rpc("join_pyramid_league", { p_user_id: userId, p_club_id: clubId });
+      if (error) {
+        logSupabaseError("miniapp.league.join", error);
+        if (error.code === "42501") return addCors(json({ error: "league_club_not_owned" }, 403), request, allowedOrigins);
+        if (error.code === "23505") return addCors(json({ error: error.message.includes("already_in_season") ? "league_club_already_in_season" : "league_already_queued" }, 409), request, allowedOrigins);
+        return addCors(json({ error: "league_join_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ result: data }), request, allowedOrigins);
+    }
+
     if (method === "GET" && path === "/clubs/me/matches") {
       const { data, error } = await supabase.from("matches")
         .select("id,competition_id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,competition:competitions(name,competition_type,season)")
@@ -1160,6 +1180,26 @@ export default {
         }
         if (url.pathname === "/internal/telegram-clubs/create") {
           return await handleTelegramClubCreate(request, supabase, internalSecret);
+        }
+        if (url.pathname === "/internal/telegram-clubs/league/join") {
+          const supplied = request.headers.get("x-bot-internal-secret") ?? "";
+          if (!sameSecret(supplied, internalSecret)) return json({ error: "bot_auth_invalid" }, 401);
+          let payload: unknown;
+          try { payload = await request.json(); } catch { return json({ error: "league_join_input_invalid" }, 400); }
+          if (!isRecord(payload) || !Number.isSafeInteger(payload.telegramUserId)) return json({ error: "league_join_input_invalid" }, 400);
+          const { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", payload.telegramUserId).maybeSingle();
+          if (userError) return json({ error: "game_user_lookup_failed" }, 500);
+          if (!user) return json({ error: "telegram_user_not_registered" }, 404);
+          const { data: membership, error: membershipError } = await supabase.from("club_memberships").select("club_id").eq("user_id", user.id).eq("role", "owner").maybeSingle();
+          if (membershipError) return json({ error: "club_lookup_failed" }, 500);
+          if (!membership) return json({ error: "club_not_found" }, 404);
+          const { data, error } = await supabase.rpc("join_pyramid_league", { p_user_id: user.id, p_club_id: membership.club_id });
+          if (error) {
+            logSupabaseError("telegram.league.join", error);
+            if (error.code === "23505") return json({ error: error.message.includes("already_in_season") ? "league_club_already_in_season" : "league_already_queued" }, 409);
+            return json({ error: "league_join_failed" }, 500);
+          }
+          return json({ result: data });
         }
       } catch (error) {
         console.error("[telegram-clubs] unhandled request failure", { path: url.pathname, message: error instanceof Error ? error.message : String(error) });
