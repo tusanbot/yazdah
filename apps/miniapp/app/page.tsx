@@ -1104,7 +1104,7 @@ export default function HomePage() {
               </nav>
               {leagueSubTab === "overview" && <>
                 {leagueBusy ? <p className="muted">در حال دریافت وضعیت لیگ…</p> : <>
-                  {leagueData?.currentSeason ? <article className="prospect league-status-card">
+                  {leagueData?.currentSeason?.status === "running" ? <article className="prospect league-status-card">
                     <div><strong>⚽ {leagueData.currentSeason.name}</strong><p>فصل {Number(leagueData.currentSeason.seasonNo).toLocaleString("fa-IR")} · ۸ باشگاه · ۱۴ هفته</p><small>لیگ فعال است؛ مسابقات طبق برنامه به‌صورت خودکار برگزار می‌شوند.</small></div>
                     {(() => {
                       const next = leagueData.matches.filter((m) => (m.homeClubId === clubId || m.awayClubId === clubId) && m.status === "scheduled").sort((a,b) => a.kickoffAt.localeCompare(b.kickoffAt))[0];
@@ -1115,6 +1115,11 @@ export default function HomePage() {
                     <p>جایگاه شما: {leagueData.queue.position.toLocaleString("fa-IR")} · تعداد منتظران: {leagueData.queue.waitingCount.toLocaleString("fa-IR")} از ۸ تیم</p>
                     <div className="league-progress"><span style={{width: String(Math.min(100,(leagueData.queue.waitingCount/8)*100))+"%"}} /></div>
                     <small>با تکمیل ۸ تیم در سطح {leagueData.tier?.name ?? "پایه"}، لیگ با شناسه مستقل تشکیل و برنامه بازی‌ها اعلام می‌شود.</small>
+                    {leagueData.currentSeason?.status === "completed" && <small>فصل قبلی پایان یافته؛ جدول نهایی و آمار آن همچنان در همین بخش در دسترس است.</small>}
+                  </article> : leagueData?.currentSeason?.status === "completed" ? <article className="prospect league-status-card">
+                    <strong>🏁 فصل {Number(leagueData.currentSeason.seasonNo).toLocaleString("fa-IR")} به پایان رسید</strong>
+                    <p>{leagueData.currentSeason.name} · جدول و آمار نهایی در بخش‌های دیگر قابل مشاهده است.</p>
+                    <small>باشگاه در سطح فعلی {leagueData.tier?.name ?? "پایه"} قرار دارد و برای فصل بعدی منتظر تکمیل ۸ تیم است.</small>
                   </article> : <article className="prospect league-status-card">
                     <strong>🚀 ورود به رقابت‌های هرمی یازده</strong>
                     <p>برای تشکیل هر لیگ باید دقیقاً ۸ باشگاه در صف همان سطح ثبت‌نام کنند. تا آن زمان ثبت‌نام‌ها به‌ترتیب در صف باقی می‌مانند.</p>
