@@ -282,15 +282,68 @@ bot.callbackQuery(/^challenge_create:(draft|penalty|cards|survival)$/, async (ct
   await createGroupGameForChat(ctx, gameType);
 });
 
-bot.command("league", async (ctx) => {
+type GroupLeagueSnapshot = {
+  registered: boolean;
+  groupTitle?: string;
+  league: { enabled: boolean; competition_id: string | null; activated_at: string | null } | null;
+  entries: { club_id: string; club: { name: string; slug: string } | null }[];
+  standings: { club_id: string; points: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; club: { name: string; slug: string } | null }[];
+  results: { home_club_id: string; away_club_id: string; kickoff_at: string; home_score: number; away_score: number }[];
+};
+
+async function getGroupLeague(chatId: number): Promise<GroupLeagueSnapshot | null> {
+  if (!apiUrl || !botInternalSecret) return null;
+  const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/league`);
+  url.searchParams.set("chatId", String(chatId));
+  const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
+  const body = await response.json().catch(() => ({})) as GroupLeagueSnapshot & { error?: string };
+  if (!response.ok) throw new Error(body.error ?? "local_league_load_failed");
+  return body;
+}
+
+async function replyGroupLeague(ctx: Context, view: "overview" | "table" | "results" = "overview") {
   if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
-    await ctx.reply("برای مشاهده یا فعال‌سازی لیگ محلی، این فرمان را داخل گروه تلگرام اجرا کن.");
+    await ctx.reply("این دستور را داخل گروه تلگرام اجرا کن.");
     return;
   }
-  await ctx.reply("لیگ محلی اختیاری است؛ مدیر گروه می‌تواند ثبت‌نام را فعال کند و پس از ثبت‌نام دو باشگاه یا بیشتر، لیگ را آغاز کند.", {
-    reply_markup: new InlineKeyboard().url("مدیریت لیگ محلی", await groupStartUrl(ctx.chat.id)),
-  });
-});
+  try {
+    const data = await getGroupLeague(ctx.chat.id);
+    const manage = new InlineKeyboard().url("🏆 مدیریت لیگ محلی", await groupStartUrl(ctx.chat.id));
+    if (!data?.registered) {
+      await ctx.reply("گروه هنوز در فهرست یازده ثبت نشده است. ربات را به گروه اضافه کن تا ثبت خودکار انجام شود.", { reply_markup: manage });
+      return;
+    }
+    if (!data.league) {
+      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند از دکمه زیر لیگ را فعال کند.`, { reply_markup: new InlineKeyboard().url("➕ ایجاد لیگ محلی", await groupStartUrl(ctx.chat.id)) });
+      return;
+    }
+    if (!data.league.competition_id) {
+      const names = data.entries.map((entry, index) => `${index + 1}. ${entry.club?.name ?? entry.club_id.slice(0, 8)}`);
+      await ctx.reply(`🏆 ثبت‌نام لیگ محلی ${data.league.enabled ? "فعال است" : "غیرفعال است"}\nتعداد باشگاه‌ها: ${data.entries.length}\n${names.length ? names.join("\n") : "هنوز باشگاهی ثبت‌نام نکرده است."}\n\nپس از ثبت‌نام حداقل دو باشگاه، مدیر می‌تواند لیگ را آغاز کند.`, { reply_markup: manage });
+      return;
+    }
+    if (view === "results") {
+      const names = new Map(data.standings.map((row) => [row.club_id, row.club?.name ?? row.club_id.slice(0, 8)]));
+      const lines = data.results.map((match) => `⚽ ${names.get(match.home_club_id) ?? match.home_club_id.slice(0, 6)}  ${match.home_score} - ${match.away_score}  ${names.get(match.away_club_id) ?? match.away_club_id.slice(0, 6)}`);
+      await ctx.reply(`📋 نتایج اخیر لیگ محلی\n${lines.length ? lines.join("\n") : "هنوز نتیجه‌ای ثبت نشده است."}`, { reply_markup: manage });
+      return;
+    }
+    const lines = data.standings.map((row, index) => `${index + 1}. ${row.club?.name ?? row.club_id.slice(0, 8)} — ${row.points} امتیاز | ${row.played} بازی | برد ${row.wins} | مساوی ${row.draws} | باخت ${row.losses} | تفاضل ${row.goals_for - row.goals_against}`);
+    await ctx.reply(`🏆 جدول لیگ محلی ${data.groupTitle ?? ""}\n${lines.length ? lines.join("\n") : "جدول هنوز خالی است."}`, { reply_markup: manage });
+  } catch (error) {
+    console.error("Telegram local league summary failed", error);
+    await ctx.reply("بارگذاری اطلاعات لیگ محلی انجام نشد؛ کمی بعد دوباره تلاش کن.");
+  }
+}
+
+bot.command("league", async (ctx) => replyGroupLeague(ctx, "overview"));
+bot.command("table", async (ctx) => replyGroupLeague(ctx, "table"));
+bot.command("standings", async (ctx) => replyGroupLeague(ctx, "table"));
+bot.command("ranking", async (ctx) => replyGroupLeague(ctx, "table"));
+bot.command("results", async (ctx) => replyGroupLeague(ctx, "results"));
+bot.hears(/^لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "overview"));
+bot.hears(/^(?:جدول|رتبه\s*بندی|رتبه‌بندی)$/u, async (ctx) => replyGroupLeague(ctx, "table"));
+bot.hears(/^نتایج$/u, async (ctx) => replyGroupLeague(ctx, "results"));
 
 bot.command("games", async (ctx) => {
   if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
