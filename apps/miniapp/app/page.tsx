@@ -122,7 +122,7 @@ export default function HomePage() {
   const [adminBusy, setAdminBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
   const [clubSubTab, setClubSubTab] = useState("squad");
-  const [marketSubTab, setMarketSubTab] = useState("players");
+  const [marketSubTab, setMarketSubTab] = useState("browse");
   const [communitySubTab, setCommunitySubTab] = useState("missions");
   const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
   const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
@@ -133,6 +133,7 @@ export default function HomePage() {
   const [shopInventory, setShopInventory] = useState<ShopInventory[]>([]);
   const [shopBalance, setShopBalance] = useState(0);
   const [shopBusy, setShopBusy] = useState(false);
+  const [shopSubTab, setShopSubTab] = useState("facilities");
   const [shopStatus, setShopStatus] = useState("");
 
   const slugHint = useMemo(() => clubSlug.trim().toLowerCase(), [clubSlug]);
@@ -232,7 +233,7 @@ export default function HomePage() {
       if (sectionId === "squad-heading") setClubSubTab("squad");
       if (sectionId === "tactics-heading") setClubSubTab("tactics");
       if (sectionId === "academy-heading") setClubSubTab("academy");
-      if (sectionId === "market-heading") setMarketSubTab("players");
+      if (sectionId === "market-heading") setMarketSubTab("browse");
       if (sectionId === "staff-heading") setMarketSubTab("staff");
       requestAnimationFrame(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1013,16 +1014,20 @@ export default function HomePage() {
               {matchStatus && <p className="notice" role="status">{matchStatus}</p>}
             </section>
             <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
-              <button type="button" className={marketSubTab === "players" ? "active" : ""} onClick={() => setMarketSubTab("players")}>🔁 نقل‌وانتقالات</button>
+              <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => setMarketSubTab("browse")}>🔎 بازار</button>
+              <button type="button" className={marketSubTab === "my" ? "active" : ""} onClick={() => setMarketSubTab("my")}>📋 آگهی‌های من</button>
               <button type="button" className={marketSubTab === "staff" ? "active" : ""} onClick={() => { setMarketSubTab("staff"); if (session) void loadStaff(session.accessToken); }}>🧑‍💼 کادر فنی</button>
             </nav>
-            <section hidden={activeTab !== "market" || marketSubTab !== "players"} className="academy" aria-labelledby="market-heading">
+            <section hidden={activeTab !== "market" || (marketSubTab !== "browse" && marketSubTab !== "my")} className="academy" aria-labelledby="market-heading">
               <h2 id="market-heading">بازار نقل‌وانتقالات</h2>
-              <p className="muted">بازیکن بفروش یا با موجودی باشگاه بازیکن بخَر. خریدوفروش و تسویهٔ مالی در یک تراکنش انجام می‌شود.</p>
+              <p className="muted">خریدوفروش بازیکنان با تسویهٔ مستقیم از خزانه باشگاه.</p>
+              <div hidden={marketSubTab !== "my"}>
               <h3>آگهی‌های باشگاه</h3>
               {ownListings.length === 0 ? <p className="muted">آگهی فعالی ندارید.</p> : <div className="prospects">{ownListings.slice(0, 4).map((listing) => { const player = players.find((item) => item.id === listing.player_id); return <article className="prospect" key={listing.id}><div><strong>{player && countryFlag(player.nationality_code) && <span aria-label={`پرچم ${player.nationality_code ?? ""}`} title={player.nationality_code ?? undefined}>{countryFlag(player.nationality_code)} </span>}{player?.full_name ?? "بازیکن"}</strong><p>قیمت درخواستی: {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div><button type="button" disabled={marketBusy} onClick={() => withdrawListing(listing.id)}>برداشتن آگهی</button></article>; })}</div>}
               <h3>بازیکنان قابل فروش</h3>
               {players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).length === 0 ? <p className="muted">بازیکن قابل فروش دیگری ندارید.</p> : <div className="prospects">{players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).slice(0, 4).map((player) => <article className="prospect" key={player.id}><div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div><label>قیمت فروش<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label><button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>ثبت آگهی</button></article>)}</div>}
+              </div>
+              <div hidden={marketSubTab !== "browse"}>
               <h3>آگهی‌های بازار</h3>
               <label className="market-filter">فیلتر پست بازیکن
                 <select value={marketPositionFilter} onChange={(event) => setMarketPositionFilter(event.target.value)}>
@@ -1031,10 +1036,17 @@ export default function HomePage() {
               </label>
               {marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).slice(0, 4).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
               {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
+              </div>
             </section>
             <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
               <h2 id="shop-heading">🏪 فروشگاه باشگاه</h2>
               <div className="club-topline"><div><span className="club-level">خرید و ارتقای امکانات</span><h3>توسعه باشگاه</h3><p>امکانات دائمی و تجهیزات مصرفی</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی قابل خرید</small></div></div>
+              <nav className="section-subnav" aria-label="دسته‌های فروشگاه">
+                <button type="button" className={shopSubTab === "facilities" ? "active" : ""} onClick={() => setShopSubTab("facilities")}>🏟️ امکانات</button>
+                <button type="button" className={shopSubTab === "equipment" ? "active" : ""} onClick={() => setShopSubTab("equipment")}>🎒 تجهیزات</button>
+                <button type="button" className={shopSubTab === "packs" ? "active" : ""} onClick={() => setShopSubTab("packs")}>🎁 بسته‌ها</button>
+              </nav>
+              <div hidden={shopSubTab !== "facilities"}>
               <h3>🏟️ امکانات باشگاه</h3>
               <div className="prospects compact-list">
                 {shopCatalog.filter((item) => item.category === "facility").map((item) => {
@@ -1046,6 +1058,8 @@ export default function HomePage() {
                   </article>;
                 })}
               </div>
+              </div>
+              <div hidden={shopSubTab !== "equipment"}>
               <h3>🎒 تجهیزات و اقلام</h3>
               <div className="prospects compact-list">
                 {shopCatalog.filter((item) => item.category === "equipment").map((item) => {
@@ -1056,6 +1070,8 @@ export default function HomePage() {
                   </article>;
                 })}
               </div>
+              </div>
+              <div hidden={shopSubTab !== "packs"}>
               <h3>🎁 بسته‌های بازیکن ویژه</h3>
               {shopPacks.length === 0 ? <p className="muted">بسته ویژه‌ای در حال حاضر برای فروش فعال نشده است.</p> : <div className="prospects compact-list">
                 {shopPacks.map((pack) => <article className="prospect compact-player" key={pack.pack_key}>
@@ -1064,6 +1080,7 @@ export default function HomePage() {
                 </article>)}
               </div>}
               {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
+              </div>
             </section>
             <section hidden={activeTab !== "market" || marketSubTab !== "staff"} className="academy" aria-labelledby="staff-heading">
               <h2 id="staff-heading">مدیریت کادر فنی</h2>
@@ -1187,7 +1204,7 @@ export default function HomePage() {
         .contract-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
         .contract-form button { grid-column:1/-1; }
         .game-dashboard { display:flex; flex-direction:column; }
-        .panel > .success > section:not([hidden]):not(.game-dashboard) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding:8px 2px 18px; }
+        .panel > .success > section:not([hidden]):not(.game-dashboard) { flex:1; min-height:0; overflow-y:hidden; overscroll-behavior:contain; scrollbar-width:none; padding:8px 2px 18px; }
         .panel > .success > section:not([hidden]):not(.game-dashboard)::-webkit-scrollbar { display:none; }
         .panel > .success > section:not([hidden]) > h2 { position:sticky; top:-8px; z-index:2; padding:10px 4px; margin:0 0 8px; background:#12243b; }
         .panel > .success > section:not([hidden]) .training-plan { padding:10px; margin:10px 0; }
