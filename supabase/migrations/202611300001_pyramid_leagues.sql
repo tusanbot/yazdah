@@ -425,26 +425,30 @@ begin
         where s.tier_id=v_tier_id and s.status='running'
           and exists(select 1 from public.competition_entries x where x.competition_id=s.competition_id and x.club_id=p_club_id)
         order by s.started_at desc limit 1)),
-    'topScorers',(select coalesce(jsonb_agg(jsonb_build_object('playerId',ps.player_id,'playerName',p.full_name,
-      'clubId',ps.club_id,'clubName',c.name,'goals',ps.goals,'appearances',ps.appearances,
-      'averageRating',round(ps.rating_total/nullif(ps.appearances,0),2))
-      order by ps.goals desc,ps.rating_total desc limit 10),'[]'::jsonb)
-      from public.pyramid_league_player_stats ps join public.players p on p.id=ps.player_id
-      join public.clubs c on c.id=ps.club_id
-      where ps.competition_id=(select s.competition_id from public.pyramid_league_seasons s
-        where s.tier_id=v_tier_id and s.status='running'
-          and exists(select 1 from public.competition_entries x where x.competition_id=s.competition_id and x.club_id=p_club_id)
-        order by s.started_at desc limit 1)),
-    'bestPlayers',(select coalesce(jsonb_agg(jsonb_build_object('playerId',ps.player_id,'playerName',p.full_name,
-      'clubId',ps.club_id,'clubName',c.name,'appearances',ps.appearances,'goals',ps.goals,
-      'averageRating',round(ps.rating_total/nullif(ps.appearances,0),2),'playerOfMatchCount',ps.player_of_match_count)
-      order by ps.rating_total/nullif(ps.appearances,0) desc,ps.player_of_match_count desc limit 10),'[]'::jsonb)
-      from public.pyramid_league_player_stats ps join public.players p on p.id=ps.player_id
-      join public.clubs c on c.id=ps.club_id
-      where ps.competition_id=(select s.competition_id from public.pyramid_league_seasons s
-        where s.tier_id=v_tier_id and s.status='running'
-          and exists(select 1 from public.competition_entries x where x.competition_id=s.competition_id and x.club_id=p_club_id)
-        order by s.started_at desc limit 1))
+    'topScorers',(select coalesce(jsonb_agg(z.item order by z.goals desc,z.rating_total desc),'[]'::jsonb)
+      from (select jsonb_build_object('playerId',ps.player_id,'playerName',p.full_name,
+        'clubId',ps.club_id,'clubName',c.name,'goals',ps.goals,'appearances',ps.appearances,
+        'averageRating',round(ps.rating_total/nullif(ps.appearances,0),2)) as item,
+        ps.goals,ps.rating_total
+        from public.pyramid_league_player_stats ps join public.players p on p.id=ps.player_id
+        join public.clubs c on c.id=ps.club_id
+        where ps.competition_id=(select s.competition_id from public.pyramid_league_seasons s
+          where s.tier_id=v_tier_id and s.status='running'
+            and exists(select 1 from public.competition_entries x where x.competition_id=s.competition_id and x.club_id=p_club_id)
+          order by s.started_at desc limit 1)
+        order by ps.goals desc,ps.rating_total desc limit 10) z),
+    'bestPlayers',(select coalesce(jsonb_agg(z.item order by z.avg_rating desc,z.potm desc),'[]'::jsonb)
+      from (select jsonb_build_object('playerId',ps.player_id,'playerName',p.full_name,
+        'clubId',ps.club_id,'clubName',c.name,'appearances',ps.appearances,'goals',ps.goals,
+        'averageRating',round(ps.rating_total/nullif(ps.appearances,0),2),'playerOfMatchCount',ps.player_of_match_count) as item,
+        ps.rating_total/nullif(ps.appearances,0) as avg_rating,ps.player_of_match_count as potm
+        from public.pyramid_league_player_stats ps join public.players p on p.id=ps.player_id
+        join public.clubs c on c.id=ps.club_id
+        where ps.competition_id=(select s.competition_id from public.pyramid_league_seasons s
+          where s.tier_id=v_tier_id and s.status='running'
+            and exists(select 1 from public.competition_entries x where x.competition_id=s.competition_id and x.club_id=p_club_id)
+          order by s.started_at desc limit 1)
+        order by avg_rating desc,ps.player_of_match_count desc limit 10) z)
   ) into v_result;
   return v_result;
 end;
