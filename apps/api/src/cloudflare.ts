@@ -463,8 +463,11 @@ export default {
       }
     }
 
-    if (supabase && sessionSecret) {
-      const nativeResponse = await handleWorkerApiRoute(request, supabase, sessionSecret, allowedOrigins);
+    if (supabaseUrl && serviceRoleKey && sessionSecret) {
+      const nativeSupabase = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const nativeResponse = await handleWorkerApiRoute(request, nativeSupabase, sessionSecret, allowedOrigins);
       if (nativeResponse) return nativeResponse;
     }
 
