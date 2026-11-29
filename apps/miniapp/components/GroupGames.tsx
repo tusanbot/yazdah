@@ -236,7 +236,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
         telegram_group_admin_required: "فقط مدیران گروه می‌توانند لیگ محلی را فعال، آغاز یا غیرفعال کنند.",
-        telegram_group_not_linked: "ابتدا مدیر گروه باید با دستور /group گروه را به یازده متصل کند.",
+        telegram_group_not_linked: "گروه با اضافه‌شدن ربات یا اجرای /start در گروه به‌صورت خودکار ثبت می‌شود.",
         local_league_already_joined: "باشگاه شما قبلاً در لیگ محلی ثبت‌نام کرده است.",
         local_league_registration_closed: "ثبت‌نام لیگ محلی بسته شده یا لیگ آغاز شده است.",
         local_league_needs_two_clubs: "برای آغاز لیگ، دست‌کم دو باشگاه باید ثبت‌نام کنند.",
@@ -358,7 +358,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
       <div className="group-head">
         <div>
           <h2 id="group-games-title">چالش‌ها و مأموریت‌های گروه</h2>
-          <p>چالش‌ها را در تلگرام مدیر گروه ایجاد می‌کند؛ شرکت در آن‌ها از این بخش انجام می‌شود.</p>
+          <p>چالش‌ها را با دستور «چالش» یا «چالش درفت» در گروه بساز؛ ورود و ادامه بازی از همین بخش انجام می‌شود.</p>
         </div>
         <div className="wallet"><small>کیف پول گروه</small><strong>{walletBalance.toLocaleString("fa-IR")} سکه</strong></div>
       </div>
@@ -510,7 +510,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           </nav>}
           <div hidden={groupPanel !== "games"}>
           <h3>چالش‌های گروه</h3>
-          {games.length === 0 ? <p className="muted">چالش فعالی وجود ندارد. مدیر گروه می‌تواند با فرمان /game چالش ایجاد کند.</p> : (
+          {games.length === 0 ? <p className="muted">چالش فعالی وجود ندارد. با دستور «چالش» نوع بازی را انتخاب کن یا مستقیم «چالش درفت» را بفرست.</p> : (
             <div className="game-list">
               {games.slice(0, 5).map((game) => (
                 <article className="game-row" key={game.id}>
