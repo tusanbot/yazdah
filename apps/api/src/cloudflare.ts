@@ -15,6 +15,17 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+function logSupabaseError(stage: string, error: unknown): void {
+  const value = isRecord(error) ? error : {};
+  console.error("[telegram-clubs] database operation failed", {
+    stage,
+    code: typeof value.code === "string" ? value.code : undefined,
+    message: typeof value.message === "string" ? value.message : String(error),
+    details: typeof value.details === "string" ? value.details : undefined,
+    hint: typeof value.hint === "string" ? value.hint : undefined,
+  });
+}
+
 function sameSecret(actual: string, expected: string): boolean {
   if (actual.length !== expected.length) return false;
   let mismatch = 0;
@@ -43,12 +54,12 @@ async function handleTelegramSection(request: Request, supabase: any, internalSe
 
   const { data: user, error: userError } = await supabase.from("game_users")
     .select("id").eq("telegram_user_id", body.telegramUserId).maybeSingle();
-  if (userError) return json({ error: "telegram_user_lookup_failed" }, 500);
+  if (userError) { logSupabaseError("start.user_lookup", userError); return json({ error: "telegram_user_lookup_failed" }, 500); }
   if (!user) return json({ error: "telegram_user_not_registered" }, 404);
 
   const { data: membership, error: membershipError } = await supabase.from("club_memberships")
     .select("club_id").eq("user_id", user.id).eq("role", "owner").maybeSingle();
-  if (membershipError) return json({ error: "club_lookup_failed" }, 500);
+  if (membershipError) { logSupabaseError("start.owner_membership_lookup", membershipError); return json({ error: "club_lookup_failed" }, 500); }
   if (!membership) return json({ error: "club_not_found" }, 404);
 
   const section = body.section;
@@ -61,7 +72,7 @@ async function handleTelegramSection(request: Request, supabase: any, internalSe
       supabase.from("matches").select("id", { count: "exact", head: true }).or(`home_club_id.eq.${clubId},away_club_id.eq.${clubId}`),
     ]);
     const error = club.error ?? economy.error ?? players.error ?? matches.error;
-    if (error || !club.data || !economy.data) return json({ error: "club_overview_load_failed" }, 500);
+    if (error || !club.data || !economy.data) { if (club.error) logSupabaseError("start.club_overview.club", club.error); if (economy.error) logSupabaseError("start.club_overview.economy", economy.error); if (players.error) logSupabaseError("start.club_overview.players", players.error); if (matches.error) logSupabaseError("start.club_overview.matches", matches.error); if (!error) console.error("[telegram-clubs] start overview returned missing required data", { clubFound: Boolean(club.data), economyFound: Boolean(economy.data) }); return json({ error: "club_overview_load_failed" }, 500); }
     return json({ section, club: club.data, balance: economy.data.balance, playerCount: players.count ?? 0, matchCount: matches.count ?? 0 });
   }
   if (section === "squad") {
@@ -143,13 +154,14 @@ async function handleTelegramClubCreate(request: Request, supabase: any, interna
     language_code: "fa",
     updated_at: new Date().toISOString(),
   }, { onConflict: "telegram_user_id" }).select("id").single();
-  if (userError || !user) return json({ error: "account_initialization_failed" }, 500);
+  if (userError || !user) { if (userError) logSupabaseError("club_create.user_upsert", userError); else console.error("[telegram-clubs] club_create.user_upsert returned no user"); return json({ error: "account_initialization_failed" }, 500); }
 
   const { data: clubId, error } = await supabase.rpc("create_club_for_user", {
     p_user_id: user.id, p_name: name.trim(), p_slug: slug.toLowerCase(),
     p_logo_url: null, p_country_code: null, p_city: null,
   });
   if (error) {
+    logSupabaseError("club_create.create_club_for_user", error);
     if (error.code === "23505") return json({ error: "club_conflict_or_already_owned" }, 409);
     if (error.code === "22023") return json({ error: "club_name_or_slug_invalid" }, 400);
     return json({ error: "club_creation_failed" }, 500);
@@ -178,7 +190,8 @@ export default {
         if (url.pathname === "/internal/telegram-clubs/create") {
           return await handleTelegramClubCreate(request, supabase, internalSecret);
         }
-      } catch {
+      } catch (error) {
+        console.error("[telegram-clubs] unhandled request failure", { path: url.pathname, message: error instanceof Error ? error.message : String(error) });
         return json({ error: "telegram_club_request_failed" }, 500);
       }
     }
