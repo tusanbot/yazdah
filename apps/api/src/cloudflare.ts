@@ -936,7 +936,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       const { data, error } = await supabase.rpc("open_special_player_pack", { p_user_id: userId, p_club_id: clubId, p_pack_key: packKey, p_idempotency_key: idempotencyKey.trim() });
       if (error) {
         logSupabaseError("miniapp.special_packs.open", error);
-        if (error.code === "22023") return addCors(json({ error: "special_pack_input_invalid" }, 400), request, allowedOrigins);
+        if (error.code === "22023") return addCors(json({ error: error.message.includes("insufficient_funds") ? "shop_insufficient_funds" : "special_pack_input_invalid" }, 400), request, allowedOrigins);
         if (error.code === "42501") return addCors(json({ error: "club_owner_required" }, 403), request, allowedOrigins);
         if (error.code === "P0002") return addCors(json({ error: error.message.includes("pool_empty") ? "special_pack_pool_empty" : "special_pack_unavailable" }, 404), request, allowedOrigins);
         return addCors(json({ error: "special_pack_open_failed" }, 500), request, allowedOrigins);
