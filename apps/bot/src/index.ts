@@ -338,7 +338,7 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
 });
 
 bot.hears(/^چالش\s+(درفت|پنالتی|کارت|بقا)$/u, async (ctx) => {
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
+  if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) return;
   const matchedType = ctx.match[1] ?? "";
   const type = matchedType === "درفت" ? "draft" : matchedType === "پنالتی" ? "penalty" : matchedType === "کارت" ? "cards" : "survival";
   await createGroupGameForChat(ctx, type);
@@ -346,7 +346,7 @@ bot.hears(/^چالش\s+(درفت|پنالتی|کارت|بقا)$/u, async (ctx) =
 
 bot.callbackQuery(/^challenge_create:(draft|penalty|cards|survival)$/, async (ctx) => {
   await ctx.answerCallbackQuery({ text: "در حال ساخت چالش…" });
-  const gameType = ctx.match[1];
+  const gameType = ctx.match[1] ?? "draft";
   await createGroupGameForChat(ctx, gameType);
 });
 
@@ -370,7 +370,7 @@ async function getGroupLeague(chatId: number): Promise<GroupLeagueSnapshot | nul
 }
 
 async function replyGroupLeague(ctx: Context, view: "overview" | "table" | "results" = "overview") {
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
+  if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
     await ctx.reply("این دستور را داخل گروه تلگرام اجرا کن.");
     return;
   }
