@@ -414,16 +414,86 @@ bot.command("games", async (ctx) => {
   });
 });
 
-bot.command("shop", async (ctx) => {
-  await ctx.reply("🛒 فروشگاه یازده؛ برای خرید امکانات باشگاه، تجهیزات و بسته‌های بازیکن وارد فروشگاه شو.", {
-    reply_markup: await appEntryKeyboard(ctx.chat.type, "🏪 ورود به فروشگاه", "shop-heading"),
-  });
+type GroupShopData = {
+  catalog: { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; max_level: number }[];
+  packs: { pack_key: "epic" | "legendary" | "iconic"; title: string; price: number }[];
+};
+
+async function replyGroupShop(ctx: Context) {
+  if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+    await ctx.reply("🛒 فروشگاه باشگاه؛ برای خرید امکانات و تجهیزات، مینی‌اپ را باز کن.", {
+      reply_markup: await appEntryKeyboard(ctx.chat?.type ?? "private", "🏪 ورود به فروشگاه", "shop-heading"),
+    });
+    return;
+  }
+  if (!apiUrl || !botInternalSecret) { await ctx.reply("فروشگاه گروهی در دسترس نیست."); return; }
+  try {
+    const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop`);
+    url.searchParams.set("chatId", String(ctx.chat.id));
+    const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
+    const body = await response.json().catch(() => ({})) as GroupShopData & { error?: string };
+    if (!response.ok) throw new Error(body.error ?? "shop_load_failed");
+    const keyboard = new InlineKeyboard();
+    for (const item of body.catalog ?? []) {
+      keyboard.text(`${item.category === "facility" ? "🏟" : "🎒"} ${item.title} · ${Number(item.base_price).toLocaleString("fa-IR")}`, `group_shop_buy:${item.item_key}`).row();
+    }
+    for (const pack of body.packs ?? []) {
+      keyboard.text(`🎁 ${pack.title} · ${Number(pack.price).toLocaleString("fa-IR")}`, `group_shop_pack:${pack.pack_key}`).row();
+    }
+    keyboard.url("📲 مشاهده همه امکانات در مینی‌اپ", await groupStartUrl(ctx.chat.id));
+    await ctx.reply(`🛒 فروشگاه گروهی یازده\nامکانات باشگاه، تجهیزات و بسته‌های بازیکن را مستقیماً از همین پیام بخر.\nقیمت‌ها به سکه باشگاه هستند.`, { reply_markup: keyboard });
+  } catch (error) {
+    console.error("Group shop list failed", error);
+    await ctx.reply("بارگذاری فروشگاه انجام نشد؛ کمی بعد دوباره تلاش کن.");
+  }
+}
+
+bot.command("shop", async (ctx) => replyGroupShop(ctx));
+bot.hears(/^فروشگاه$/u, async (ctx) => replyGroupShop(ctx));
+
+bot.callbackQuery(/^group_shop_buy:([a-z0-9_]{2,60})$/, async (ctx) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
+  await ctx.answerCallbackQuery({ text: "در حال ثبت خرید…" });
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop/purchase`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, itemKey: ctx.match[1], idempotencyKey: `tg-shop-${ctx.from.id}-${Date.now()}` }),
+    });
+    const body = await response.json().catch(() => ({})) as { purchase?: { level?: number; quantity?: number; charged?: number }; error?: string };
+    if (!response.ok) {
+      const message = body.error === "telegram_user_not_registered" ? "ابتدا در ربات /start را بزن و باشگاهت را بساز."
+        : body.error === "club_required_before_shop_purchase" ? "برای خرید باید باشگاه داشته باشی."
+        : body.error === "shop_insufficient_funds" ? "موجودی سکه باشگاه کافی نیست."
+        : body.error === "shop_facility_max_level" ? "این امکان به بالاترین سطح رسیده است."
+        : body.error ?? "خرید ناموفق بود.";
+      await ctx.reply(message);
+      return;
+    }
+    await ctx.reply(`✅ خرید انجام شد.\nهزینه: ${Number(body.purchase?.charged ?? 0).toLocaleString("fa-IR")} سکه${body.purchase?.level ? `\nسطح جدید: ${body.purchase.level}` : body.purchase?.quantity ? `\nموجودی قلم: ${body.purchase.quantity}` : ""}`);
+  } catch (error) { console.error("Group shop purchase failed", error); await ctx.reply("ارتباط با فروشگاه برقرار نشد."); }
 });
 
-bot.hears(/^فروشگاه$/u, async (ctx) => {
-  await ctx.reply("🛒 فروشگاه باشگاه؛ امکانات، تجهیزات و بسته‌های بازیکن.", {
-    reply_markup: await appEntryKeyboard(ctx.chat.type, "🏪 ورود به فروشگاه", "shop-heading"),
-  });
+bot.callbackQuery(/^group_shop_pack:(epic|legendary|iconic)$/, async (ctx) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
+  await ctx.answerCallbackQuery({ text: "در حال بازکردن بسته…" });
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop/open-pack`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, packKey: ctx.match[1], idempotencyKey: `tg-pack-${ctx.from.id}-${Date.now()}` }),
+    });
+    const body = await response.json().catch(() => ({})) as { opening?: { player_id?: string; charged_amount?: number }; error?: string };
+    if (!response.ok) {
+      const message = body.error === "special_pack_pool_empty" ? "بازیکن ویژه‌ای در این بسته موجود نیست."
+        : body.error === "special_pack_unavailable" ? "این بسته در حال حاضر فعال نیست."
+        : body.error === "shop_insufficient_funds" ? "موجودی باشگاه کافی نیست."
+        : body.error ?? "بازکردن بسته ناموفق بود.";
+      await ctx.reply(message);
+      return;
+    }
+    await ctx.reply(`🎉 بسته با موفقیت باز شد!\nهزینه: ${Number(body.opening?.charged_amount ?? 0).toLocaleString("fa-IR")} سکه\nبازیکن جدید به باشگاه اضافه شد.`);
+  } catch (error) { console.error("Group player pack open failed", error); await ctx.reply("ارتباط با فروشگاه برقرار نشد."); }
 });
 
 bot.command("market", async (ctx) => {
