@@ -256,11 +256,20 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
   const path = new URL(request.url).pathname;
   const method = request.method.toUpperCase();
   const nativePaths = new Set([
-    "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
+    "GET /", "GET /health", "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
     "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
   ]);
   if (!nativePaths.has(method + " " + path)) return null;
+  if (method === "GET" && (path === "/" || path === "/health")) {
+    if (!supabase) return addCors(json({ status: "unavailable", service: "yazdah-api", database: "not_configured" }, 503), request, allowedOrigins);
+    const { error } = await supabase.from("game_users").select("id").limit(1);
+    if (error) {
+      logSupabaseError("health.database_probe", error);
+      return addCors(json({ status: "unavailable", service: "yazdah-api", database: "unreachable" }, 503), request, allowedOrigins);
+    }
+    return addCors(json({ status: "ok", service: "yazdah-api", database: "ok" }), request, allowedOrigins);
+  }
   if (!supabase) return addCors(json({ error: "database_not_configured" }, 503), request, allowedOrigins);
   const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
   if (!userId) return addCors(json({ error: "session_invalid_or_expired" }, 401), request, allowedOrigins);
