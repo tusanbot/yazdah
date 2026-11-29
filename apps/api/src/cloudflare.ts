@@ -518,7 +518,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     if (groupError) { logSupabaseError("telegram_group.league.group", groupError); return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins); }
     if (!group) return addCors(json({ registered: false, league: null, entries: [], standings: [], results: [] }), request, allowedOrigins);
     const { data: league, error: leagueError } = await supabase.from("group_local_leagues")
-      .select("enabled,competition_id,activated_at").eq("telegram_chat_id", chatId).maybeSingle();
+      .select("enabled,competition_id,activated_at,format,status,registration_deadline_at,started_at,cancelled_at").eq("telegram_chat_id", chatId).maybeSingle();
     if (leagueError) { logSupabaseError("telegram_group.league.config", leagueError); return addCors(json({ error: "local_league_load_failed" }, 500), request, allowedOrigins); }
     if (!league) return addCors(json({ registered: true, groupTitle: group.title, league: null, entries: [], standings: [], results: [] }), request, allowedOrigins);
     const { data: entries, error: entriesError } = await supabase.from("group_local_league_entries")
@@ -729,7 +729,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         const linked = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
         if (linked.error || !linked.data) return addCors(json({ error: "telegram_group_not_linked" }, linked.error ? 500 : 404), request, allowedOrigins);
         if (resourceId === "activate") {
-          const { data, error } = await supabase.rpc("activate_group_local_league", { p_chat_id: chatId, p_actor_user_id: userId });
+          const { data, error } = await supabase.rpc("activate_group_local_league", { p_chat_id: chatId, p_actor_user_id: userId, p_format: payload.format === "knockout" ? "knockout" : "round_robin" });
           if (error) return addCors(json({ error: error.message }, error.code === "23505" ? 409 : 500), request, allowedOrigins);
           return addCors(json({ league: data }), request, allowedOrigins);
         }
