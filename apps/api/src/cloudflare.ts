@@ -218,6 +218,182 @@ async function handleTelegramClubCreate(request: Request, supabase: any, interna
   return json({ clubId }, 201);
 }
 
+
+function workerSessionUserId(authorization: string | null, sessionSecret: string): string | null {
+  if (!authorization?.startsWith("Bearer ")) return null;
+  const [payload, signature, extra] = authorization.slice(7).split(".");
+  if (!payload || !signature || extra) return null;
+  try {
+    const expected = createHmac("sha256", sessionSecret).update(payload).digest();
+    const supplied = Buffer.from(signature, "base64url");
+    if (supplied.length !== expected.length) return null;
+    let mismatch = 0;
+    for (let index = 0; index < expected.length; index += 1) mismatch |= expected[index]! ^ supplied[index]!;
+    if (mismatch !== 0) return null;
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { sub?: string; exp?: number };
+    if (typeof claims.sub !== "string" || !claims.sub || !Number.isSafeInteger(claims.exp) || claims.exp! <= Math.floor(Date.now() / 1000)) return null;
+    return claims.sub;
+  } catch { return null; }
+}
+
+function addCors(response: Response, request: Request, allowedOrigins: string[]): Response {
+  const origin = request.headers.get("origin");
+  if (origin && !allowedOrigins.includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const headers = new Headers(response.headers);
+  headers.set("vary", "Origin");
+  if (origin) headers.set("access-control-allow-origin", origin);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+async function workerOwnedClubId(supabase: any, userId: string): Promise<string | null> {
+  const { data, error } = await supabase.from("club_memberships")
+    .select("club_id").eq("user_id", userId).eq("role", "owner").maybeSingle();
+  if (error) throw error;
+  return data?.club_id ?? null;
+}
+
+async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[]): Promise<Response | null> {
+  const path = new URL(request.url).pathname;
+  const method = request.method.toUpperCase();
+  const nativePaths = new Set([
+    "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
+    "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
+    "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
+  ]);
+  if (!nativePaths.has(method + " " + path)) return null;
+  if (!supabase) return addCors(json({ error: "database_not_configured" }, 503), request, allowedOrigins);
+  const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
+  if (!userId) return addCors(json({ error: "session_invalid_or_expired" }, 401), request, allowedOrigins);
+
+  try {
+    if (method === "GET" && path === "/clubs/me") {
+      const { data: membership, error: membershipError } = await supabase.from("club_memberships")
+        .select("club_id, role").eq("user_id", userId).eq("role", "owner").maybeSingle();
+      if (membershipError) {
+        logSupabaseError("miniapp.club_me.membership", membershipError);
+        return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins);
+      }
+      if (!membership) return addCors(json({ club: null }), request, allowedOrigins);
+      const [club, economy, tactics] = await Promise.all([
+        supabase.from("clubs").select("id,name,slug,logo_url,country_code,city,founded_at,level,reputation,created_at").eq("id", membership.club_id).single(),
+        supabase.from("club_economy").select("balance").eq("club_id", membership.club_id).single(),
+        supabase.from("club_tactics").select("formation,mentality,tempo,pressing").eq("club_id", membership.club_id).single(),
+      ]);
+      if (club.error || economy.error || tactics.error) {
+        if (club.error) logSupabaseError("miniapp.club_me.club", club.error);
+        if (economy.error) logSupabaseError("miniapp.club_me.economy", economy.error);
+        if (tactics.error) logSupabaseError("miniapp.club_me.tactics", tactics.error);
+        return addCors(json({ error: "club_profile_load_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ club: { ...club.data, role: membership.role, economy: economy.data, tactics: tactics.data } }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs") {
+      const existingClubId = await workerOwnedClubId(supabase, userId);
+      if (existingClubId) return addCors(json({ error: "club_already_exists", clubId: existingClubId }, 409), request, allowedOrigins);
+      let body: unknown;
+      try { body = await request.json(); } catch { return addCors(json({ error: "club_name_or_slug_invalid" }, 400), request, allowedOrigins); }
+      if (!isRecord(body)) return addCors(json({ error: "club_name_or_slug_invalid" }, 400), request, allowedOrigins);
+      const { name, slug, logoUrl, countryCode, city } = body;
+      if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 60 ||
+          typeof slug !== "string" || !/^[a-z0-9][a-z0-9-]{2,39}$/i.test(slug) ||
+          (logoUrl !== undefined && (typeof logoUrl !== "string" || logoUrl.length > 2048)) ||
+          (countryCode !== undefined && (typeof countryCode !== "string" || !/^[A-Za-z]{2}$/.test(countryCode))) ||
+          (city !== undefined && (typeof city !== "string" || city.trim().length > 100))) {
+        return addCors(json({ error: "club_name_or_slug_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("create_club_for_user", {
+        p_user_id: userId, p_name: name.trim(), p_slug: slug.toLowerCase(),
+        p_logo_url: logoUrl ?? null, p_country_code: countryCode?.toUpperCase() ?? null, p_city: city?.trim() ?? null,
+      });
+      if (error) {
+        logSupabaseError("miniapp.club_create", error);
+        if (error.code === "23505") return addCors(json({ error: "club_conflict_or_already_owned" }, 409), request, allowedOrigins);
+        if (error.code === "22023") return addCors(json({ error: "club_input_invalid" }, 400), request, allowedOrigins);
+        return addCors(json({ error: "club_creation_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ clubId: data }, 201), request, allowedOrigins);
+    }
+
+    const clubId = await workerOwnedClubId(supabase, userId);
+    if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
+
+    if (method === "GET" && path === "/clubs/me/players") {
+      const { data, error } = await supabase.from("players")
+        .select("id,full_name,birth_date,nationality_code,position,overall,potential,fitness,morale,contract_until,weekly_wage,player_class,ordinary_tier,release_clause,acquisition_source,squad_slot:club_squad_slots(slot_no)")
+        .eq("club_id", clubId).order("overall", { ascending: false }).order("full_name", { ascending: true });
+      if (error) { logSupabaseError("miniapp.players", error); return addCors(json({ error: "players_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ players: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/market") {
+      const { data, error } = await supabase.from("transfer_listings")
+        .select("id,asking_price,listed_at,expires_at,player:players(id,full_name,position,overall,potential,nationality_code),seller:clubs!transfer_listings_seller_club_id_fkey(id,name,slug)")
+        .eq("status", "listed").or("expires_at.is.null,expires_at.gt." + new Date().toISOString())
+        .order("listed_at", { ascending: false }).limit(50);
+      if (error) { logSupabaseError("miniapp.market", error); return addCors(json({ error: "market_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ listings: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/transfer-listings") {
+      const { data, error } = await supabase.from("transfer_listings").select("id,player_id,asking_price,listed_at,expires_at,status")
+        .eq("seller_club_id", clubId).eq("status", "listed").order("listed_at", { ascending: false });
+      if (error) { logSupabaseError("miniapp.own_transfer_listings", error); return addCors(json({ error: "transfer_listings_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ listings: data ?? [] }), request, allowedOrigins);
+    }
+
+    let body: unknown;
+    try { body = await request.json(); } catch { return addCors(json({ error: "request_body_invalid" }, 400), request, allowedOrigins); }
+    if (!isRecord(body)) return addCors(json({ error: "request_body_invalid" }, 400), request, allowedOrigins);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (method === "POST" && path === "/clubs/me/transfer-listings") {
+      const { playerId, askingPrice } = body;
+      if (typeof playerId !== "string" || !uuid.test(playerId) || !Number.isSafeInteger(askingPrice) || (askingPrice as number) < 1 || (askingPrice as number) > 1000000000000) {
+        return addCors(json({ error: "transfer_input_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("list_player_for_transfer", { p_club_id: clubId, p_player_id: playerId, p_asking_price: askingPrice });
+      if (error) {
+        logSupabaseError("miniapp.transfer_list", error);
+        if (error.code === "22023") return addCors(json({ error: "transfer_player_invalid_or_not_owned" }, 400), request, allowedOrigins);
+        if (error.code === "23505") return addCors(json({ error: "transfer_already_listed" }, 409), request, allowedOrigins);
+        return addCors(json({ error: "transfer_listing_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ listingId: data }, 201), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/market/buy") {
+      const listingId = body.listingId;
+      if (typeof listingId !== "string" || !uuid.test(listingId)) return addCors(json({ error: "transfer_listing_id_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("buy_transfer_listing", { p_buyer_club_id: clubId, p_listing_id: listingId });
+      if (error) {
+        logSupabaseError("miniapp.transfer_buy", error);
+        if (error.code === "22023") return addCors(json({ error: error.message.includes("insufficient_funds") ? "insufficient_funds" : "transfer_unavailable" }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "transfer_listing_not_found" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "transfer_purchase_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ success: true }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/transfer-listings/withdraw") {
+      const listingId = body.listingId;
+      if (typeof listingId !== "string" || !uuid.test(listingId)) return addCors(json({ error: "transfer_listing_id_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("withdraw_transfer_listing", { p_club_id: clubId, p_listing_id: listingId });
+      if (error) {
+        logSupabaseError("miniapp.transfer_withdraw", error);
+        if (error.code === "22023") return addCors(json({ error: "transfer_listing_not_owned_or_unavailable" }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "transfer_listing_not_found" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "transfer_withdraw_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ success: true }), request, allowedOrigins);
+    }
+    return addCors(json({ error: "route_not_found" }, 404), request, allowedOrigins);
+  } catch (error) {
+    console.error("[miniapp-api] native route failed", { path, message: error instanceof Error ? error.message : String(error) });
+    return addCors(json({ error: "api_request_failed" }, 500), request, allowedOrigins);
+  }
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -285,6 +461,11 @@ export default {
         console.error("[telegram-clubs] unhandled request failure", { path: url.pathname, message: error instanceof Error ? error.message : String(error) });
         return json({ error: "telegram_club_request_failed" }, 500);
       }
+    }
+
+    if (supabase && sessionSecret) {
+      const nativeResponse = await handleWorkerApiRoute(request, supabase, sessionSecret, allowedOrigins);
+      if (nativeResponse) return nativeResponse;
     }
 
     const payload = request.method === "GET" || request.method === "HEAD"
