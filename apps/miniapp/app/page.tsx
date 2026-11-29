@@ -1172,9 +1172,16 @@ export default function HomePage() {
                   <strong>🔒 آکادمی هنوز فعال نیست</strong>
                   <p>برای پرورش استعدادهای اختصاصی، سطح باشگاه باید حداقل ۳ باشد و هزینه فعال‌سازی پرداخت شود.</p>
                   <div className="player-stats"><b>🏅 سطح فعلی: {clubProfile?.level ?? 1} از ۳</b><b>🪙 هزینه فعال‌سازی: ۵۰٬۰۰۰ سکه</b></div>
-                  {clubProfile && clubProfile.level < 3
-                    ? <small>با پیشرفت باشگاه و افزایش سطح، امکان فعال‌سازی باز می‌شود.</small>
-                    : <button type="button" disabled={academyBusy || (clubProfile?.economy.balance ?? 0) < 50000} onClick={activateAcademy}>{academyBusy ? "در حال فعال‌سازی…" : "فعال‌سازی آکادمی"}</button>}
+                  <button type="button" className="academy-activate-button" disabled={academyBusy || !clubProfile || clubProfile.level < 3 || clubProfile.economy.balance < 50000} onClick={activateAcademy}>
+                    {academyBusy ? "در حال فعال‌سازی…" : "🎓 فعال‌سازی آکادمی"}
+                  </button>
+                  <small className="academy-requirements">
+                    {clubProfile && clubProfile.level < 3
+                      ? `🔒 ابتدا سطح باشگاه را به ۳ برسان؛ سطح فعلی ${clubProfile.level} است.`
+                      : (clubProfile?.economy.balance ?? 0) < 50000
+                        ? `🪙 برای فعال‌سازی ${Math.max(0, 50000 - (clubProfile?.economy.balance ?? 0)).toLocaleString("fa-IR")} سکه دیگر نیاز داری.`
+                        : "شرایط فعال‌سازی فراهم است؛ با زدن دکمه، ۵۰٬۰۰۰ سکه پرداخت می‌شود."}
+                  </small>
                 </article>
               </> : <>
                 <div className="club-topline academy-topline">
@@ -1387,6 +1394,96 @@ export default function HomePage() {
         .success { background: #163b32; border: 1px solid #28634f; border-radius: 14px; padding: 16px; overflow-wrap: anywhere; }
         code { font-size: 12px; }
         footer { border-top: 1px solid #263449; margin-top: 24px; padding-top: 16px; font-size: 12px; }
+
+        /* Yazdah v2 visual system: compact, responsive, fixed-shell navigation. */
+        :global(html), :global(body) { width:100%; height:100%; overflow:hidden; }
+        :global(body) { background:#07111d; color:#f3f7fb; }
+        .page { height:100dvh; min-height:0; padding: max(7px,env(safe-area-inset-top)) 7px calc(7px + env(safe-area-inset-bottom)); background:radial-gradient(ellipse at 50% -15%,#1d5870 0%,#102b3c 34%,#07111d 75%); }
+        .panel { width:min(100%,620px); height:100%; padding:10px; border:1px solid #31546a; border-radius:22px; background:linear-gradient(155deg,#102b3c 0%,#0b1c2a 52%,#0a1724 100%); box-shadow:0 18px 55px #0008; }
+        .panel > header { display:flex; align-items:center; gap:10px; padding:5px 7px 9px; margin:0 0 7px; border-bottom:1px solid #29485b; }
+        .panel > header .eyebrow { order:2; margin:0; color:#79e0b2; font-size:10px; }
+        .panel > header h1 { order:1; font-size:21px; line-height:1; letter-spacing:-1px; color:#f8fbff; }
+        .panel > header .subtitle { display:none; }
+        .panel > .success { flex:1; min-height:0; padding:0; border:0; border-radius:0; background:transparent; }
+        .panel > .success > p, .panel > .success > h2 { display:none; }
+        .panel > .success > .game-dashboard { margin:0; padding:0 1px 5px; gap:9px; }
+        .club-topline { min-height:66px; padding:10px 12px; border:1px solid #3a7180; border-radius:16px; background:linear-gradient(110deg,#124d56,#173b58 62%,#263d63); box-shadow:inset 0 1px #ffffff18; }
+        .club-topline h2 { margin:3px 0 1px; font-size:17px; }
+        .club-topline p { font-size:10px; }
+        .club-level { color:#8ce5b5; font-size:10px; }
+        .wallet { padding:7px 9px; border:1px solid #476276; background:#0a1a29; font-size:12px; }
+        .wallet small { font-size:9px; }
+        .stadium-hero { min-height:76px; margin:0; padding:10px 13px; border-color:#397e8a; border-radius:15px; background:radial-gradient(ellipse at 75% 15%,#5ed8bd55,transparent 36%),linear-gradient(110deg,#126b69,#145078 60%,#203f68); }
+        .stadium-lights { font-size:34px; }
+        .stadium-copy { gap:2px; }
+        .stadium-copy span,.stadium-copy small { font-size:9px; }
+        .stadium-copy strong { font-size:14px; }
+        .hero-arrow { font-size:24px; }
+        .dashboard-heading { margin:0 2px 2px; }
+        .dashboard-heading h3 { font-size:13px; }
+        .dashboard-heading span { font-size:9px; }
+        .game-tile-grid { flex:1; min-height:0; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(4,minmax(0,1fr)); gap:7px; }
+        .game-tile { min-height:0; grid-template-columns:38px minmax(0,1fr); column-gap:8px; align-content:center; padding:8px 10px; border-radius:14px; }
+        .tile-icon { width:34px; height:34px; border-radius:11px; font-size:20px; }
+        .game-tile strong { font-size:12px; }
+        .game-tile small { margin-top:2px; font-size:9px; line-height:1.35; }
+        .game-bottom-nav { bottom:max(5px,env(safe-area-inset-bottom)); width:min(calc(100% - 14px),600px); gap:1px; padding:5px 4px; border-color:#3a5a70; border-radius:16px; background:#081725f5; }
+        .game-bottom-nav button { gap:1px; padding:4px 1px; font-size:9px; }
+        .game-bottom-nav button span { font-size:17px; }
+        .panel > .success > section:not([hidden]):not(.game-dashboard) { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding:5px 2px 8px; }
+        .panel > .success > section:not([hidden]):not(.game-dashboard)::-webkit-scrollbar { display:none; }
+        .panel > .success > section:not([hidden]) > h2 { position:sticky; top:-5px; padding:7px 5px; margin:0 0 6px; border-bottom:1px solid #2b4d60; background:#102b3c; font-size:16px; }
+        .section-subnav { gap:4px; margin:2px 0 6px; padding:4px; border-color:#31566b; background:#081a28; }
+        .section-subnav button { padding:7px 3px; font-size:10px; }
+        .prospects { gap:5px; }
+        .prospect { padding:8px; border-color:#2b4c60; border-radius:12px; background:linear-gradient(110deg,#132e40,#102538); }
+        .prospect p { margin:3px 0; font-size:11px; }
+        .prospect small { font-size:10px; }
+        .compact-player { min-height:48px; padding:6px 8px; }
+        .player-summary { gap:3px; }
+        .player-summary strong { font-size:11px; }
+        .player-stats { gap:5px; font-size:9px; }
+        .player-actions { gap:4px; flex-wrap:wrap; }
+        .player-actions button,.prospect button,.secondary-button { padding:7px 8px; font-size:10px; }
+        .academy { margin:0; padding:0; border:0; }
+        .academy-locked { display:grid; gap:7px; padding:12px; }
+        .academy-locked > strong { font-size:13px; }
+        .academy-locked > p { margin:0; line-height:1.6; }
+        .academy-locked .player-stats { display:grid; gap:5px; }
+        .academy-activate-button { width:100%; margin:0; padding:11px; border:1px solid #69d7a4; border-radius:11px; background:linear-gradient(110deg,#0b986d,#087e78); color:#fff; font-size:12px; }
+        .academy-activate-button:disabled { border-color:#456173; background:#294354; color:#c0d0da; opacity:1; }
+        .academy-requirements { display:block; line-height:1.7; color:#b8d5df !important; }
+        .academy-topline { min-height:58px; }
+        .panel > .success > section:not([hidden]) .recruit-form { gap:7px; margin-top:8px; padding-top:8px; }
+        .panel > .success > section:not([hidden]) .recruit-form label { gap:4px; font-size:11px; }
+        .panel > .success > section:not([hidden]) .recruit-form input,
+        .panel > .success > section:not([hidden]) .recruit-form select { padding:8px; font-size:12px; }
+        .panel > .success > section:not([hidden]) .recruit-form button { padding:9px; }
+        .training-plan { padding:9px; margin:6px 0; border:1px solid #2e5368; border-radius:13px; background:#10283a; }
+        .training-plan h3 { margin:0 0 6px; font-size:13px; }
+        .training-plan label { gap:4px; font-size:11px; }
+        .training-plan select { padding:8px; font-size:12px; }
+        .training-plan button { padding:9px; font-size:11px; }
+        .notice { margin:6px 0; padding:8px 10px; font-size:11px; }
+        .detail-modal { border-color:#4b8190; background:linear-gradient(155deg,#153b4a,#0b1d2b); }
+        @media (max-height:700px) {
+          .panel > header { padding:3px 6px 6px; margin-bottom:5px; }
+          .panel > .success > .game-dashboard { gap:6px; }
+          .club-topline { min-height:56px; padding:7px 9px; }
+          .stadium-hero { min-height:62px; }
+          .stadium-lights { font-size:28px; }
+          .game-tile { padding:6px 8px; }
+          .tile-icon { width:30px; height:30px; font-size:18px; }
+          .game-bottom-nav { padding:4px; }
+        }
+        @media (max-width:360px) {
+          .panel { padding:7px; border-radius:17px; }
+          .game-tile { grid-template-columns:30px minmax(0,1fr); column-gap:6px; padding:6px; }
+          .tile-icon { width:28px; height:28px; font-size:17px; }
+          .game-tile strong { font-size:11px; }
+          .game-tile small { font-size:8px; }
+          .game-bottom-nav button { font-size:8px; }
+        }
       `}</style>
     </main>
   );
