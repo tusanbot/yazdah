@@ -647,7 +647,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       const { data: linked, error: linkedError } = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
       if (linkedError) return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins);
       if (!linked) return addCors(json({ league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: false }), request, allowedOrigins);
-      const { data: league, error: leagueError } = await supabase.from("group_local_leagues").select("telegram_chat_id,enabled,activated_by_user_id,activated_at,competition_id").eq("telegram_chat_id", chatId).maybeSingle();
+      const { data: league, error: leagueError } = await supabase.from("group_local_leagues").select("telegram_chat_id,enabled,activated_by_user_id,activated_at,competition_id,format,status,registration_deadline_at,started_at,cancelled_at").eq("telegram_chat_id", chatId).maybeSingle();
       if (leagueError) return addCors(json({ error: "local_league_load_failed" }, 500), request, allowedOrigins);
       if (!league) return addCors(json({ league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: true }), request, allowedOrigins);
       const [entries, standings] = await Promise.all([
