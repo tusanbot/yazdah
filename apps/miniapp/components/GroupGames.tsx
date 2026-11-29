@@ -512,7 +512,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           <h3>چالش‌های گروه</h3>
           {games.length === 0 ? <p className="muted">چالش فعالی وجود ندارد. مدیر گروه می‌تواند با فرمان /game چالش ایجاد کند.</p> : (
             <div className="game-list">
-              {games.map((game) => (
+              {games.slice(0, 5).map((game) => (
                 <article className="game-row" key={game.id}>
                   <div>
                     <strong>{gameLabels[game.game_type]}</strong>
@@ -537,10 +537,10 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 {localLeague.league?.enabled && !localLeague.league.competition_id && !localLeague.entries.some((entry) => entry.user_id === localLeague.currentUserId) && <button type="button" disabled={busy} onClick={() => void localLeagueAction("join")}>ثبت‌نام باشگاه من</button>}
                 {localLeague.isAdmin && localLeague.league?.enabled && !localLeague.league.competition_id && localLeague.entries.length >= 2 && <button type="button" disabled={busy} onClick={() => void localLeagueAction("start")}>شروع لیگ و ساخت برنامه</button>}
                 {localLeague.isAdmin && localLeague.league?.enabled && !localLeague.league.competition_id && <button type="button" className="cancel" disabled={busy} onClick={() => void localLeagueAction("disable")}>غیرفعال‌کردن ثبت‌نام</button>}
-                {localLeague.entries.length > 0 && <div className="league-entries">{localLeague.entries.map((entry) => <div className="wallet-row" key={entry.club_id}><span>{entry.club?.name ?? entry.club_id}</span><small>{entry.club?.slug ?? ""}</small></div>)}</div>}
+                {localLeague.entries.length > 0 && <div className="league-entries">{localLeague.entries.slice(0, 6).map((entry) => <div className="wallet-row" key={entry.club_id}><span>{entry.club?.name ?? entry.club_id}</span><small>{entry.club?.slug ?? ""}</small></div>)}</div>}
                 {localLeague.standings.length > 0 && <div className="league-standings">
                   <h4>جدول لیگ</h4>
-                  {localLeague.standings.map((row, index) => <div className="wallet-row" key={row.club_id}>
+                  {localLeague.standings.slice(0, 6).map((row, index) => <div className="wallet-row" key={row.club_id}>
                     <span>{index + 1}. {row.club?.name ?? row.club_id}</span>
                     <strong>{row.points} امتیاز · {row.played} بازی · تفاضل {row.goals_for - row.goals_against}</strong>
                   </div>)}
@@ -554,7 +554,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           <h3>گردش کیف پول گروه</h3>
           {walletTransactions.length === 0 ? <p className="muted">هنوز تراکنشی ثبت نشده است.</p> : (
             <div className="mission-list">
-              {walletTransactions.slice(0, 8).map((transaction) => (
+              {walletTransactions.slice(0, 4).map((transaction) => (
                 <article className="wallet-row" key={transaction.id}>
                   <span>{transaction.reason === "challenge_entry" ? "ورودی چالش" : transaction.reason === "challenge_entry_refund" ? "بازگشت ورودی" : transaction.reason === "challenge_prize" ? "جایزه چالش" : "پاداش مأموریت"}</span>
                   <strong className={transaction.amount >= 0 ? "positive" : "negative"}>{transaction.amount > 0 ? "+" : ""}{Number(transaction.amount).toLocaleString("fa-IR")} سکه</strong>
@@ -567,7 +567,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           <h3>مأموریت‌های گروه</h3>
           {missions.length === 0 ? <p className="muted">مأموریتی برای این گروه تعریف نشده است.</p> : (
             <div className="mission-list">
-              {missions.map((mission) => {
+              {missions.slice(0, 4).map((mission) => {
                 const complete = mission.progress >= mission.target_count;
                 return (
                   <article className="mission-row" key={mission.id}>
