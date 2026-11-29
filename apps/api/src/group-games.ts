@@ -146,7 +146,7 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       return reply.code(400).send({ error: "group_game_input_invalid" });
     }
     const permission = await telegramMember(botToken, telegramChatId!, telegramUserId!);
-    if (!permission.ok || !permission.admin) return reply.code(403).send({ error: "telegram_group_admin_required" });
+    if (!permission.ok) return reply.code(403).send({ error: "telegram_group_membership_required" });
     const { data: group, error: groupError } = await supabase.from("telegram_game_groups")
       .select("telegram_chat_id").eq("telegram_chat_id", telegramChatId).maybeSingle();
     if (groupError) return reply.code(500).send({ error: "telegram_group_lookup_failed" });
