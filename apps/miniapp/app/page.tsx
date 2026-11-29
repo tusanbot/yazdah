@@ -1568,7 +1568,14 @@ export default function HomePage() {
         .training-plan button { padding:9px; font-size:11px; }
         .notice { margin:6px 0; padding:8px 10px; font-size:11px; }
         .detail-modal { border-color:#4b8190; background:linear-gradient(155deg,#153b4a,#0b1d2b); }
-        .league-workspace { gap:7px; }
+        .league-workspace { display:flex; flex-direction:column; gap:5px; min-height:0; overflow:hidden !important; }
+        .league-workspace > .league-tier-banner,.league-workspace > .league-subnav { flex-shrink:0; }
+        .league-workspace .league-status-card,.league-workspace .league-table,.league-workspace .league-schedule,.league-workspace .league-quick-table { min-height:0; overflow:hidden; }
+        .league-workspace .league-table,.league-workspace .league-schedule,.league-workspace .league-quick-table { gap:4px; padding:7px; }
+        .league-workspace .league-table-row { min-height:29px; padding:3px 6px; }
+        .league-workspace .league-fixture { min-height:37px; padding:5px 7px; }
+        .league-workspace .league-promotion-note { flex-shrink:0; margin:2px; }
+
         .league-tier-banner { display:flex; align-items:center; justify-content:space-between; min-height:64px; padding:9px 12px; margin:0 0 6px; border:1px solid #3d7586; border-radius:15px; background:linear-gradient(115deg,#124e59,#183e5c 65%,#253c63); }
         .league-tier-banner > div { display:grid; gap:2px; }
         .league-tier-banner strong { font-size:17px; color:#f4fffb; }
