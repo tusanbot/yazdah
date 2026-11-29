@@ -279,7 +279,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
 
   if (method === "POST" && path === "/internal/telegram-groups/register") {
     const supplied = request.headers.get("x-bot-internal-secret") ?? "";
-    if (!internalSecret || supplied.length !== internalSecret.length || supplied !== internalSecret) {
+    if (!internalSecret || !sameSecret(supplied, internalSecret)) {
       return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
     }
     let payload: unknown;
