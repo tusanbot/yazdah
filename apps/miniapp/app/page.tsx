@@ -194,6 +194,12 @@ export default function HomePage() {
 
         if (body.club) {
           const failedSections = await loadClubWorkspace(auth.accessToken, body.club as ClubProfile);
+          const groupLaunch = new URLSearchParams(window.location.search).has("groupChatId");
+          if (groupLaunch) {
+            setActiveTab("missions");
+            setCommunitySubTab("games");
+            void loadCommunity(auth.accessToken).catch((error) => console.error("Group community data load failed", error));
+          }
           if (active) setStatus(failedSections.length
             ? `وارد باشگاه شدی؛ بارگذاری این بخش‌ها ناموفق بود: ${failedSections.join("، ")}. می‌توانی بخش‌های دیگر را استفاده کنی و بعد دوباره تلاش کنی.`
             : "");
