@@ -588,7 +588,7 @@ ${players.length ? players.map((p: any) => `• ${p.full_name} — ${p.position}
     const lines = [
       title,
       "سطح باشگاه: " + tier,
-      season ? "لیگ فعال: " + season.name + " · فصل " + season.seasonNo :
+      season ? (season.status === "running" ? "لیگ فعال: " : "آخرین لیگ تکمیل‌شده: ") + season.name + " · فصل " + season.seasonNo :
         queue?.status === "waiting" ? "وضعیت: صف انتظار · جایگاه " + queue.position + " · " + queue.waitingCount + "/۸ تیم" :
         "هنوز در لیگی ثبت‌نام نکرده‌اید.",
       season && table.length ? "🏆 جدول لیگ\n" + table.map((row: any,index: number) => (index+1) + ". " + row.clubName + " · " + row.points + " امتیاز · " + row.played + " بازی").join("\n") : "",
