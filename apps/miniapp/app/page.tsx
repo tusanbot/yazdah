@@ -119,6 +119,8 @@ export default function HomePage() {
   const [adminStatus, setAdminStatus] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
+  const [clubSubTab, setClubSubTab] = useState("squad");
+  const [marketSubTab, setMarketSubTab] = useState("players");
   const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
   const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
   const [showAllPlayers, setShowAllPlayers] = useState(false);
@@ -218,6 +220,11 @@ export default function HomePage() {
       };
       const targetTab = sectionTabs[sectionId];
       if (targetTab) setActiveTab(targetTab);
+      if (sectionId === "squad-heading") setClubSubTab("squad");
+      if (sectionId === "tactics-heading") setClubSubTab("tactics");
+      if (sectionId === "academy-heading") setClubSubTab("academy");
+      if (sectionId === "market-heading") setMarketSubTab("players");
+      if (sectionId === "staff-heading") setMarketSubTab("staff");
       requestAnimationFrame(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -910,7 +917,12 @@ export default function HomePage() {
               {session && <GroupGames accessToken={session.accessToken} />}
               {communityStatus && <p className="notice" role="status">{communityStatus}</p>}
             </section>
-            <section hidden={activeTab !== "club"} className="training-plan" aria-labelledby="tactics-heading">
+            <nav className="section-subnav" hidden={activeTab !== "club"} aria-label="بخش‌های باشگاه">
+              <button type="button" className={clubSubTab === "squad" ? "active" : ""} onClick={() => setClubSubTab("squad")}>⚽ ترکیب</button>
+              <button type="button" className={clubSubTab === "tactics" ? "active" : ""} onClick={() => setClubSubTab("tactics")}>🧠 تاکتیک</button>
+              <button type="button" className={clubSubTab === "academy" ? "active" : ""} onClick={() => { setClubSubTab("academy"); if (session) void loadAcademy(session.accessToken); }}>🎓 آکادمی</button>
+            </nav>
+            <section hidden={activeTab !== "club" || clubSubTab !== "tactics"} className="training-plan" aria-labelledby="tactics-heading">
               <h2 id="tactics-heading">تاکتیک مسابقه</h2>
               <label>آرایش<select value={tactics.formation} onChange={(event) => setTactics((value) => ({ ...value, formation: event.target.value }))}>
                 <option value="4-3-3">۴-۳-۳</option><option value="4-4-2">۴-۴-۲</option><option value="4-2-3-1">۴-۲-۳-۱</option><option value="3-5-2">۳-۵-۲</option><option value="5-3-2">۵-۳-۲</option>
@@ -927,7 +939,7 @@ export default function HomePage() {
               <button type="button" onClick={saveTactics}>ذخیره تاکتیک</button>
               {tacticsStatus && <p className="notice" role="status">{tacticsStatus}</p>}
             </section>
-            <section hidden={activeTab !== "club"} className="academy" aria-labelledby="squad-heading">
+            <section hidden={activeTab !== "club" || clubSubTab !== "squad"} className="academy" aria-labelledby="squad-heading">
               <h2 id="squad-heading">فهرست بازیکنان</h2>
               <p className="muted">بازیکنان تحت قرارداد باشگاه؛ بازیکنانی که از آکادمی ارتقا می‌یابند در این فهرست دیده می‌شوند.</p>
               <div className="training-plan">
@@ -979,7 +991,11 @@ export default function HomePage() {
               </div>}
               {matchStatus && <p className="notice" role="status">{matchStatus}</p>}
             </section>
-            <section hidden={activeTab !== "market"} className="academy" aria-labelledby="market-heading">
+            <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
+              <button type="button" className={marketSubTab === "players" ? "active" : ""} onClick={() => setMarketSubTab("players")}>🔁 نقل‌وانتقالات</button>
+              <button type="button" className={marketSubTab === "staff" ? "active" : ""} onClick={() => { setMarketSubTab("staff"); if (session) void loadStaff(session.accessToken); }}>🧑‍💼 کادر فنی</button>
+            </nav>
+            <section hidden={activeTab !== "market" || marketSubTab !== "players"} className="academy" aria-labelledby="market-heading">
               <h2 id="market-heading">بازار نقل‌وانتقالات</h2>
               <p className="muted">بازیکن بفروش یا با موجودی باشگاه بازیکن بخَر. خریدوفروش و تسویهٔ مالی در یک تراکنش انجام می‌شود.</p>
               <h3>آگهی‌های باشگاه</h3>
@@ -1023,7 +1039,7 @@ export default function HomePage() {
               </div>}
               {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
             </section>
-            <section hidden={activeTab !== "market"} className="academy" aria-labelledby="staff-heading">
+            <section hidden={activeTab !== "market" || marketSubTab !== "staff"} className="academy" aria-labelledby="staff-heading">
               <h2 id="staff-heading">مدیریت کادر فنی</h2>
               <p className="muted">استخدام و فسخ قرارداد اعضای کادر. هزینهٔ اولیهٔ قرارداد برابر دو هفته حقوق است.</p>
               {staff.length === 0 ? <p className="muted">کادر فنی هنوز عضوی ندارد.</p> : <div className="prospects">
@@ -1044,7 +1060,7 @@ export default function HomePage() {
               </form>
               {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
             </section>
-            <section hidden={activeTab !== "club"} className="academy" aria-labelledby="academy-heading">
+            <section hidden={activeTab !== "club" || clubSubTab !== "academy"} className="academy" aria-labelledby="academy-heading">
               <h2 id="academy-heading">🎓 آکادمی باشگاه</h2>
               {!academy.enabled ? <>
                 <article className="prospect academy-locked">
@@ -1196,6 +1212,10 @@ export default function HomePage() {
         .tile-shop { background:linear-gradient(135deg,#ad267f,#60235f); }
         .tile-academy { background:linear-gradient(135deg,#087f9c,#164c82); }
         .tile-community { background:linear-gradient(135deg,#355a9c,#273d6e); }
+        .section-subnav { display:flex; gap:6px; margin:4px 0 8px; padding:5px; border:1px solid #38516e; border-radius:14px; background:#0b1728; flex-shrink:0; }
+        .section-subnav[hidden] { display:none; }
+        .section-subnav button { flex:1; margin:0; padding:8px 5px; border:0; border-radius:10px; background:transparent; color:#b9cce3; font-size:11px; }
+        .section-subnav button.active { background:#1c456b; color:#fff; box-shadow:inset 0 0 0 1px #6a9bd0; }
         .game-bottom-nav { position:fixed; z-index:20; bottom: max(8px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(calc(100% - 20px),540px); display:grid; grid-template-columns:repeat(6,1fr); gap:2px; padding:8px 6px; border:1px solid #4a6283; border-radius:20px; background:#0b1728f2; box-shadow:0 10px 35px #0009; backdrop-filter:blur(14px); }
         .game-bottom-nav button { display:grid; justify-items:center; gap:3px; margin:0; padding:6px 2px; border:0; border-radius:12px; background:transparent; color:#b9cce3; font-size:10px; font-weight:600; } .game-bottom-nav button span { font-size:20px; line-height:1.2; } .game-bottom-nav button.active { color:#20e5b0; background:#12a98222; text-shadow:0 0 14px #20e5b080; }
         .game-bottom-nav a span { font-size:20px; line-height:1.2; }
