@@ -263,7 +263,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
-    "POST /internal/telegram-groups/register",
+    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league",
   ]);
   if (!nativePaths.has(method + " " + path)) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
@@ -276,6 +276,42 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     return addCors(json({ status: "ok", service: "yazdah-api", database: "ok" }), request, allowedOrigins);
   }
   if (!supabase) return addCors(json({ error: "database_not_configured" }, 503), request, allowedOrigins);
+
+  if (method === "GET" && path === "/internal/telegram-groups/league") {
+    const supplied = request.headers.get("x-bot-internal-secret") ?? "";
+    if (!internalSecret || !sameSecret(supplied, internalSecret)) return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
+    const chatId = Number(new URL(request.url).searchParams.get("chatId"));
+    if (!Number.isSafeInteger(chatId)) return addCors(json({ error: "telegram_chat_id_invalid" }, 400), request, allowedOrigins);
+    const { data: group, error: groupError } = await supabase.from("telegram_game_groups")
+      .select("telegram_chat_id,title").eq("telegram_chat_id", chatId).maybeSingle();
+    if (groupError) { logSupabaseError("telegram_group.league.group", groupError); return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!group) return addCors(json({ registered: false, league: null, entries: [], standings: [], results: [] }), request, allowedOrigins);
+    const { data: league, error: leagueError } = await supabase.from("group_local_leagues")
+      .select("enabled,competition_id,activated_at").eq("telegram_chat_id", chatId).maybeSingle();
+    if (leagueError) { logSupabaseError("telegram_group.league.config", leagueError); return addCors(json({ error: "local_league_load_failed" }, 500), request, allowedOrigins); }
+    if (!league) return addCors(json({ registered: true, groupTitle: group.title, league: null, entries: [], standings: [], results: [] }), request, allowedOrigins);
+    const { data: entries, error: entriesError } = await supabase.from("group_local_league_entries")
+      .select("club_id,joined_at,club:clubs(name,slug)").eq("telegram_chat_id", chatId).order("joined_at");
+    if (entriesError) { logSupabaseError("telegram_group.league.entries", entriesError); return addCors(json({ error: "local_league_entries_load_failed" }, 500), request, allowedOrigins); }
+    let standings: any[] = [];
+    let results: any[] = [];
+    if (league.competition_id) {
+      const [table, matches] = await Promise.all([
+        supabase.from("competition_entries").select("club_id,points,played,wins,draws,losses,goals_for,goals_against,club:clubs(name,slug)")
+          .eq("competition_id", league.competition_id).order("points", { ascending: false }).order("goals_for", { ascending: false }),
+        supabase.from("matches").select("home_club_id,away_club_id,kickoff_at,status,home_score,away_score")
+          .eq("competition_id", league.competition_id).eq("status", "completed").order("kickoff_at", { ascending: false }).limit(8),
+      ]);
+      if (table.error || matches.error) {
+        if (table.error) logSupabaseError("telegram_group.league.standings", table.error);
+        if (matches.error) logSupabaseError("telegram_group.league.results", matches.error);
+        return addCors(json({ error: "local_league_results_load_failed" }, 500), request, allowedOrigins);
+      }
+      standings = table.data ?? [];
+      results = matches.data ?? [];
+    }
+    return addCors(json({ registered: true, groupTitle: group.title, league, entries: entries ?? [], standings, results }), request, allowedOrigins);
+  }
 
   if (method === "POST" && path === "/internal/telegram-groups/register") {
     const supplied = request.headers.get("x-bot-internal-secret") ?? "";
