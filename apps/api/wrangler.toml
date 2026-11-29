@@ -23,7 +23,8 @@ new_classes = ["MatchCoordinator"]
 tag = "v2"
 deleted_classes = ["MatchCoordinator"]
 
-# No scheduled handler is registered by this API Worker; avoid a failing no-op cron.
+[triggers]
+crons = ["* * * * *"] # League scheduler: queue fill, daily kickoff settlement and Telegram notices.
 
 [observability]
 enabled = true
