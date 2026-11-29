@@ -252,6 +252,53 @@ async function workerOwnedClubId(supabase: any, userId: string): Promise<string 
   return data?.club_id ?? null;
 }
 
+async function workerTelegramMember(botToken: string | undefined, chatId: number, telegramUserId: number): Promise<{ ok: boolean; admin: boolean }> {
+  if (!botToken) return { ok: false, admin: false };
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/getChatMember`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, user_id: telegramUserId }),
+    });
+    const body = await response.json().catch(() => ({})) as { ok?: boolean; result?: { status?: string; is_member?: boolean } };
+    const status = body.result?.status;
+    const member = ["creator", "administrator", "member"].includes(status ?? "") || (status === "restricted" && body.result?.is_member === true);
+    return { ok: Boolean(response.ok && body.ok && member), admin: status === "creator" || status === "administrator" };
+  } catch { return { ok: false, admin: false }; }
+}
+
+function safeWorkerGroupGameState(game: Record<string, any>, userId: string): Record<string, any> {
+  const state = structuredClone(game.state ?? {});
+  const type = String(game.game_type ?? "");
+  const round = Number(state.round ?? 1);
+  if (type === "quiz" || type === "survival") {
+    const question = state.questions?.[round - 1];
+    state.currentQuestion = question ? { id: String(question.id ?? ""), category: String(question.category ?? ""), prompt: String(question.prompt ?? ""), options: Array.isArray(question.options) ? question.options : [] } : null;
+    state.myAnswerSubmitted = Boolean(state.answers?.[userId]);
+    delete state.questions; delete state.answers;
+  } else if (type === "guess") {
+    const player = state.players?.[round - 1];
+    const clueLevel = Number(state.hintLevels?.[userId] ?? 1);
+    const clues = Array.isArray(player?.clues) ? player.clues : [];
+    state.currentPlayer = player ? { clues: clues.slice(0, clueLevel), clueLevel, totalClues: clues.length, round } : null;
+    state.myAnswerSubmitted = Boolean(state.answers?.[userId]);
+    delete state.hintLevels; delete state.players; delete state.answers;
+  } else if (type === "cards") {
+    state.myHand = state.hands?.[userId] ?? [];
+    state.myUsedCardIds = state.used?.[userId] ?? [];
+    state.mySelectionSubmitted = Boolean(state.selected?.[userId]);
+    delete state.hands; delete state.deck; delete state.selected; delete state.used;
+  } else if (type === "penalty") {
+    const users = state.users ?? [];
+    state.myActionSubmitted = Boolean(state.actions?.[userId]);
+    state.myRole = (users[0] === userId) === (round % 2 === 1) ? "shooter" : "keeper";
+    delete state.actions;
+  } else if (type === "draft") {
+    const used = new Set(Array.isArray(state.used) ? state.used : []);
+    state.availablePools = Object.fromEntries(Object.entries(state.pools ?? {}).map(([key, cards]) => [key, (cards as any[]).filter((card) => !used.has(card.id))]));
+    delete state.pools;
+  }
+  return state;
+}
+
 async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[], internalSecret?: string, botToken?: string): Promise<Response | null> {
   const path = new URL(request.url).pathname;
   const method = request.method.toUpperCase();
@@ -266,7 +313,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join",
     "GET /internal/telegram-groups/shop", "POST /internal/telegram-groups/shop/purchase", "POST /internal/telegram-groups/shop/open-pack",
   ]);
-  if (!nativePaths.has(method + " " + path)) return null;
+  if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/")) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
     if (!supabase) return addCors(json({ status: "unavailable", service: "yazdah-api", database: "not_configured" }, 503), request, allowedOrigins);
     const { error } = await supabase.from("game_users").select("id").limit(1);
@@ -518,6 +565,190 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
 
   const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
   if (!userId) return addCors(json({ error: "session_invalid_or_expired" }, 401), request, allowedOrigins);
+
+  const groupMatch = path.match(/^\\/groups\\/(-?\\d+)\\/(games|wallet|missions|local-league)(?:\\/([^/]+))?(?:\\/([^/]+))?$/);
+  if (groupMatch) {
+    const chatId = Number(groupMatch[1]);
+    const resource = groupMatch[2] ?? "";
+    const resourceId = groupMatch[3] ?? "";
+    const action = groupMatch[4] ?? "";
+    if (!Number.isSafeInteger(chatId)) return addCors(json({ error: "telegram_chat_id_invalid" }, 400), request, allowedOrigins);
+    const { data: user, error: userError } = await supabase.from("game_users").select("telegram_user_id").eq("id", userId).maybeSingle();
+    if (userError) { logSupabaseError("group_api.user", userError); return addCors(json({ error: "game_user_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!user) return addCors(json({ error: "game_user_not_found" }, 404), request, allowedOrigins);
+    const permission = await workerTelegramMember(botToken, chatId, Number(user.telegram_user_id));
+    if (!permission.ok) return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
+    const getOwnedClub = async () => {
+      const { data, error } = await supabase.from("club_memberships").select("club_id").eq("user_id", userId).eq("role", "owner").maybeSingle();
+      if (error) throw error;
+      return data?.club_id ?? null;
+    };
+    const verifyGame = async (gameId: string) => {
+      const { data, error } = await supabase.from("group_games").select("id").eq("id", gameId).eq("telegram_chat_id", chatId).maybeSingle();
+      if (error) throw error;
+      return Boolean(data);
+    };
+    if (method === "GET" && resource === "games" && !resourceId) {
+      const [games, wallet, missionDefs] = await Promise.all([
+        supabase.from("group_games").select("id,telegram_chat_id,game_type,title,created_by_user_id,entry_fee,prize_pool,max_participants,status,current_round,deadline_at,winner_user_id,created_at")
+          .eq("telegram_chat_id", chatId).in("status", ["open","active","completed"]).order("created_at", { ascending: false }).limit(30),
+        supabase.from("group_wallets").select("balance").eq("telegram_chat_id", chatId).eq("user_id", userId).maybeSingle(),
+        supabase.from("group_mission_definitions").select("id,title,description,cadence,scope,event_type,target_count,reward_coins").eq("active", true).order("cadence"),
+      ]);
+      const failed = [games, wallet, missionDefs].find((item) => item.error);
+      if (failed?.error) { logSupabaseError("group_api.overview", failed.error); return addCors(json({ error: "group_games_load_failed" }, 500), request, allowedOrigins); }
+      const ids = (games.data ?? []).map((game: any) => game.id);
+      let rows: any[] = [];
+      if (ids.length) {
+        const result = await supabase.from("group_game_participants").select("game_id,user_id,score,status,formation").in("game_id", ids);
+        if (result.error) return addCors(json({ error: "group_game_participants_load_failed" }, 500), request, allowedOrigins);
+        rows = result.data ?? [];
+      }
+      const resultGames = (games.data ?? []).map((game: any) => ({
+        ...game, participants: rows.filter((row) => row.game_id === game.id).map((row) =>
+          game.game_type === "cards" && game.status === "active" && row.user_id !== userId ? { ...row, score: 0 } : row),
+        isCreator: game.created_by_user_id === userId,
+      }));
+      return addCors(json({ games: resultGames, walletBalance: wallet.data?.balance ?? 0, missions: missionDefs.data ?? [] }), request, allowedOrigins);
+    }
+    if (method === "GET" && resource === "wallet") {
+      const [wallet, transactions] = await Promise.all([
+        supabase.from("group_wallets").select("balance").eq("telegram_chat_id", chatId).eq("user_id", userId).maybeSingle(),
+        supabase.from("group_currency_transactions").select("id,amount,balance_after,reason,created_at").eq("telegram_chat_id", chatId).eq("user_id", userId).order("created_at", { ascending: false }).limit(30),
+      ]);
+      if (wallet.error || transactions.error) return addCors(json({ error: "group_wallet_load_failed" }, 500), request, allowedOrigins);
+      return addCors(json({ balance: wallet.data?.balance ?? 0, transactions: transactions.data ?? [] }), request, allowedOrigins);
+    }
+    if (method === "GET" && resource === "missions") {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map((part) => [part.type, part.value]));
+      const week = new Date(Date.UTC(Number(parts.year), Number(parts.month)-1, Number(parts.day)));
+      week.setUTCDate(week.getUTCDate()-((week.getUTCDay()+6)%7));
+      const periods: Record<string,string> = { daily: `${parts.year}-${parts.month}-${parts.day}`, weekly: week.toISOString().slice(0,10), monthly: `${parts.year}-${parts.month}`, collective: "all-time" };
+      const [defs, progress, claims, wallet] = await Promise.all([
+        supabase.from("group_mission_definitions").select("id,title,description,cadence,scope,event_type,target_count,reward_coins").eq("active", true),
+        supabase.from("group_mission_progress").select("mission_id,period_key,subject_key,progress,claimed_at").eq("telegram_chat_id", chatId),
+        supabase.from("group_mission_claims").select("mission_id,period_key,claimed_at").eq("telegram_chat_id", chatId).eq("user_id", userId),
+        supabase.from("group_wallets").select("balance").eq("telegram_chat_id", chatId).eq("user_id", userId).maybeSingle(),
+      ]);
+      if ([defs,progress,claims,wallet].some((item) => item.error)) return addCors(json({ error: "group_missions_progress_load_failed" }, 500), request, allowedOrigins);
+      const missions = (defs.data ?? []).map((mission: any) => {
+        const periodKey = periods[mission.cadence] ?? "all-time";
+        const subjectKey = mission.scope === "group" ? "group" : userId;
+        const row = (progress.data ?? []).find((item: any) => item.mission_id === mission.id && item.period_key === periodKey && item.subject_key === subjectKey);
+        const claim = (claims.data ?? []).find((item: any) => item.mission_id === mission.id && item.period_key === periodKey);
+        return { ...mission, progress: row?.progress ?? 0, claimedAt: claim?.claimed_at ?? null, periodKey };
+      });
+      return addCors(json({ missions, walletBalance: wallet.data?.balance ?? 0 }), request, allowedOrigins);
+    }
+    if (method === "GET" && resource === "local-league") {
+      const { data: linked, error: linkedError } = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
+      if (linkedError) return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins);
+      if (!linked) return addCors(json({ league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: false }), request, allowedOrigins);
+      const { data: league, error: leagueError } = await supabase.from("group_local_leagues").select("telegram_chat_id,enabled,activated_by_user_id,activated_at,competition_id").eq("telegram_chat_id", chatId).maybeSingle();
+      if (leagueError) return addCors(json({ error: "local_league_load_failed" }, 500), request, allowedOrigins);
+      if (!league) return addCors(json({ league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: true }), request, allowedOrigins);
+      const [entries, standings] = await Promise.all([
+        supabase.from("group_local_league_entries").select("user_id,club_id,joined_at,club:clubs(name,slug)").eq("telegram_chat_id", chatId).order("joined_at"),
+        league.competition_id ? supabase.from("competition_entries").select("club_id,points,played,wins,draws,losses,goals_for,goals_against,club:clubs(name,slug)").eq("competition_id", league.competition_id).order("points", { ascending: false }).order("goals_for", { ascending: false }).order("goals_against", { ascending: true }) : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (entries.error || standings.error) return addCors(json({ error: "local_league_entries_load_failed" }, 500), request, allowedOrigins);
+      return addCors(json({ league, entries: entries.data ?? [], standings: standings.data ?? [], isAdmin: permission.admin, currentUserId: userId, groupLinked: true }), request, allowedOrigins);
+    }
+    if (method === "GET" && resource === "games" && resourceId) {
+      if (!await verifyGame(resourceId)) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
+      const [gameResult, participantsResult] = await Promise.all([
+        supabase.from("group_games").select("id,telegram_chat_id,game_type,title,created_by_user_id,entry_fee,prize_pool,max_participants,status,current_round,deadline_at,winner_user_id,state,settings,created_at").eq("id", resourceId).single(),
+        supabase.from("group_game_participants").select("user_id,club_id,formation,score,status,picks,joined_at").eq("game_id", resourceId).order("joined_at"),
+      ]);
+      if (gameResult.error || participantsResult.error) return addCors(json({ error: "group_game_load_failed" }, 500), request, allowedOrigins);
+      const game = gameResult.data;
+      const participants = participantsResult.data ?? [];
+      return addCors(json({
+        game: { ...game, state: safeWorkerGroupGameState(game, userId) },
+        participants: participants.map((participant: any) => ({ ...participant,
+          score: game.game_type === "cards" && game.status === "active" && participant.user_id !== userId ? 0 : participant.score,
+          picks: game.status === "completed" && ["draft","cards"].includes(game.game_type) ? participant.picks : [],
+          isMe: participant.user_id === userId,
+        })),
+        isCreator: game.created_by_user_id === userId,
+        isParticipant: participants.some((participant: any) => participant.user_id === userId),
+        currentUserId: userId,
+      }), request, allowedOrigins);
+    }
+
+    if (method === "POST") {
+      let payload: any = {};
+      try { payload = await request.json(); } catch { return addCors(json({ error: "request_body_invalid" }, 400), request, allowedOrigins); }
+      const clubId = await getOwnedClub();
+      const gameId = resource === "games" ? resourceId : "";
+      if (resource === "games" && gameId && !await verifyGame(gameId)) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
+      if (resource === "games" && gameId && action === "join") {
+        if (!clubId) return addCors(json({ error: "club_required_before_group_game" }, 409), request, allowedOrigins);
+        const formation = payload.formation ?? "1-2-1";
+        if (!["1-1-2","1-2-1","2-1-1","2-2"].includes(formation)) return addCors(json({ error: "group_formation_invalid" }, 400), request, allowedOrigins);
+        const { data, error } = await supabase.rpc("join_group_game", { p_game_id: gameId, p_user_id: userId, p_club_id: clubId, p_formation: formation });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json(data), request, allowedOrigins);
+      }
+      if (resource === "games" && gameId && action === "cancel") {
+        const { data, error } = await supabase.rpc("cancel_group_game", { p_game_id: gameId, p_actor_user_id: userId });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json(data), request, allowedOrigins);
+      }
+      if (resource === "games" && gameId && action === "start") {
+        const { error } = await supabase.rpc("start_group_game", { p_game_id: gameId, p_actor_user_id: userId });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json({ started: true }), request, allowedOrigins);
+      }
+      if (resource === "games" && gameId && action === "draft-pick") {
+        if (typeof payload.cardId !== "string" || payload.cardId.length > 80) return addCors(json({ error: "draft_card_invalid" }, 400), request, allowedOrigins);
+        const { data, error } = await supabase.rpc("pick_group_draft_player", { p_game_id: gameId, p_user_id: userId, p_card_id: payload.cardId, p_auto: false });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json(data), request, allowedOrigins);
+      }
+      if (resource === "games" && gameId && action === "action") {
+        const { data, error } = await supabase.rpc("submit_group_game_action", { p_game_id: gameId, p_user_id: userId, p_action: payload, p_auto: false });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json(data), request, allowedOrigins);
+      }
+      if (resource === "games" && gameId && action === "hint") {
+        const { data, error } = await supabase.rpc("reveal_group_guess_hint", { p_game_id: gameId, p_user_id: userId });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json({ clueLevel: data }), request, allowedOrigins);
+      }
+      if (resource === "missions" && resourceId && action === "claim") {
+        const { data, error } = await supabase.rpc("claim_group_mission", { p_chat_id: chatId, p_user_id: userId, p_mission_id: resourceId });
+        if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+        return addCors(json(data), request, allowedOrigins);
+      }
+      if (resource === "local-league" && ["activate","join","start","disable"].includes(resourceId)) {
+        if (["activate","start","disable"].includes(resourceId) && !permission.admin) return addCors(json({ error: "telegram_group_admin_required" }, 403), request, allowedOrigins);
+        const linked = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
+        if (linked.error || !linked.data) return addCors(json({ error: "telegram_group_not_linked" }, linked.error ? 500 : 404), request, allowedOrigins);
+        if (resourceId === "activate") {
+          const { data, error } = await supabase.rpc("activate_group_local_league", { p_chat_id: chatId, p_actor_user_id: userId });
+          if (error) return addCors(json({ error: error.message }, error.code === "23505" ? 409 : 500), request, allowedOrigins);
+          return addCors(json({ league: data }), request, allowedOrigins);
+        }
+        if (resourceId === "join") {
+          if (!clubId) return addCors(json({ error: "club_required_before_local_league" }, 409), request, allowedOrigins);
+          const { data, error } = await supabase.rpc("join_group_local_league", { p_chat_id: chatId, p_user_id: userId, p_club_id: clubId });
+          if (error) return addCors(json({ error: error.message }, error.code === "42501" ? 403 : 409), request, allowedOrigins);
+          return addCors(json(data), request, allowedOrigins);
+        }
+        if (resourceId === "start") {
+          const { data, error } = await supabase.rpc("start_group_local_league", { p_chat_id: chatId });
+          if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : 409), request, allowedOrigins);
+          return addCors(json({ started: true, competitionId: data }), request, allowedOrigins);
+        }
+        const { data, error } = await supabase.from("group_local_leagues").update({ enabled: false }).eq("telegram_chat_id", chatId).is("competition_id", null).select("telegram_chat_id,enabled,competition_id").maybeSingle();
+        if (error || !data) return addCors(json({ error: "local_league_already_started_or_not_configured" }, 409), request, allowedOrigins);
+        return addCors(json({ league: data }), request, allowedOrigins);
+      }
+      return addCors(json({ error: "group_route_not_found" }, 404), request, allowedOrigins);
+    }
+    return addCors(json({ error: "group_route_not_found" }, 404), request, allowedOrigins);
+  }
 
   try {
     if (method === "GET" && path === "/clubs/me") {
