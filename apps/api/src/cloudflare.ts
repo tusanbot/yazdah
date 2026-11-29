@@ -1159,6 +1159,9 @@ async function runLeagueScheduler(): Promise<void> {
   const { data, error } = await supabase.rpc("process_pyramid_league_tick");
   if (error) throw new Error(`league_scheduler_tick_failed: ${error.message}`);
   console.log("[league-scheduler] tick completed", data);
+  const { data: localLeagueData, error: localLeagueError } = await supabase.rpc("process_group_local_league_tick");
+  if (localLeagueError) throw new Error(`local_league_scheduler_tick_failed: ${localLeagueError.message}`);
+  console.log("[local-league-scheduler] tick completed", localLeagueData);
   if (botToken) {
     await deliverTelegramOutbox(supabase, botToken, "pyramid_league_notification_outbox", "claim_pyramid_league_notifications");
     await deliverTelegramOutbox(supabase, botToken, "telegram_notification_outbox", "claim_telegram_notifications");
