@@ -60,7 +60,7 @@ type Mission = {
 type LocalLeagueEntry = { user_id: string; club_id: string; joined_at: string; club: { name: string; slug: string } | null };
 type LocalLeagueStanding = { club_id: string; points: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; club: { name: string; slug: string } | null };
 type LocalLeagueOverview = {
-  league: { enabled: boolean; competition_id: string | null; activated_at: string | null } | null;
+  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null } | null;
   entries: LocalLeagueEntry[];
   standings: LocalLeagueStanding[];
   isAdmin: boolean;
@@ -108,6 +108,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   const [detail, setDetail] = useState<GameDetail | null>(null);
   const [formation, setFormation] = useState("1-2-1");
   const [groupPanel, setGroupPanel] = useState("games");
+  const [localLeagueFormat, setLocalLeagueFormat] = useState("round_robin");
   const [guess, setGuess] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -223,7 +224,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
     if (!chatId) return;
     setBusy(true);
     try {
-      await post(`/groups/${encodeURIComponent(chatId)}/local-league/${action}`, {});
+      await post(`/groups/${encodeURIComponent(chatId)}/local-league/${action}`, action === "activate" ? { format: localLeagueFormat } : {});
       await loadOverview();
       const messages = {
         activate: "لیگ محلی فعال شد؛ اعضای گروه می‌توانند ثبت‌نام کنند.",
@@ -239,10 +240,10 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         telegram_group_not_linked: "گروه با اضافه‌شدن ربات یا اجرای /start در گروه به‌صورت خودکار ثبت می‌شود.",
         local_league_already_joined: "باشگاه شما قبلاً در لیگ محلی ثبت‌نام کرده است.",
         local_league_registration_closed: "ثبت‌نام لیگ محلی بسته شده یا لیگ آغاز شده است.",
-        local_league_needs_two_clubs: "برای آغاز لیگ، دست‌کم دو باشگاه باید ثبت‌نام کنند.",
+        local_league_needs_two_clubs: "برای آغاز لیگ، دست‌کم چهار باشگاه باید ثبت‌نام کنند.",
         local_league_already_started: "لیگ محلی قبلاً آغاز شده است.",
         local_league_club_not_owned: "فقط مالک باشگاه می‌تواند آن را در لیگ ثبت‌نام کند.",
-        local_league_full: "ظرفیت لیگ محلی به ۶۴ باشگاه رسیده است.",
+        local_league_full: "ظرفیت لیگ محلی به ۳۲ باشگاه رسیده است.",
         club_required_before_local_league: "ابتدا باشگاهت را بساز و سپس در لیگ محلی ثبت‌نام کن.",
       };
       setStatus((messages[code] ?? code) || "عملیات لیگ محلی ناموفق بود.");
@@ -533,9 +534,9 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
             {!localLeague ? <p className="muted">وضعیت لیگ محلی بارگذاری نشده است.</p> : !localLeague.groupLinked ? <p className="muted">ابتدا مدیر گروه باید با دستور /group گروه را به یازده متصل کند.</p> : (
               <>
                 <p className="league-status">{!localLeague.league ? "لیگ هنوز فعال نشده" : localLeague.league.competition_id ? "لیگ آغاز شده" : localLeague.league.enabled ? "ثبت‌نام فعال است" : "ثبت‌نام غیرفعال است"} · {localLeague.entries.length} باشگاه ثبت‌نام کرده‌اند</p>
-                {!localLeague.league && localLeague.isAdmin && <button type="button" disabled={busy} onClick={() => void localLeagueAction("activate")}>فعال‌سازی لیگ محلی</button>}
+                {!localLeague.league && localLeague.isAdmin && <><label htmlFor="local-league-format">نوع لیگ</label><select id="local-league-format" value={localLeagueFormat} onChange={(event) => setLocalLeagueFormat(event.target.value)}><option value="round_robin">دوره‌ای</option><option value="knockout">حذفی</option></select><button type="button" disabled={busy} onClick={() => void localLeagueAction("activate")}>🏆 ایجاد لیگ محلی و شروع ثبت‌نام</button></>}
                 {localLeague.league?.enabled && !localLeague.league.competition_id && !localLeague.entries.some((entry) => entry.user_id === localLeague.currentUserId) && <button type="button" disabled={busy} onClick={() => void localLeagueAction("join")}>ثبت‌نام باشگاه من</button>}
-                {localLeague.isAdmin && localLeague.league?.enabled && !localLeague.league.competition_id && localLeague.entries.length >= 2 && <button type="button" disabled={busy} onClick={() => void localLeagueAction("start")}>شروع لیگ و ساخت برنامه</button>}
+                
                 {localLeague.isAdmin && localLeague.league?.enabled && !localLeague.league.competition_id && <button type="button" className="cancel" disabled={busy} onClick={() => void localLeagueAction("disable")}>غیرفعال‌کردن ثبت‌نام</button>}
                 {localLeague.entries.length > 0 && <div className="league-entries">{localLeague.entries.slice(0, 6).map((entry) => <div className="wallet-row" key={entry.club_id}><span>{entry.club?.name ?? entry.club_id}</span><small>{entry.club?.slug ?? ""}</small></div>)}</div>}
                 {localLeague.standings.length > 0 && <div className="league-standings">
