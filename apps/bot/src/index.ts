@@ -55,6 +55,11 @@ async function groupStartUrl(chatId: number | string, gameId?: string) {
   return `https://t.me/${botInfo.username}?start=${encodeURIComponent(payload)}`;
 }
 
+async function groupLeagueStartUrl(chatId: number | string) {
+  const botInfo = await bot.api.getMe();
+  return "https://t.me/" + botInfo.username + "?start=" + encodeURIComponent("league_" + chatId);
+}
+
 async function appEntryKeyboard(chatType: string, label: string, section = "home") {
   const target = appSections.has(section) ? section : "home";
   if (chatType === "private") {
@@ -386,13 +391,13 @@ async function replyGroupLeague(ctx: Context, view: "overview" | "table" | "resu
   }
   try {
     const data = await getGroupLeague(ctx.chat.id);
-    const manage = new InlineKeyboard().url("🏆 مدیریت لیگ محلی", await groupStartUrl(ctx.chat.id));
+    const manage = new InlineKeyboard().url("🏆 ورود به لیگ محلی", await groupLeagueStartUrl(ctx.chat.id));
     if (!data?.registered) {
       await ctx.reply("گروه هنوز در فهرست یازده ثبت نشده است. ربات را به گروه اضافه کن تا ثبت خودکار انجام شود.", { reply_markup: manage });
       return;
     }
     if (!data.league) {
-      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند از دکمه زیر لیگ را فعال کند.`, { reply_markup: new InlineKeyboard().url("➕ ایجاد لیگ محلی", await groupStartUrl(ctx.chat.id)) });
+      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند از دکمه زیر لیگ را فعال کند.`, { reply_markup: new InlineKeyboard().url("➕ ایجاد لیگ محلی", await groupLeagueStartUrl(ctx.chat.id)) });
       return;
     }
     if (!data.league.competition_id) {
