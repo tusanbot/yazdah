@@ -24,6 +24,17 @@ type MarketListing = { id: string; asking_price: number; listed_at: string; play
 type OwnListing = { id: string; player_id: string; asking_price: number; status: string };
 type Standing = { club_id: string; points: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; club: { name: string; slug: string } | null };
 type ClubMatch = { id: string; competition_id: string | null; home_club_id: string; away_club_id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; competition: { name: string; competition_type: string; season: number } | null };
+type PyramidLeagueDashboard = {
+  tier: { id: number; tierNo: number; name: string } | null;
+  settings: { kickoffTime: string; timezone: string } | null;
+  queue: { status: "waiting" | "assigned"; joinedAt: string; competitionId: string | null; position: number; waitingCount: number } | null;
+  currentSeason: { id: string; competitionId: string; seasonNo: number; status: string; startedAt: string; completedAt: string | null; name: string } | null;
+  history: { competitionId: string; seasonNo: number; status: string; championClubId: string | null; promoted: string[]; relegated: string[]; startedAt: string; completedAt: string | null }[];
+  standings: { clubId: string; clubName: string; points: number; played: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number; goalDifference: number }[];
+  matches: { id: string; homeClubId: string; homeClubName: string; awayClubId: string; awayClubName: string; kickoffAt: string; round: number; status: string; homeScore: number | null; awayScore: number | null; playerOfMatchId: string | null }[];
+  topScorers: { playerId: string; playerName: string; clubId: string; clubName: string; goals: number; appearances: number; averageRating: number }[];
+  bestPlayers: { playerId: string; playerName: string; clubId: string; clubName: string; appearances: number; goals: number; averageRating: number; playerOfMatchCount: number }[];
+};
 type SquadPlayer = { id: string; full_name: string; nationality_code: string | null; position: string; overall: number; potential: number; fitness: number; morale: number; contract_until: string | null; weekly_wage: number; player_class: "ordinary" | "professional" | "special"; ordinary_tier: "base" | "prospect" | "elite" | null; release_clause: number; acquisition_source: string; squad_slot: { slot_no: number }[] | null };
 type StaffMember = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number; generated_source: string; effect_profile: Record<string, number>; contract_until: string | null; released_at: string | null };
 type AcademyProspect = { id: string; full_name: string; birth_date: string; nationality_code: string | null; position: string; potential: number; current_rating: number; development: number; status: "training" | "promoted" | "released" | "sold" | "loaned"; created_at: string; transfer_value: number };
@@ -92,6 +103,12 @@ export default function HomePage() {
   const [matchStatus, setMatchStatus] = useState("");
   const [standings, setStandings] = useState<Record<string, Standing[]>>({});
   const [standingsBusyId, setStandingsBusyId] = useState("");
+  const [leagueData, setLeagueData] = useState<PyramidLeagueDashboard | null>(null);
+  const [leagueBusy, setLeagueBusy] = useState(false);
+  const [leagueJoinBusy, setLeagueJoinBusy] = useState(false);
+  const [leagueStatus, setLeagueStatus] = useState("");
+  const [leagueSubTab, setLeagueSubTab] = useState("overview");
+  const [leagueRound, setLeagueRound] = useState(1);
   const [marketListings, setMarketListings] = useState<MarketListing[]>([]);
   const [ownListings, setOwnListings] = useState<OwnListing[]>([]);
   const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
@@ -202,6 +219,8 @@ export default function HomePage() {
 
         if (body.club) {
           const failedSections = await loadClubWorkspace(auth.accessToken, body.club as ClubProfile);
+          void loadMatches(auth.accessToken);
+          void loadLeague(auth.accessToken);
           const groupLaunch = new URLSearchParams(window.location.search).has("groupChatId");
           if (groupLaunch) {
             setActiveTab("missions");
@@ -447,6 +466,46 @@ export default function HomePage() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "بارگذاری مسابقات ناموفق بود.");
     setMatches(body.matches as ClubMatch[]);
+  }
+
+  async function loadLeague(accessToken: string) {
+    setLeagueBusy(true);
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/league`, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "بارگذاری لیگ ناموفق بود.");
+      setLeagueData(body.league as PyramidLeagueDashboard);
+      setLeagueStatus("");
+    } catch (error) {
+      setLeagueStatus(error instanceof Error ? error.message : "بارگذاری لیگ ناموفق بود.");
+    } finally { setLeagueBusy(false); }
+  }
+
+  async function joinLeague() {
+    if (!session) return;
+    setLeagueJoinBusy(true);
+    setLeagueStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/league/join`, {
+        method: "POST", headers: { Authorization: `Bearer ${session.accessToken}` },
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        const messages: Record<string,string> = {
+          league_club_already_in_season: "باشگاه شما هم‌اکنون در یک فصل لیگ حضور دارد.",
+          league_already_queued: "باشگاه شما از قبل در صف ثبت‌نام قرار دارد.",
+          league_club_not_owned: "فقط مالک باشگاه می‌تواند ثبت‌نام کند.",
+        };
+        throw new Error(messages[body.error] ?? body.error ?? "ثبت‌نام در لیگ ناموفق بود.");
+      }
+      const result = body.result as { status?: string; tierName?: string; queuePosition?: number; waitingCount?: number };
+      await loadLeague(session.accessToken);
+      setLeagueStatus(result.status === "assigned"
+        ? `ثبت‌نام کامل شد؛ لیگ ${result.tierName ?? ""} تشکیل شد و برنامه مسابقات آماده است.`
+        : `در صف لیگ ${result.tierName ?? ""} قرار گرفتی؛ جایگاه شما ${Number(result.queuePosition ?? 1).toLocaleString("fa-IR")} از ${Number(result.waitingCount ?? 1).toLocaleString("fa-IR")} است. با تکمیل ۸ تیم لیگ آغاز می‌شود.`);
+    } catch (error) {
+      setLeagueStatus(error instanceof Error ? error.message : "ثبت‌نام در لیگ ناموفق بود.");
+    } finally { setLeagueJoinBusy(false); }
   }
 
   async function loadStandings(competitionId: string) {
@@ -909,7 +968,7 @@ export default function HomePage() {
             <nav className="game-bottom-nav" aria-label="پیمایش اصلی">
               <button type="button" className={activeTab === "home" ? "active" : ""} onClick={() => setActiveTab("home")}><span>⌂</span>خانه</button>
               <button type="button" className={activeTab === "club" ? "active" : ""} onClick={() => { setActiveTab("club"); if (session) { void loadPlayers(session.accessToken); void loadTrainingPlan(session.accessToken); void loadAcademy(session.accessToken); } }}><span>⚽</span>باشگاه</button>
-              <button type="button" className={activeTab === "matches" ? "active" : ""} onClick={() => { setActiveTab("matches"); if (session) void loadMatches(session.accessToken); }}><span>🏆</span>لیگ</button>
+              <button type="button" className={activeTab === "matches" ? "active" : ""} onClick={() => { setActiveTab("matches"); if (session) { void loadMatches(session.accessToken); void loadLeague(session.accessToken); } }}><span>🏆</span>لیگ</button>
               <button type="button" className={activeTab === "missions" ? "active" : ""} onClick={() => { setActiveTab("missions"); if (session) void loadCommunity(session.accessToken); }}><span>🎯</span>ماموریت</button>
               <button type="button" className={activeTab === "market" ? "active" : ""} onClick={() => { setActiveTab("market"); if (session) { void loadMarket(session.accessToken); void loadOwnListings(session.accessToken); void loadStaff(session.accessToken); } }}><span>🛒</span>بازار</button>
               <button type="button" className={activeTab === "shop" ? "active" : ""} onClick={() => { setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span>🏪</span>فروشگاه</button>
