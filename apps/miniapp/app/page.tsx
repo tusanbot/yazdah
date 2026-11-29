@@ -1159,11 +1159,17 @@ export default function HomePage() {
               </div>}
               {leagueStatus && <p className="notice" role="status">{leagueStatus}</p>}
               {matchStatus && <p className="notice" role="status">{matchStatus}</p>}
-              {matches.some((match)=>!match.competition_id) && <div className="league-other-matches"><h3>مسابقات دوستانه</h3>
-                {matches.filter((match)=>!match.competition_id).slice(0,3).map((match)=><article className="prospect compact-player" key={match.id}>
-                  <span>{match.competition?.name ?? "مسابقه دوستانه"} · {new Date(match.kickoff_at).toLocaleDateString("fa-IR")}</span>
-                  <button type="button" disabled={matchBusyId===match.id} onClick={()=>resolveMatch(match.id)}>ثبت نتیجه</button>
-                </article>)}
+              {matches.some((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)) && <div className="league-other-matches"><h3>سایر مسابقات</h3>
+                {matches.filter((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)).slice(0,5).map((match)=>{
+                  const home = match.home_club_id===clubId;
+                  const opponent = home ? match.away_club_id : match.home_club_id;
+                  const score = match.home_score===null || match.away_score===null ? "در انتظار نتیجه" : String(match.home_score)+" - "+String(match.away_score);
+                  const canResolve = match.status==="scheduled" && new Date(match.kickoff_at).getTime()<=Date.now();
+                  return <article className="prospect compact-player" key={match.id}>
+                    <span>{match.competition?.name ?? "مسابقه دوستانه"} · {home?"میزبان":"میهمان"} · حریف "+opponent.slice(0,6)+" · "+new Date(match.kickoff_at).toLocaleDateString("fa-IR")+" · "+score}</span>
+                    {canResolve && <button type="button" disabled={matchBusyId===match.id} onClick={()=>resolveMatch(match.id)}>ثبت نتیجه</button>}
+                  </article>;
+                })}
               </div>}
             </section>
             <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
