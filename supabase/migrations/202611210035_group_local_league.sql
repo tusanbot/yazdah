@@ -18,7 +18,7 @@ create table if not exists public.group_local_league_entries (
 );
 
 create or replace function public.activate_group_local_league(p_chat_id bigint,p_actor_user_id uuid)
-returns jsonb language plpgsql security definer set search_path=public,pg_temp as $
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_league public.group_local_leagues%rowtype;
 begin
   insert into public.group_local_leagues(telegram_chat_id,enabled,activated_by_user_id,activated_at)
@@ -35,7 +35,7 @@ end;
 $$;
 
 create or replace function public.join_group_local_league(p_chat_id bigint,p_user_id uuid,p_club_id uuid)
-returns jsonb language plpgsql security definer set search_path=public,pg_temp as $
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_league public.group_local_leagues%rowtype; v_count integer;
 begin
   select * into v_league from public.group_local_leagues
