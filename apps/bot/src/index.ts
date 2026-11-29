@@ -113,6 +113,16 @@ bot.command("start", async (ctx) => {
     return;
   }
   if (ctx.chat.type === "group" || ctx.chat.type === "supergroup") {
+    if (apiUrl && botInternalSecret) {
+      try {
+        const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+          body: JSON.stringify({ telegramChatId: ctx.chat.id, title: ctx.chat.title ?? "گروه تلگرام" }),
+        });
+        if (!response.ok) console.error("Group /start registration failed", { chatId: ctx.chat.id, status: response.status });
+      } catch (error) { console.error("Group /start registration request failed", error); }
+    }
     const botInfo = await bot.api.getMe();
     const privateLink = `https://t.me/${botInfo.username}?start=${encodeURIComponent(`group_${ctx.chat.id}`)}`;
     await ctx.reply("برای باز کردن بازی‌های این گروه، مینی‌اپ را در گفت‌وگوی خصوصی ربات باز کن.", {
