@@ -871,7 +871,7 @@ export default function HomePage() {
               <h2 id="community-heading">مأموریت‌ها و اتحادیه‌ها</h2>
               <h3>مأموریت‌های باشگاه</h3>
               {missions.length === 0 ? <p className="muted">فعلاً مأموریتی در دسترس نیست.</p> : <div className="prospects">
-                {missions.map((mission) => {
+                {missions.slice(0, 4).map((mission) => {
                   const complete = mission.progress >= mission.target_count;
                   return <article className="prospect" key={mission.id}>
                     <div><strong>{mission.title}</strong><p>{mission.description}</p><small>پیشرفت: {mission.progress} از {mission.target_count} · پاداش: {mission.reward_coins.toLocaleString("fa-IR")} سکه</small></div>
@@ -968,7 +968,7 @@ export default function HomePage() {
               <h2 id="matches-heading">مسابقات باشگاه</h2>
               <p className="muted">برنامه و نتایج مسابقات باشگاه. نتیجه فقط پس از زمان شروع و در سرور ثبت می‌شود.</p>
               {matches.length === 0 ? <p className="muted">هنوز مسابقه‌ای برای باشگاه برنامه‌ریزی نشده است.</p> : <div className="prospects">
-                {matches.map((match) => {
+                {matches.slice(0, 5).map((match) => {
                   const home = match.home_club_id === clubId;
                   const opponentId = home ? match.away_club_id : match.home_club_id;
                   const result = match.home_score === null || match.away_score === null ? "در انتظار برگزاری" : home ? `${match.home_score} - ${match.away_score}` : `${match.away_score} - ${match.home_score}`;
@@ -999,11 +999,11 @@ export default function HomePage() {
               <h2 id="market-heading">بازار نقل‌وانتقالات</h2>
               <p className="muted">بازیکن بفروش یا با موجودی باشگاه بازیکن بخَر. خریدوفروش و تسویهٔ مالی در یک تراکنش انجام می‌شود.</p>
               <h3>آگهی‌های باشگاه</h3>
-              {ownListings.length === 0 ? <p className="muted">آگهی فعالی ندارید.</p> : <div className="prospects">{ownListings.map((listing) => { const player = players.find((item) => item.id === listing.player_id); return <article className="prospect" key={listing.id}><div><strong>{player && countryFlag(player.nationality_code) && <span aria-label={`پرچم ${player.nationality_code ?? ""}`} title={player.nationality_code ?? undefined}>{countryFlag(player.nationality_code)} </span>}{player?.full_name ?? "بازیکن"}</strong><p>قیمت درخواستی: {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div><button type="button" disabled={marketBusy} onClick={() => withdrawListing(listing.id)}>برداشتن آگهی</button></article>; })}</div>}
+              {ownListings.length === 0 ? <p className="muted">آگهی فعالی ندارید.</p> : <div className="prospects">{ownListings.slice(0, 4).map((listing) => { const player = players.find((item) => item.id === listing.player_id); return <article className="prospect" key={listing.id}><div><strong>{player && countryFlag(player.nationality_code) && <span aria-label={`پرچم ${player.nationality_code ?? ""}`} title={player.nationality_code ?? undefined}>{countryFlag(player.nationality_code)} </span>}{player?.full_name ?? "بازیکن"}</strong><p>قیمت درخواستی: {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div><button type="button" disabled={marketBusy} onClick={() => withdrawListing(listing.id)}>برداشتن آگهی</button></article>; })}</div>}
               <h3>بازیکنان قابل فروش</h3>
-              {players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).length === 0 ? <p className="muted">بازیکن قابل فروش دیگری ندارید.</p> : <div className="prospects">{players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).map((player) => <article className="prospect" key={player.id}><div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div><label>قیمت فروش<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label><button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>ثبت آگهی</button></article>)}</div>}
+              {players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).length === 0 ? <p className="muted">بازیکن قابل فروش دیگری ندارید.</p> : <div className="prospects">{players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).slice(0, 4).map((player) => <article className="prospect" key={player.id}><div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div><label>قیمت فروش<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label><button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>ثبت آگهی</button></article>)}</div>}
               <h3>آگهی‌های بازار</h3>
-              {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.slice(0, 8).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
+              {marketListings.length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.slice(0, 4).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
               {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
             </section>
             <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
@@ -1043,7 +1043,7 @@ export default function HomePage() {
               <h2 id="staff-heading">مدیریت کادر فنی</h2>
               <p className="muted">استخدام و فسخ قرارداد اعضای کادر. هزینهٔ اولیهٔ قرارداد برابر دو هفته حقوق است.</p>
               {staff.length === 0 ? <p className="muted">کادر فنی هنوز عضوی ندارد.</p> : <div className="prospects">
-                {staff.map((member) => <article className="prospect" key={member.id}>
+                {staff.slice(0, 4).map((member) => <article className="prospect" key={member.id}>
                   <div><strong>{member.full_name}</strong><p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[member.staff_role] ?? member.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[member.staff_tier]} · مهارت {member.skill}</p><small>هزینه جذب {Number(member.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(member.weekly_wage).toLocaleString("fa-IR")} · {member.released_at ? "فسخ‌شده" : `قرارداد تا ${member.contract_until ?? "نامشخص"}`}</small></div>
                   {!member.released_at && <button type="button" disabled={staffBusy} onClick={() => releaseStaff(member.id)}>فسخ قرارداد</button>}
                 </article>)}
@@ -1080,7 +1080,7 @@ export default function HomePage() {
                 {academyIntake > 0 && <p className="notice">✨ این ماه {academyIntake} استعداد جدید به آکادمی معرفی شد.</p>}
                 {academy.academy_level < 5 && <button type="button" className="secondary-button" disabled={academyBusy || (clubProfile?.economy.balance ?? 0) < academy.academy_level * 40000} onClick={upgradeAcademy}>⬆️ ارتقای آکادمی · {((academy.academy_level) * 40000).toLocaleString("fa-IR")} سکه</button>}
                 {prospects.filter((p) => p.status === "training").length === 0 ? <p className="muted">در حال حاضر استعداد فعالی وجود ندارد؛ با شروع ماه جدید، نسل بعدی معرفی می‌شود.</p> : <div className="prospects compact-list">
-                  {prospects.filter((p) => p.status === "training").map((prospect) => <article className="prospect compact-player" key={prospect.id}>
+                  {prospects.filter((p) => p.status === "training").slice(0, 5).map((prospect) => <article className="prospect compact-player" key={prospect.id}>
                     <div className="player-summary">
                       <strong>{countryFlag(prospect.nationality_code)} {prospect.full_name}</strong>
                       <span className="player-stats"><b>⚽ {prospect.position}</b><b>⭐ {prospect.current_rating}</b><b>📈 {prospect.potential}</b><b>🎂 {new Date(prospect.birth_date).toLocaleDateString("fa-IR")}</b></span>
