@@ -731,6 +731,25 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         if (resourceId === "activate") {
           const { data, error } = await supabase.rpc("activate_group_local_league", { p_chat_id: chatId, p_actor_user_id: userId, p_format: payload.format === "knockout" ? "knockout" : "round_robin" });
           if (error) return addCors(json({ error: error.message }, error.code === "23505" ? 409 : 500), request, allowedOrigins);
+          if (botToken) {
+            try {
+              const meResponse = await fetch("https://api.telegram.org/bot" + botToken + "/getMe");
+              const meBody = await meResponse.json() as { ok?: boolean; result?: { username?: string } };
+              const username = meBody.result?.username;
+              if (meBody.ok && username) {
+                const joinUrl = "https://t.me/" + username + "?start=" + encodeURIComponent("group_" + chatId);
+                await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({
+                    chat_id: chatId,
+                    text: "🏆 لیگ محلی این گروه ایجاد شد!\nنوع لیگ: " + (payload.format === "knockout" ? "حذفی" : "دوره‌ای") + "\nمهلت ثبت‌نام: ۲۴ ساعت\nحداقل شرکت‌کننده: ۴ باشگاه\nزمان مسابقات: هر شب ساعت ۲۳:۰۰\n\nهر عضو گروه که مالک باشگاه در یازده باشد می‌تواند ثبت‌نام کند.",
+                    reply_markup: { inline_keyboard: [[{ text: "⚽ ورود به لیگ محلی", url: joinUrl }]] }
+                  })
+                });
+              }
+            } catch (notifyError) { console.error("[local-league] group announcement failed", notifyError); }
+          }
           return addCors(json({ league: data }), request, allowedOrigins);
         }
         if (resourceId === "join") {
