@@ -259,6 +259,8 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "GET /", "GET /health", "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
     "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
+    "GET /clubs/me/matches", "GET /clubs/me/missions", "GET /clubs/me/academy",
+    "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
   ]);
   if (!nativePaths.has(method + " " + path)) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
@@ -326,6 +328,56 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
 
     const clubId = await workerOwnedClubId(supabase, userId);
     if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
+
+    if (method === "GET" && path === "/clubs/me/matches") {
+      const { data, error } = await supabase.from("matches")
+        .select("id,competition_id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,competition:competitions(name,competition_type,season)")
+        .or("home_club_id.eq." + clubId + ",away_club_id.eq." + clubId)
+        .order("kickoff_at", { ascending: false }).limit(30);
+      if (error) { logSupabaseError("miniapp.matches", error); return addCors(json({ error: "matches_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ matches: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/missions") {
+      const { data, error } = await supabase.from("mission_definitions")
+        .select("id,title,description,mission_type,target_count,reward_coins,progress:club_mission_progress(progress,claimed_at)")
+        .eq("active", true).order("id");
+      if (error) { logSupabaseError("miniapp.missions", error); return addCors(json({ error: "missions_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ missions: (data ?? []).map((mission: any) => ({
+        ...mission, progress: mission.progress?.[0]?.progress ?? 0, claimedAt: mission.progress?.[0]?.claimed_at ?? null,
+      })) }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/academy") {
+      const { data, error } = await supabase.from("academy_players")
+        .select("id,full_name,birth_date,position,potential,development,status,created_at")
+        .eq("club_id", clubId).order("created_at", { ascending: true }).limit(100);
+      if (error) { logSupabaseError("miniapp.academy", error); return addCors(json({ error: "academy_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ prospects: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/staff") {
+      const { data, error } = await supabase.from("club_staff")
+        .select("id,full_name,staff_role,staff_tier,specialty,skill,weekly_wage,signing_fee,generated_source,effect_profile,contract_until,hired_at,released_at")
+        .eq("club_id", clubId).order("hired_at", { ascending: false }).limit(100);
+      if (error) { logSupabaseError("miniapp.staff", error); return addCors(json({ error: "staff_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ staff: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/training-plan") {
+      const { data, error } = await supabase.from("club_training_preferences").select("plan").eq("club_id", clubId).maybeSingle();
+      if (error) { logSupabaseError("miniapp.training_plan", error); return addCors(json({ error: "training_plan_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ plan: data?.plan ?? "balanced" }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/group-challenges") {
+      const { data, error } = await supabase.from("group_challenges")
+        .select("id,telegram_chat_id,challenger_club_id,opponent_club_id,match_id,requested_kickoff_at,status,created_at")
+        .or("challenger_club_id.eq." + clubId + ",opponent_club_id.eq." + clubId)
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) { logSupabaseError("miniapp.group_challenges", error); return addCors(json({ error: "group_challenges_list_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ challenges: data ?? [] }), request, allowedOrigins);
+    }
 
     if (method === "GET" && path === "/clubs/me/players") {
       const { data, error } = await supabase.from("players")
