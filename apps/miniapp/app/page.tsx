@@ -1573,6 +1573,54 @@ export default function HomePage() {
         .training-plan button { padding:9px; font-size:11px; }
         .notice { margin:6px 0; padding:8px 10px; font-size:11px; }
         .detail-modal { border-color:#4b8190; background:linear-gradient(155deg,#153b4a,#0b1d2b); }
+        .league-workspace { gap:7px; }
+        .league-tier-banner { display:flex; align-items:center; justify-content:space-between; min-height:64px; padding:9px 12px; margin:0 0 6px; border:1px solid #3d7586; border-radius:15px; background:linear-gradient(115deg,#124e59,#183e5c 65%,#253c63); }
+        .league-tier-banner > div { display:grid; gap:2px; }
+        .league-tier-banner strong { font-size:17px; color:#f4fffb; }
+        .league-tier-banner small { color:#b9d5df; font-size:9px; }
+        .league-emblem { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; background:#ffffff15; font-size:25px; }
+        .league-subnav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; margin:0 0 7px; }
+        .league-subnav button { min-width:0; padding:7px 2px; white-space:nowrap; font-size:9px; }
+        .league-status-card { display:grid; gap:8px; padding:11px; }
+        .league-status-card > strong { font-size:13px; }
+        .league-status-card > p { margin:0; line-height:1.55; }
+        .league-status-card > small { line-height:1.55; color:#b7d1dc; }
+        .league-status-card > button { width:100%; padding:10px; }
+        .league-progress { height:7px; overflow:hidden; border-radius:10px; background:#071725; }
+        .league-progress span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#27c58c,#7be1b0); }
+        .next-fixture { display:grid; gap:4px; padding:8px; border:1px solid #3a6476; border-radius:10px; background:#0b1e2b; }
+        .next-fixture b { color:#8ce5b5; font-size:10px; }
+        .next-fixture strong { font-size:12px; }
+        .next-fixture small { font-size:9px; }
+        .league-quick-table,.league-table,.league-schedule { display:grid; gap:5px; padding:9px; border:1px solid #2d5064; border-radius:13px; background:#0c2030; }
+        .league-quick-table > strong,.league-table h3,.league-schedule h3 { margin:0 0 3px; font-size:12px; }
+        .league-table-row { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center; gap:6px; min-height:34px; padding:5px 7px; border:1px solid #28485a; border-radius:8px; background:#112b3d; font-size:10px; }
+        .league-table-row > b { color:#8de0b4; text-align:center; }
+        .league-table-row > span { display:grid; gap:2px; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+        .league-table-row > span small { color:#a9c2ce; font-size:8px; }
+        .league-table-row > strong { color:#f4d98b; white-space:nowrap; }
+        .league-table-row.mine { border-color:#4b9a83; background:#123b3b; }
+        .league-table-head { display:grid; grid-template-columns:24px minmax(0,1fr) 32px 38px 44px; gap:5px; padding:4px 7px; color:#9bb7c6; font-size:8px; }
+        .league-table-head > :last-child { text-align:center; }
+        .league-table .league-table-row { grid-template-columns:24px minmax(0,1fr) 32px 38px 44px; }
+        .league-table .league-table-row > small,.league-table .league-table-row > strong { text-align:center; }
+        .league-round-switch { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:5px; }
+        .league-round-switch button { padding:7px 4px; font-size:9px; }
+        .league-round-switch button:last-child { justify-self:end; }
+        .league-round-switch strong { font-size:10px; }
+        .league-fixture { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:5px; min-height:43px; padding:7px; }
+        .league-fixture > small { grid-column:1/-1; color:#9bb7c6; font-size:8px; }
+        .league-fixture > strong { font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .league-fixture > strong:last-child { text-align:left; }
+        .league-fixture > b { color:#f5d88b; font-size:12px; }
+        .league-promotion-note { margin:5px 2px; font-size:9px; line-height:1.5; }
+        .league-other-matches { display:grid; gap:5px; margin-top:7px; }
+        .league-other-matches h3 { margin:0; font-size:11px; }
+        @media (max-width:360px) {
+          .league-subnav button { font-size:8px; padding:6px 1px; }
+          .league-tier-banner { min-height:56px; padding:7px 9px; }
+          .league-table-row { min-height:31px; padding:4px 5px; }
+        }
         @media (max-height:700px) {
           .panel > header { padding:3px 6px 6px; margin-bottom:5px; }
           .panel > .success > .game-dashboard { gap:6px; }
