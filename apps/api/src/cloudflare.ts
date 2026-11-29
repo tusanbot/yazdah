@@ -176,6 +176,28 @@ export default {
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const internalSecret = process.env.BOT_INTERNAL_SECRET;
 
+    // Handle browser CORS preflights natively. Fastify's app.inject() path is
+    // not safe for OPTIONS requests in the Cloudflare Workers runtime.
+    if (request.method === "OPTIONS") {
+      const origin = request.headers.get("origin");
+      const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
+        .split(",").map((value) => value.trim()).filter(Boolean);
+      const headers = new Headers({
+        "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+        "access-control-allow-headers": "Content-Type, Authorization",
+        "access-control-max-age": "86400",
+        "vary": "Origin",
+      });
+      if (origin && !allowedOrigins.includes(origin)) {
+        return new Response(JSON.stringify({ error: "origin_not_allowed" }), {
+          status: 403,
+          headers: { ...Object.fromEntries(headers), "content-type": "application/json; charset=utf-8" },
+        });
+      }
+      if (origin) headers.set("access-control-allow-origin", origin);
+      return new Response(null, { status: 204, headers });
+    }
+
     if (url.pathname.startsWith("/internal/telegram-clubs/") && request.method === "POST") {
       if (!supabaseUrl || !serviceRoleKey || !internalSecret) {
         return json({ error: "telegram_clubs_not_configured" }, 503);
