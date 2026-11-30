@@ -252,8 +252,9 @@ export default function HomePage() {
       if (sectionId === "squad-heading") setClubSubTab("squad");
       if (sectionId === "tactics-heading") setClubSubTab("tactics");
       if (sectionId === "academy-heading") setClubSubTab("academy");
-      if (sectionId === "market-heading") setMarketSubTab("browse");
-      if (sectionId === "staff-heading") setMarketSubTab("staff");
+      if (sectionId === "market-heading") { setMarketSubTab("browse"); if (session) void loadMarket(session.accessToken); }
+      if (sectionId === "staff-heading") { setMarketSubTab("staff"); if (session) { void loadStaff(session.accessToken); void loadStaffMarket(session.accessToken); } }
+      if (sectionId === "community-heading" || sectionId === "missions-heading") { if (session) void loadCommunity(session.accessToken); }
       if (sectionId === "facilities-heading") { setActiveTab("club"); setClubSubTab("facilities"); if (session) void loadShop(session.accessToken); }
       // Navigation is state-driven; never scroll the fixed Mini App shell to an anchor.
     };
