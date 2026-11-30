@@ -1068,7 +1068,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
 
     if (method === "GET" && path === "/clubs/me/players") {
       const { data, error } = await supabase.from("players")
-        .select("id,full_name,birth_date,nationality_code,position,overall,potential,fitness,morale,contract_until,weekly_wage,player_class,ordinary_tier,release_clause,acquisition_source,squad_slot:club_squad_slots(slot_no)")
+        .select("id,full_name,birth_date,nationality_code,position,overall,potential,fitness,morale,contract_until,weekly_wage,contract_type,per_match_wage,player_class,ordinary_tier,release_clause,acquisition_source,squad_slot:club_squad_slots(slot_no)")
         .eq("club_id", clubId).order("overall", { ascending: false }).order("full_name", { ascending: true });
       if (error) { logSupabaseError("miniapp.players", error); return addCors(json({ error: "players_load_failed" }, 500), request, allowedOrigins); }
       return addCors(json({ players: data ?? [] }), request, allowedOrigins);
@@ -1381,6 +1381,9 @@ async function runLeagueScheduler(): Promise<void> {
   const { data: localLeagueData, error: localLeagueError } = await supabase.rpc("process_group_local_league_tick");
   if (localLeagueError) throw new Error(`local_league_scheduler_tick_failed: ${localLeagueError.message}`);
   console.log("[local-league-scheduler] tick completed", localLeagueData);
+  const { data: loanExpiryCount, error: loanExpiryError } = await supabase.rpc("process_player_loan_expiry");
+  if (loanExpiryError) throw new Error(`player_loan_expiry_tick_failed: ${loanExpiryError.message}`);
+  if (loanExpiryCount) console.log("[transfer-market] expired player loans returned", loanExpiryCount);
   if (botToken && Array.isArray(localLeagueData?.startedCompetitionIds)) {
     for (const competitionId of localLeagueData.startedCompetitionIds as string[]) {
       const { data: localLeague } = await supabase.from("group_local_leagues")
