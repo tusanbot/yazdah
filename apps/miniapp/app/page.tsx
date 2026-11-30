@@ -648,7 +648,7 @@ export default function HomePage() {
         body: JSON.stringify({ offerId, action, counterAmount: action === "counter" ? counterAmount : null }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "پاسخ به پیشنهاد ناموفق بود.");
+      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه خریدار برای مبلغ توافق‌شده کافی نیست." : body.error ?? "پاسخ به پیشنهاد ناموفق بود.");
       await Promise.all([loadMarket(session.accessToken), loadPlayers(session.accessToken), loadOwnListings(session.accessToken)]);
       setMarketStatus(action === "accept" ? "پیشنهاد پذیرفته و معامله انجام شد." : action === "counter" ? "پیشنهاد جدید برای خریدار ارسال شد." : "پیشنهاد رد شد.");
     } catch (error) { setMarketStatus(error instanceof Error ? error.message : "پاسخ به پیشنهاد ناموفق بود."); }
@@ -664,7 +664,7 @@ export default function HomePage() {
         body: JSON.stringify({ offerId }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "پذیرش پیشنهاد جدید ناموفق بود.");
+      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه برای پذیرش پیشنهاد جدید کافی نیست." : body.error ?? "پذیرش پیشنهاد جدید ناموفق بود.");
       await Promise.all([loadMarket(session.accessToken), loadPlayers(session.accessToken), loadOwnListings(session.accessToken)]);
       setMarketStatus("پیشنهاد جدید پذیرفته شد و انتقال بازیکن انجام شد.");
     } catch (error) { setMarketStatus(error instanceof Error ? error.message : "پذیرش پیشنهاد ناموفق بود."); }
