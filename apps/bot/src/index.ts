@@ -463,8 +463,12 @@ async function replyGroupLeague(
       return;
     }
     if (view === "rewards") {
+      const rewardNames: Record<string,string> = {
+        champion: "قهرمانی", runner_up: "نایب‌قهرمانی", top_four: "چهار تیم برتر",
+        participation: "پاداش حضور", top_scorer: "آقای گل", best_player: "بهترین بازیکن"
+      };
       const lines = (data.rewards ?? []).slice(0,8).map((reward) =>
-        `🎁 ${reward.reward_type} · ${reward.player?.full_name ?? reward.club?.name ?? ""} · ${reward.group_currency} ارز + ${reward.coins} سکه`
+        `🎁 ${rewardNames[reward.reward_type] ?? "جایزه"} · ${reward.player?.full_name ?? reward.club?.name ?? ""} · ${reward.group_currency} ارز + ${reward.coins} سکه`
       );
       await ctx.reply(`🎁 جوایز لیگ محلی\nخزانه گروه: ${data.treasury?.balance ?? 0} ارز\n${lines.length ? lines.join("\n") : "جوایز پس از پایان لیگ پرداخت می‌شوند."}`, { reply_markup: miniApp });
       return;
