@@ -1222,6 +1222,17 @@ async function runLeagueScheduler(): Promise<void> {
       }).catch((notifyError) => console.error("[local-league] start notification failed", notifyError));
     }
   }
+  if (botToken && Array.isArray(localLeagueData?.cancelledChatIds)) {
+    for (const groupId of localLeagueData.cancelledChatIds as number[]) {
+      await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chat_id: groupId,
+          text: "لیگ محلی این گروه لغو شد؛ چون در مهلت ۲۴ ساعته حداقل ۴ باشگاه ثبت‌نام نکردند. مدیر گروه می‌تواند در زمان دیگری لیگ تازه‌ای ایجاد کند."
+        })
+      }).catch((notifyError) => console.error("[local-league] cancellation notification failed", notifyError));
+    }
+  }
   if (botToken) {
     await deliverTelegramOutbox(supabase, botToken, "pyramid_league_notification_outbox", "claim_pyramid_league_notifications");
     await deliverTelegramOutbox(supabase, botToken, "telegram_notification_outbox", "claim_telegram_notifications");
