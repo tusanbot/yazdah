@@ -21,6 +21,9 @@ type AuthResult = {
   user: { id: string; first_name: string; username?: string | null };
 };
 type MarketListing = { id: string; asking_price: number; listed_at: string; player: { id: string; full_name: string; position: string; overall: number; potential: number; nationality_code: string | null }; seller: { id: string; name: string; slug: string } };
+type FreeAgentPlayer = { id: string; full_name: string; nationality_code: string | null; position: string; overall: number; potential: number; ordinary_tier: string | null; per_match_wage: number };
+type StaffMarketListing = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number };
+type TransferOffer = { id: string; listing_id: string; player_id: string; buyer_club_id: string; seller_club_id: string; offer_type: "transfer" | "swap" | "loan"; offer_amount: number; counter_amount: number | null; loan_days: number | null; status: string; player: { full_name: string; position: string; overall: number } | null; buyer: { name: string } | null; seller: { name: string } | null; swap_player?: { full_name: string } | null };
 type OwnListing = { id: string; player_id: string; asking_price: number; status: string };
 type ClubMatch = { id: string; competition_id: string | null; home_club_id: string; away_club_id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; competition: { name: string; competition_type: string; season: number } | null };
 type PyramidLeagueDashboard = {
@@ -34,7 +37,7 @@ type PyramidLeagueDashboard = {
   topScorers: { playerId: string; playerName: string; clubId: string; clubName: string; goals: number; appearances: number; averageRating: number }[];
   bestPlayers: { playerId: string; playerName: string; clubId: string; clubName: string; appearances: number; goals: number; averageRating: number; playerOfMatchCount: number }[];
 };
-type SquadPlayer = { id: string; full_name: string; nationality_code: string | null; position: string; overall: number; potential: number; fitness: number; morale: number; contract_until: string | null; weekly_wage: number; player_class: "ordinary" | "professional" | "special"; ordinary_tier: "base" | "prospect" | "elite" | null; release_clause: number; acquisition_source: string; squad_slot: { slot_no: number }[] | null };
+type SquadPlayer = { id: string; full_name: string; nationality_code: string | null; position: string; overall: number; potential: number; fitness: number; morale: number; contract_until: string | null; weekly_wage: number; contract_type?: "club" | "appearance"; per_match_wage?: number; player_class: "ordinary" | "professional" | "special"; ordinary_tier: "base" | "prospect" | "elite" | null; release_clause: number; acquisition_source: string; squad_slot: { slot_no: number }[] | null };
 type StaffMember = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number; generated_source: string; effect_profile: Record<string, number>; contract_until: string | null; released_at: string | null };
 type AcademyProspect = { id: string; full_name: string; birth_date: string; nationality_code: string | null; position: string; potential: number; current_rating: number; development: number; status: "training" | "promoted" | "released" | "sold" | "loaned"; created_at: string; transfer_value: number };
 type AcademyConfig = { enabled: boolean; academy_level: number; capacity: number; last_intake_month: string | null };
@@ -108,6 +111,14 @@ export default function HomePage() {
   const [marketListings, setMarketListings] = useState<MarketListing[]>([]);
   const [ownListings, setOwnListings] = useState<OwnListing[]>([]);
   const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
+  const [freeAgents, setFreeAgents] = useState<FreeAgentPlayer[]>([]);
+  const [transferOffers, setTransferOffers] = useState<TransferOffer[]>([]);
+  const [staffMarket, setStaffMarket] = useState<StaffMarketListing[]>([]);
+  const [marketOfferType, setMarketOfferType] = useState<"transfer" | "swap" | "loan">("transfer");
+  const [marketOfferAmount, setMarketOfferAmount] = useState("");
+  const [marketSwapPlayerId, setMarketSwapPlayerId] = useState("");
+  const [marketLoanDays, setMarketLoanDays] = useState(14);
+  const [counterAmounts, setCounterAmounts] = useState<Record<string,string>>({});
   const [marketBusy, setMarketBusy] = useState(false);
   const [marketStatus, setMarketStatus] = useState("");
   const [marketPositionFilter, setMarketPositionFilter] = useState("all");
@@ -117,12 +128,6 @@ export default function HomePage() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffStatus, setStaffStatus] = useState("");
-  const [staffName, setStaffName] = useState("");
-  const [staffRole, setStaffRole] = useState("coach");
-  const [staffTier, setStaffTier] = useState("ordinary");
-  const [staffSkill, setStaffSkill] = useState(50);
-  const [staffWage, setStaffWage] = useState(500);
-  const [staffContract, setStaffContract] = useState("");
   const [missions, setMissions] = useState<ClubMission[]>([]);
   const [unions, setUnions] = useState<ClubUnion[]>([]);
   const [communityBusy, setCommunityBusy] = useState(false);
@@ -534,10 +539,26 @@ export default function HomePage() {
   }
 
   async function loadMarket(accessToken: string) {
-    const response = await fetch(API_URL + "/market", { headers: { Authorization: "Bearer " + accessToken } });
+    const headers = { Authorization: "Bearer " + accessToken };
+    const [marketResponse, freeResponse, offersResponse] = await Promise.all([
+      fetch(API_URL + "/market", { headers }),
+      fetch(API_URL + "/market/free-agents", { headers }),
+      fetch(API_URL + "/clubs/me/transfer-offers", { headers }),
+    ]);
+    const [marketBody, freeBody, offersBody] = await Promise.all([marketResponse.json(), freeResponse.json(), offersResponse.json()]);
+    if (!marketResponse.ok) throw new Error(marketBody.error ?? "بارگذاری بازار ناموفق بود.");
+    if (!freeResponse.ok) throw new Error(freeBody.error ?? "بارگذاری بازیکنان آزاد ناموفق بود.");
+    if (!offersResponse.ok) throw new Error(offersBody.error ?? "بارگذاری پیشنهادهای نقل‌وانتقال ناموفق بود.");
+    setMarketListings(marketBody.listings as MarketListing[]);
+    setFreeAgents(freeBody.players as FreeAgentPlayer[]);
+    setTransferOffers(offersBody.offers as TransferOffer[]);
+  }
+
+  async function loadStaffMarket(accessToken: string) {
+    const response = await fetch(API_URL + "/market/staff", { headers: { Authorization: "Bearer " + accessToken } });
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error ?? "بارگذاری بازار ناموفق بود.");
-    setMarketListings(body.listings as MarketListing[]);
+    if (!response.ok) throw new Error(body.error ?? "بارگذاری بازار کادر فنی ناموفق بود.");
+    setStaffMarket(body.listings as StaffMarketListing[]);
   }
 
   async function loadOwnListings(accessToken: string) {
@@ -568,18 +589,100 @@ export default function HomePage() {
 
   async function buyListing(listingId: string) {
     if (!session) return;
+    const listing = marketListings.find((item) => item.id === listingId);
+    const amount = Number(marketOfferAmount || listing?.asking_price || 0);
+    if (marketOfferType === "transfer" && (!Number.isSafeInteger(amount) || amount < 1)) {
+      setMarketStatus("مبلغ پیشنهاد باید عدد صحیح مثبت باشد."); return;
+    }
+    if (marketOfferType === "swap" && !marketSwapPlayerId) {
+      setMarketStatus("برای معاوضه، بازیکن پیشنهادی باشگاهت را انتخاب کن."); return;
+    }
     setMarketBusy(true); setMarketStatus("");
     try {
-      const response = await fetch(API_URL + "/market/buy", {
+      const response = await fetch(API_URL + "/market/offers", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.accessToken },
+        body: JSON.stringify({
+          listingId, offerType: marketOfferType, offerAmount: marketOfferType === "swap" ? amount || 0 : amount,
+          swapPlayerId: marketOfferType === "swap" ? marketSwapPlayerId : null,
+          loanDays: marketOfferType === "loan" ? marketLoanDays : null,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "transfer_player_on_loan" ? "این بازیکن در حال حاضر قرض داده شده است." : body.error ?? "ارسال پیشنهاد ناموفق بود.");
+      await loadMarket(session.accessToken);
+      setSelectedMarketListing(null);
+      setMarketOfferAmount(""); setMarketSwapPlayerId(""); setMarketOfferType("transfer");
+      setMarketStatus("پیشنهاد برای باشگاه مالک بازیکن ارسال شد؛ معامله پس از تأیید یا توافق بر مبلغ انجام می‌شود.");
+    } catch (error) { setMarketStatus(error instanceof Error ? error.message : "ارسال پیشنهاد ناموفق بود."); }
+    finally { setMarketBusy(false); }
+  }
+
+  async function signFreeAgent(playerId: string) {
+    if (!session) return;
+    setMarketBusy(true); setMarketStatus("");
+    try {
+      const response = await fetch(API_URL + "/market/free-agents/sign", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.accessToken },
+        body: JSON.stringify({ playerId }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "free_agent_unavailable" ? "این بازیکن آزاد دیگر در دسترس نیست." : body.error ?? "جذب بازیکن آزاد ناموفق بود.");
+      await Promise.all([loadPlayers(session.accessToken), loadMarket(session.accessToken)]);
+      setMarketStatus("بازیکن آزاد جذب شد؛ رضایت‌نامه‌ای پرداخت نشد و دستمزد فقط در مسابقاتی که بازی کند کسر می‌شود.");
+    } catch (error) { setMarketStatus(error instanceof Error ? error.message : "جذب بازیکن آزاد ناموفق بود."); }
+    finally { setMarketBusy(false); }
+  }
+
+  async function respondTransferOffer(offerId: string, action: "accept" | "reject" | "counter") {
+    if (!session) return;
+    const counterAmount = Number(counterAmounts[offerId]);
+    if (action === "counter" && (!Number.isSafeInteger(counterAmount) || counterAmount < 1)) {
+      setMarketStatus("مبلغ پیشنهاد جدید را وارد کن."); return;
+    }
+    setMarketBusy(true); setMarketStatus("");
+    try {
+      const response = await fetch(API_URL + "/clubs/me/transfer-offers/respond", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.accessToken },
+        body: JSON.stringify({ offerId, action, counterAmount: action === "counter" ? counterAmount : null }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "پاسخ به پیشنهاد ناموفق بود.");
+      await Promise.all([loadMarket(session.accessToken), loadPlayers(session.accessToken), loadOwnListings(session.accessToken)]);
+      setMarketStatus(action === "accept" ? "پیشنهاد پذیرفته و معامله انجام شد." : action === "counter" ? "پیشنهاد جدید برای خریدار ارسال شد." : "پیشنهاد رد شد.");
+    } catch (error) { setMarketStatus(error instanceof Error ? error.message : "پاسخ به پیشنهاد ناموفق بود."); }
+    finally { setMarketBusy(false); }
+  }
+
+  async function acceptTransferCounter(offerId: string) {
+    if (!session) return;
+    setMarketBusy(true); setMarketStatus("");
+    try {
+      const response = await fetch(API_URL + "/market/offers/accept-counter", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.accessToken },
+        body: JSON.stringify({ offerId }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "پذیرش پیشنهاد جدید ناموفق بود.");
+      await Promise.all([loadMarket(session.accessToken), loadPlayers(session.accessToken), loadOwnListings(session.accessToken)]);
+      setMarketStatus("پیشنهاد جدید پذیرفته شد و انتقال بازیکن انجام شد.");
+    } catch (error) { setMarketStatus(error instanceof Error ? error.message : "پذیرش پیشنهاد ناموفق بود."); }
+    finally { setMarketBusy(false); }
+  }
+
+  async function signStaffMarketListing(listingId: string) {
+    if (!session) return;
+    setStaffBusy(true); setStaffStatus("");
+    try {
+      const response = await fetch(API_URL + "/market/staff/sign", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.accessToken },
         body: JSON.stringify({ listingId }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه برای خرید کافی نیست." : body.error ?? "خرید بازیکن ناموفق بود.");
-      await Promise.all([loadPlayers(session.accessToken), loadMarket(session.accessToken), loadOwnListings(session.accessToken)]);
-      setMarketStatus("خرید بازیکن با موفقیت انجام شد.");
-    } catch (error) { setMarketStatus(error instanceof Error ? error.message : "خرید بازیکن ناموفق بود."); }
-    finally { setMarketBusy(false); }
+      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه برای هزینه جذب کافی نیست." : body.error ?? "جذب عضو کادر ناموفق بود.");
+      await Promise.all([loadStaff(session.accessToken), loadStaffMarket(session.accessToken), refreshClubProfile()]);
+      setStaffStatus("عضو کادر فنی با پرداخت هزینه جذب و عقد قرارداد به باشگاه پیوست.");
+    } catch (error) { setStaffStatus(error instanceof Error ? error.message : "جذب عضو کادر ناموفق بود."); }
+    finally { setStaffBusy(false); }
   }
 
   async function withdrawListing(listingId: string) {
@@ -726,29 +829,6 @@ export default function HomePage() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "بارگذاری کادر فنی ناموفق بود.");
     setStaff(body.staff as StaffMember[]);
-  }
-
-  async function hireStaff(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!session) return;
-    setStaffBusy(true);
-    setStaffStatus("");
-    try {
-      const response = await fetch(`${API_URL}/clubs/me/staff`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
-        body: JSON.stringify({ fullName: staffName.trim(), staffRole, staffTier, skill: staffSkill, weeklyWage: staffWage, contractUntil: staffContract, idempotencyKey: crypto.randomUUID() }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه برای هزینهٔ قرارداد کافی نیست." : body.error ?? "استخدام ناموفق بود.");
-      await loadStaff(session.accessToken);
-      setStaffName("");
-      setStaffStatus("عضو جدید به کادر فنی اضافه شد.");
-    } catch (error) {
-      setStaffStatus(error instanceof Error ? error.message : "خطای نامشخص در کادر فنی.");
-    } finally {
-      setStaffBusy(false);
-    }
   }
 
   async function releaseStaff(staffId: string) {
