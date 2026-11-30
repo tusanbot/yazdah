@@ -434,9 +434,9 @@ async function replyGroupLeague(
       ? new Date(data.league.registration_deadline_at).toLocaleString("fa-IR")
       : "—";
     if (data.league.status === "registration" && !data.league.competition_id) {
-      const names = data.entries.map((entry,index) => `${index+1}. ${entry.club?.name ?? entry.club_id.slice(0,8)}`);
+      const names = data.entries.slice(0,20).map((entry,index) => `${index+1}. ${entry.club?.name ?? entry.club_id.slice(0,8)}`);
       await ctx.reply(
-        `🏆 لیگ محلی ${formatName}\nوضعیت: ${data.league.enabled ? "ثبت‌نام فعال" : "غیرفعال"}\nشرکت‌کنندگان: ${data.entries.length} از حداقل ۴ باشگاه\nپایان ثبت‌نام: ${deadline}\n\n${names.length ? names.join("\n") : "هنوز باشگاهی ثبت‌نام نکرده است."}\n\nپس از ۲۴ ساعت، در صورت تکمیل حداقل ۴ باشگاه، لیگ خودکار آغاز می‌شود.`,
+        `🏆 لیگ محلی ${formatName}\nوضعیت: ${data.league.enabled ? "ثبت‌نام فعال" : "غیرفعال"}\nشرکت‌کنندگان: ${data.entries.length} از حداقل ۴ باشگاه\nپایان ثبت‌نام: ${deadline}\n\n${names.length ? names.join("\n") + (data.entries.length>20 ? "\nو " + (data.entries.length-20) + " باشگاه دیگر" : "") : "هنوز باشگاهی ثبت‌نام نکرده است."}\n\nپس از ۲۴ ساعت، در صورت تکمیل حداقل ۴ باشگاه، لیگ خودکار آغاز می‌شود.`,
         { reply_markup: miniApp }
       );
       return;
@@ -473,7 +473,7 @@ async function replyGroupLeague(
       await ctx.reply(`🎁 جوایز لیگ محلی\nخزانه گروه: ${data.treasury?.balance ?? 0} ارز\n${lines.length ? lines.join("\n") : "جوایز پس از پایان لیگ پرداخت می‌شوند."}`, { reply_markup: miniApp });
       return;
     }
-    const lines = (data.standings ?? []).map((row,index) =>
+    const lines = (data.standings ?? []).slice(0,15).map((row,index) =>
       `${index+1}. ${row.club?.name ?? row.club_id.slice(0,8)} — ${row.points} امتیاز | ${row.played} بازی | برد ${row.wins} | مساوی ${row.draws} | باخت ${row.losses} | تفاضل ${row.goals_for-row.goals_against}`
     );
     await ctx.reply(
