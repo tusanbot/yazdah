@@ -1174,7 +1174,7 @@ export default function HomePage() {
                   {leagueData.standings.map((entry,index)=><div className={entry.clubId===clubId?"league-table-row mine":"league-table-row"} key={entry.clubId}>
                     <b>{(index+1).toLocaleString("fa-IR")}</b><span>{entry.clubName}</span><small>{entry.played.toLocaleString("fa-IR")}</small><small>{entry.goalDifference.toLocaleString("fa-IR")}</small><strong>{entry.points.toLocaleString("fa-IR")}</strong>
                   </div>)}
-                  <small className="muted">دو رده اول صعود · دو رده آخر سقوط</small>
+                  <small className="muted">دو تیم اول صعود (به‌جز قهرمانان) · دو تیم آخر سقوط (به‌جز پایه)</small>
                 </>}
               </div>}
               {leagueSubTab === "schedule" && <div className="league-schedule">
