@@ -137,8 +137,6 @@ bot.command("start", async (ctx) => {
         if (!response.ok) console.error("Group /start registration failed", { chatId: ctx.chat.id, status: response.status });
       } catch (error) { console.error("Group /start registration request failed", error); }
     }
-    const botInfo = await bot.api.getMe();
-    const privateLink = `https://t.me/${botInfo.username}?start=${encodeURIComponent(`group_${ctx.chat.id}`)}`;
     await ctx.reply("🏟 منوی گروه یازده\nهمه عملیات گروهی را همین‌جا انجام بده:", {
       reply_markup: new InlineKeyboard()
         .text("🎮 چالش‌های گروه", "group_challenges_open")
@@ -241,6 +239,7 @@ async function createGroupGameForChat(ctx: Context, gameType: string) {
   }
   const maxParticipants = gameType === "survival" ? 10 : 2;
   try {
+    await ensureGroupRegistered(ctx.chat.id, ctx.chat.title ?? "گروه تلگرام");
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
@@ -287,6 +286,7 @@ async function replyActiveGroupChallenges(ctx: Context) {
   }
   if (!apiUrl || !botInternalSecret) { await ctx.reply("سرویس چالش‌های گروهی در دسترس نیست."); return; }
   try {
+    await ensureGroupRegistered(ctx.chat.id, ctx.chat.title ?? "گروه تلگرام");
     const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games`);
     url.searchParams.set("chatId", String(ctx.chat.id));
     url.searchParams.set("telegramUserId", String(ctx.from.id));
