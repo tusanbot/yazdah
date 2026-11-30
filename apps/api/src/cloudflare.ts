@@ -1654,6 +1654,33 @@ async function runLeagueScheduler(): Promise<void> {
   const { data: expiredGroupGames, error: expiredGroupGamesError } = await supabase.rpc("process_expired_group_games", { p_limit: 50 });
   if (expiredGroupGamesError) throw new Error(`group_game_timeout_tick_failed: ${expiredGroupGamesError.message}`);
   if (expiredGroupGames) console.log("[group-game-scheduler] expired turns processed", expiredGroupGames);
+  // Expire temporary user replies and animation messages even while a challenge remains active.
+  if (botToken) {
+    const { data: trackedGames, error: trackedGamesError } = await supabase.from("group_games")
+      .select("id,telegram_chat_id,status,settings").in("status", ["open","active","completed","cancelled"]).limit(200);
+    if (trackedGamesError) throw new Error("group_game_message_cleanup_load_failed");
+    const now = Date.now();
+    for (const game of trackedGames ?? []) {
+      const settings = (game.settings ?? {}) as Record<string, any>;
+      const items = Array.isArray(settings.telegramEphemeralMessages) ? settings.telegramEphemeralMessages : [];
+      if (!items.length) continue;
+      const keep: any[] = [];
+      for (const item of items) {
+        const id = Number(item?.messageId);
+        const due = game.status === "completed" || game.status === "cancelled" ||
+          !Number.isFinite(Date.parse(item?.deleteAfter ?? "")) || Date.parse(item.deleteAfter) <= now;
+        if (due && Number.isSafeInteger(id) && id > 0) {
+          await fetch("https://api.telegram.org/bot" + botToken + "/deleteMessage", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: game.telegram_chat_id, message_id: id }),
+          }).catch(() => null);
+        } else if (!due) keep.push(item);
+      }
+      await supabase.from("group_games").update({
+        settings: { ...settings, telegramEphemeralMessages: keep },
+      }).eq("id", game.id);
+    }
+  }
   // Bridge Mini App mutations and automatic timeout resolution back to Telegram.
   // The claim RPC locks and de-duplicates notices; failed deliveries are re-queued.
   if (botToken) {
@@ -1664,53 +1691,100 @@ async function runLeagueScheduler(): Promise<void> {
       status: string; current_round: number; prize_pool: number; max_participants: number;
     }> : [];
     const ids = rows.map((row) => row.game_id);
-    const participants = ids.length
-      ? await supabase.from("group_game_participants").select("game_id").in("game_id", ids)
-      : { data: [], error: null };
-    if (participants.error) {
+    const [participants, metadata] = await Promise.all([
+      ids.length ? supabase.from("group_game_participants").select("game_id,user_id,score").in("game_id", ids) : { data: [], error: null },
+      ids.length ? supabase.from("group_games").select("id,settings,state").in("id", ids) : { data: [], error: null },
+    ]);
+    if (participants.error || metadata.error) {
       for (const row of rows) await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
-      throw new Error(`group_game_notice_participants_failed: ${participants.error.message}`);
+      throw new Error("group_game_notice_details_failed");
     }
-    const counts = (participants.data ?? []).reduce((acc: Record<string, number>, row: { game_id: string }) => {
-      acc[row.game_id] = (acc[row.game_id] ?? 0) + 1;
+    const participantRows = participants.data ?? [];
+    const userIds = [...new Set(participantRows.map((item: any) => item.user_id))];
+    const users = userIds.length
+      ? await supabase.from("game_users").select("id,first_name").in("id", userIds)
+      : { data: [], error: null };
+    if (users.error) {
+      for (const row of rows) await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+      throw new Error("group_game_notice_users_failed");
+    }
+    const names = new Map((users.data ?? []).map((item: any) => [item.id, item.first_name]));
+    const counts = participantRows.reduce((acc: Record<string, number>, item: any) => {
+      acc[item.game_id] = (acc[item.game_id] ?? 0) + 1;
       return acc;
     }, {});
     const labels: Record<string, string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", quiz: "اطلاعات فوتبالی", guess: "حدس بازیکن", survival: "بقا" };
     for (const row of rows) {
       const status = row.status === "open" ? "در انتظار بازیکن" : row.status === "active" ? "در حال اجرا" : row.status === "completed" ? "پایان‌یافته" : "لغوشده";
-      const text = [
-        "⚽ به‌روزرسانی چالش گروهی",
-        "چالش: " + (row.title || labels[row.game_type] || row.game_type),
+      const meta = (metadata.data ?? []).find((item: any) => item.id === row.game_id);
+      const settings = (meta?.settings ?? {}) as Record<string, any>;
+      const textLines = [
+        "⚽ چالش گروهی " + (row.title || labels[row.game_type] || row.game_type),
         "وضعیت: " + status,
         row.status === "open" ? "شرکت‌کنندگان: " + (counts[row.game_id] ?? 0) + "/" + row.max_participants : "مرحله: " + row.current_round,
         "جایزه: " + Number(row.prize_pool ?? 0).toLocaleString("fa-IR") + " سکه",
-      ].join("\n");
+      ];
+      if (row.status === "completed") {
+        const scores = meta?.state?.finalScores ?? {};
+        const finalRows = participantRows.filter((item: any) => item.game_id === row.game_id);
+        textLines.push("🏁 نتیجه نهایی");
+        for (const item of finalRows) textLines.push((names.get(item.user_id) ?? "بازیکن") + ": " + Number(scores[item.user_id] ?? item.score ?? 0) + " امتیاز");
+      }
+      const text = textLines.join("\n");
       const buttons = row.status === "open"
-        ? [[
-            { text: "🎮 ورود به چالش", callback_data: "challenge_join:" + row.game_id },
-            { text: "📋 مشاهده وضعیت", callback_data: "challenge_continue:" + row.game_id },
-          ]]
+        ? [[{ text: "🎮 ورود به چالش", callback_data: "challenge_join:" + row.game_id }, { text: "📋 مشاهده وضعیت", callback_data: "challenge_continue:" + row.game_id }]]
         : row.status === "active"
-          ? [[{ text: row.game_type === "draft" ? "🎴 مشاهده نوبت و بازیکنان" : "▶️ ادامه چالش", callback_data: "challenge_continue:" + row.game_id }]]
+          ? [[{ text: "▶️ ادامه و نمایش انتخاب‌ها", callback_data: "challenge_continue:" + row.game_id }]]
           : [];
+      const messageId = Number(settings.telegramMessageId);
+      const markup = buttons.length ? { reply_markup: { inline_keyboard: buttons } } : { reply_markup: { inline_keyboard: [] } };
       try {
-        const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ chat_id: row.telegram_chat_id, text,
-            ...(buttons.length ? { reply_markup: { inline_keyboard: buttons } } : {}),
-            disable_web_page_preview: true }),
-        });
-        const result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string };
+        let response: Response;
+        if (Number.isSafeInteger(messageId) && messageId > 0) {
+          response = await fetch("https://api.telegram.org/bot" + botToken + "/editMessageText", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: row.telegram_chat_id, message_id: messageId, text, ...markup, disable_web_page_preview: true }),
+          });
+        } else {
+          response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
+          });
+        }
+        let result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
+        if ((!response.ok || !result.ok) && !String(result.description ?? "").toLowerCase().includes("message is not modified") && Number.isSafeInteger(messageId) && messageId > 0) {
+          response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
+          });
+          result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
+        }
         if (!response.ok || !result.ok) {
           console.error("[group-game-notice] Telegram delivery failed", { gameId: row.game_id, status: response.status, description: result.description });
           await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+        } else if (result.result?.message_id && result.result.message_id !== messageId) {
+          await supabase.from("group_games").update({ settings: { ...settings, telegramMessageId: result.result.message_id } }).eq("id", row.game_id);
         }
       } catch (error) {
         console.error("[group-game-notice] Telegram delivery threw", { gameId: row.game_id, error });
         await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
       }
+      if (row.status === "completed" || row.status === "cancelled") {
+        const ephemeral = Array.isArray(settings.telegramEphemeralMessages) ? settings.telegramEphemeralMessages : [];
+        for (const item of ephemeral) {
+          const id = Number(item?.messageId);
+          if (!Number.isSafeInteger(id) || id <= 0) continue;
+          await fetch("https://api.telegram.org/bot" + botToken + "/deleteMessage", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: row.telegram_chat_id, message_id: id }),
+          }).catch(() => null);
+        }
+        await supabase.from("group_games").update({
+          settings: { ...settings, telegramEphemeralMessages: [] },
+        }).eq("id", row.game_id);
+      }
     }
-    if (rows.length) console.log("[group-game-notice] updates delivered", rows.length);
+
   }
   const { data: loanExpiryCount, error: loanExpiryError } = await supabase.rpc("process_player_loan_expiry");
   if (loanExpiryError) throw new Error(`player_loan_expiry_tick_failed: ${loanExpiryError.message}`);
