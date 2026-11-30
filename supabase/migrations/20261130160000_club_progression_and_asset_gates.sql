@@ -965,7 +965,7 @@ BEGIN
   v_away_score:=greatest(0,least(5,floor((v_away_rating-v_home_rating+v_away_modifier-v_home_defense)/12)::integer+(v_away_seed%3)-1));
 
   v_result:=jsonb_build_object(
-    'engine','yazdah-tactical-v3',
+    'engine','yazdah-tactical-v4',
     'home_rating',round(v_home_rating,2),'away_rating',round(v_away_rating,2),
     'home_staff_tactical_effect',round(v_home_staff_effect,3),
     'away_staff_tactical_effect',round(v_away_staff_effect,3),
