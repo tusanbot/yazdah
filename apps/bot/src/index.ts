@@ -139,8 +139,11 @@ bot.command("start", async (ctx) => {
     }
     const botInfo = await bot.api.getMe();
     const privateLink = `https://t.me/${botInfo.username}?start=${encodeURIComponent(`group_${ctx.chat.id}`)}`;
-    await ctx.reply("برای باز کردن بازی‌های این گروه، مینی‌اپ را در گفت‌وگوی خصوصی ربات باز کن.", {
-      reply_markup: new InlineKeyboard().url("باز کردن بازی‌های گروه", privateLink),
+    await ctx.reply("🏟 منوی گروه یازده", {
+      reply_markup: new InlineKeyboard()
+        .url("🎮 بازی‌ها و امکانات گروه", privateLink)
+        .row()
+        .url("🏆 لیگ محلی", await groupLeagueStartUrl(ctx.chat.id)),
     });
     return;
   }
