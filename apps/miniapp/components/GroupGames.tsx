@@ -581,29 +581,29 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                   {localLeague.isAdmin && localLeague.league?.status==="registration" && localLeague.league.enabled &&
                     <button type="button" className="cancel" disabled={busy} onClick={() => void localLeagueAction("disable")}>لغو ثبت‌نام</button>}
                   {localLeague.entries.length>0 && <div className="league-entries">
-                    {localLeague.entries.slice(0,4).map((entry,index)=><div className="wallet-row" key={entry.club_id}>
+                    {localLeague.entries.slice(0,3).map((entry,index)=><div className="wallet-row" key={entry.club_id}>
                       <span>{index+1}. {entry.club?.name??entry.club_id.slice(0,8)}</span><small>{entry.club?.slug??""}</small>
                     </div>)}
-                    {localLeague.entries.length>4 && <small>و {localLeague.entries.length-4} باشگاه دیگر</small>}
+                    {localLeague.entries.length>3 && <small>و {localLeague.entries.length-3} باشگاه دیگر</small>}
                   </div>}
                   {localLeague.league?.status==="registration" && <small>پس از ۲۴ ساعت، با حداقل ۴ باشگاه لیگ خودکار شروع می‌شود؛ در غیر این صورت لغو خواهد شد.</small>}
                 </>}
                 {localLeagueView==="schedule" && <>
                   <h4>مسابقات پیش‌رو</h4>
-                  {localLeague.upcomingMatches?.slice(0,4).map(match=><div className="wallet-row" key={match.id}>
+                  {localLeague.upcomingMatches?.slice(0,3).map(match=><div className="wallet-row" key={match.id}>
                     <span>{match.home?.name??"میزبان"} – {match.away?.name??"میهمان"}</span>
                     <small>{new Date(match.kickoff_at).toLocaleString("fa-IR",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}</small>
                   </div>)}
                   {!localLeague.upcomingMatches?.length && <small>مسابقه برنامه‌ریزی‌شده‌ای باقی نمانده است.</small>}
                   <h4>آخرین نتایج</h4>
-                  {localLeague.recentResults?.slice(0,3).map(match=><div className="wallet-row" key={match.id}>
+                  {localLeague.recentResults?.slice(0,2).map(match=><div className="wallet-row" key={match.id}>
                     <span>{match.home?.name??"میزبان"} – {match.away?.name??"میهمان"}</span>
                     <strong>{match.home_score} : {match.away_score}</strong>
                   </div>)}
                 </>}
                 {localLeagueView==="table" && <>
                   <h4>جدول رده‌بندی</h4>
-                  {localLeague.standings.slice(0,8).map((row,index)=><div className="wallet-row" key={row.club_id}>
+                  {localLeague.standings.slice(0,6).map((row,index)=><div className="wallet-row" key={row.club_id}>
                     <span>{index+1}. {row.club?.name??row.club_id.slice(0,8)}</span>
                     <strong>{row.points} امتیاز · {row.played} بازی · {row.goals_for-row.goals_against}+</strong>
                   </div>)}
@@ -612,19 +612,19 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 {localLeagueView==="bracket" && <>
                   <h4>جدول حذفی</h4>
                   {localLeague.league?.format!=="knockout" ? <small>این لیگ به‌صورت دوره‌ای برگزار می‌شود.</small> :
-                    localLeague.bracket?.slice(0,8).map(slot=><div className="wallet-row" key={slot.round_no+"-"+slot.match_no}>
+                    localLeague.bracket?.slice(0,6).map(slot=><div className="wallet-row" key={slot.round_no+"-"+slot.match_no}>
                       <span>مرحله {slot.round_no} · {slot.home?.name??"—"} / {slot.away?.name??"—"}</span>
                       <small>{slot.winner?.name??(slot.resolved?"پایان":"در انتظار")}</small>
                     </div>)}
                 </>}
                 {localLeagueView==="players" && <>
                   <h4>بهترین بازیکنان بر اساس میانگین امتیاز</h4>
-                  {localLeague.topPlayers?.slice(0,4).map((player,index)=><div className="wallet-row" key={player.player_id}>
+                  {localLeague.topPlayers?.slice(0,3).map((player,index)=><div className="wallet-row" key={player.player_id}>
                     <span>{index+1}. {player.player?.full_name??"بازیکن"} · {player.club?.name??""}</span>
                     <strong>{(player.rating_total/Math.max(1,player.appearances)).toFixed(1)} امتیاز · {player.appearances} بازی</strong>
                   </div>)}
                   <h4>آقایان گل</h4>
-                  {localLeague.topScorers?.slice(0,3).map((player,index)=><div className="wallet-row" key={player.player_id}>
+                  {localLeague.topScorers?.slice(0,2).map((player,index)=><div className="wallet-row" key={player.player_id}>
                     <span>{index+1}. {player.player?.full_name??"بازیکن"} · {player.club?.name??""}</span>
                     <strong>{player.goals} گل</strong>
                   </div>)}
@@ -632,7 +632,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 </>}
                 {localLeagueView==="rewards" && <>
                   <h4>جوایز ثبت‌شده</h4>
-                  {localLeague.rewards?.slice(0,6).map(reward=><div className="wallet-row" key={reward.id}>
+                  {localLeague.rewards?.slice(0,4).map(reward=><div className="wallet-row" key={reward.id}>
                     <span>{reward.reward_type==="champion"?"قهرمان":reward.reward_type==="runner_up"?"نایب‌قهرمان":reward.reward_type==="top_four"?"چهار تیم برتر":reward.reward_type==="top_scorer"?"آقای گل":reward.reward_type==="best_player"?"بهترین بازیکن":"پاداش حضور"} · {reward.player?.full_name??reward.club?.name??""}</span>
                     <strong>{Number(reward.group_currency).toLocaleString("fa-IR")} ارز · {Number(reward.coins).toLocaleString("fa-IR")} سکه</strong>
                   </div>)}
