@@ -420,7 +420,12 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       if (gameAccess === "error") return reply.code(500).send({ error: "group_game_lookup_failed" });
       if (gameAccess === "missing") return reply.code(404).send({ error: "group_game_not_found" });
       const action = request.body ?? {};
-      const { data, error } = await supabase.rpc("submit_group_game_action", {
+      const { data: gameTypeRow, error: gameTypeError } = await supabase.from("group_games")
+        .select("game_type").eq("id", request.params.gameId).eq("telegram_chat_id", chatId).maybeSingle();
+      if (gameTypeError || !gameTypeRow) return reply.code(gameTypeError ? 500 : 404).send({ error: "group_game_lookup_failed" });
+      const actionRpc = gameTypeRow.game_type === "penalty" ? "submit_group_penalty_action"
+        : gameTypeRow.game_type === "survival" ? "submit_group_survival_action" : "submit_group_game_action";
+      const { data, error } = await supabase.rpc(actionRpc, {
         p_game_id: request.params.gameId,
         p_user_id: userId,
         p_action: action,

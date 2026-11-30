@@ -291,13 +291,23 @@ function safeWorkerGroupGameState(game: Record<string, any>, userId: string): Re
     delete state.hands; delete state.deck; delete state.selected; delete state.used;
   } else if (type === "penalty") {
     const users = state.users ?? [];
-    state.myActionSubmitted = Boolean(state.actions?.[userId]);
+    const actions = state.actions ?? {};
+    state.myActionSubmitted = Boolean(actions[userId]);
+    state.actionCount = Object.keys(actions).length;
+    state.roundResults = Array.isArray(state.roundResults) ? state.roundResults : [];
     state.myRole = (users[0] === userId) === (round % 2 === 1) ? "shooter" : "keeper";
     delete state.actions;
   } else if (type === "draft") {
     const used = new Set(Array.isArray(state.used) ? state.used : []);
-    state.availablePools = Object.fromEntries(Object.entries(state.pools ?? {}).map(([key, cards]) => [key, (cards as any[]).filter((card) => !used.has(card.id))]));
+    const pools = state.pools ?? {
+      goalkeeper: state.goalkeeper ?? [],
+      defender: state.defender ?? [],
+      midfielder: state.midfielder ?? [],
+      attacker: state.attacker ?? [],
+    };
+    state.availablePools = Object.fromEntries(Object.entries(pools).map(([key, cards]) => [key, (cards as any[]).filter((card) => !used.has(card.id))]));
     delete state.pools;
+    delete state.goalkeeper; delete state.defender; delete state.midfielder; delete state.attacker;
   }
   return state;
 }
@@ -315,7 +325,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "POST /clubs/me/shop/use", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "POST /clubs/me/staff/upgrade", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
-    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join", "POST /internal/telegram-groups/games/manage", "GET /internal/telegram-groups/games/state", "POST /internal/telegram-groups/games/action",
+    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join", "POST /internal/telegram-groups/games/manage", "GET /internal/telegram-groups/games/state", "POST /internal/telegram-groups/games/action", "POST /internal/telegram-groups/games/message",
     "GET /internal/telegram-groups/shop", "POST /internal/telegram-groups/shop/purchase", "POST /internal/telegram-groups/shop/open-pack",
   ]);
   if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/")) return null;
@@ -522,8 +532,16 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     const game = gameResult.data;
     const currentTurnId = typeof game.state?.currentTurn === "string" ? game.state.currentTurn : null;
     const currentTurnUser = (usersResult.data ?? []).find((item: any) => item.id === currentTurnId);
+    const safeState = safeWorkerGroupGameState(game, user.id);
+    if (game.game_type === "survival") {
+      const activeParticipants = participants.filter((participant: any) => participant.status === "active");
+      const answers = game.state?.answers ?? {};
+      safeState.activeCount = activeParticipants.length;
+      safeState.answeredCount = activeParticipants.filter((participant: any) => Boolean(answers[participant.user_id])).length;
+      safeState.myAnswerSubmitted = Boolean(answers[user.id]);
+    }
     return addCors(json({
-      game: { ...game, state: safeWorkerGroupGameState(game, user.id) },
+      game: { ...game, state: safeState },
       participants: participants.map((participant: any) => {
         const participantUser = (usersResult.data ?? []).find((item: any) => item.id === participant.user_id);
         return {
@@ -542,6 +560,28 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       currentTurnTelegramUserId: currentTurnUser?.telegram_user_id ?? null,
       currentTurnName: currentTurnUser?.first_name ?? null,
     }), request, allowedOrigins);
+  }
+
+  if (method === "POST" && path === "/internal/telegram-groups/games/message") {
+    const supplied = request.headers.get("x-bot-internal-secret") ?? "";
+    if (!internalSecret || !sameSecret(supplied, internalSecret)) return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
+    let payload: unknown;
+    try { payload = await request.json(); } catch { return addCors(json({ error: "group_game_message_input_invalid" }, 400), request, allowedOrigins); }
+    if (!isRecord(payload) || typeof payload.gameId !== "string" || !Number.isSafeInteger(payload.telegramChatId) ||
+        !Number.isSafeInteger(payload.messageId) || !["main","ephemeral","clear_ephemeral"].includes(String(payload.kind))) {
+      return addCors(json({ error: "group_game_message_input_invalid" }, 400), request, allowedOrigins);
+    }
+    const { error } = await supabase.rpc("track_group_game_telegram_message", {
+      p_game_id: payload.gameId,
+      p_chat_id: payload.telegramChatId,
+      p_message_id: payload.messageId,
+      p_kind: payload.kind,
+    });
+    if (error) {
+      logSupabaseError("telegram_group.games.message_track", error);
+      return addCors(json({ error: "group_game_message_track_failed" }, 500), request, allowedOrigins);
+    }
+    return addCors(json({ tracked: true }), request, allowedOrigins);
   }
 
   if (method === "POST" && path === "/internal/telegram-groups/games/action") {
@@ -569,7 +609,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       .eq("telegram_user_id", telegramUserId).maybeSingle();
     if (userError) { logSupabaseError("telegram_group.games.action.user", userError); return addCors(json({ error: "game_user_lookup_failed" }, 500), request, allowedOrigins); }
     if (!user) return addCors(json({ error: "telegram_user_not_registered" }, 404), request, allowedOrigins);
-    const { data: game, error: gameError } = await supabase.from("group_games").select("id")
+    const { data: game, error: gameError } = await supabase.from("group_games").select("id,game_type")
       .eq("id", payload.gameId).eq("telegram_chat_id", chatId).maybeSingle();
     if (gameError) { logSupabaseError("telegram_group.games.action.game", gameError); return addCors(json({ error: "group_game_lookup_failed" }, 500), request, allowedOrigins); }
     if (!game) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
@@ -581,6 +621,12 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     } else if (payload.actionType === "hint") {
       rpc = "reveal_group_guess_hint";
       args = { p_game_id: payload.gameId, p_user_id: user.id };
+    } else if (game.game_type === "penalty") {
+      rpc = "submit_group_penalty_action";
+      args = { p_game_id: payload.gameId, p_user_id: user.id, p_action: payload.action, p_auto: false };
+    } else if (game.game_type === "survival") {
+      rpc = "submit_group_survival_action";
+      args = { p_game_id: payload.gameId, p_user_id: user.id, p_action: payload.action, p_auto: false };
     } else {
       rpc = "submit_group_game_action";
       args = { p_game_id: payload.gameId, p_user_id: user.id, p_action: payload.action, p_auto: false };
