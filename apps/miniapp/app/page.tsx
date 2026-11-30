@@ -46,7 +46,6 @@ type ShopFacility = { facility_key: string; level: number };
 type ShopInventory = { item_key: string; quantity: number };
 type ClubMission = { id: string; title: string; description: string; target_count: number; reward_coins: number; progress: number; claimedAt: string | null };
 type ClubUnion = { id: string; name: string; tag: string; leader_club_id: string; members?: { count: number }[] };
-type GroupChallenge = { id: string; telegram_chat_id: number; challenger_club_id: string; opponent_club_id: string; match_id: string | null; requested_kickoff_at: string; status: string; created_at: string };
 type AdminOverview = {
   role: string;
   stats: { users: number; clubs: number; matches: number; notificationsPending: number; notificationsFailed: number };
@@ -130,19 +129,13 @@ export default function HomePage() {
   const [communityStatus, setCommunityStatus] = useState("");
   const [unionName, setUnionName] = useState("");
   const [unionTag, setUnionTag] = useState("");
-  const [groupChallenges, setGroupChallenges] = useState<GroupChallenge[]>([]);
-  const [groupChatId, setGroupChatId] = useState("");
-  const [opponentClubId, setOpponentClubId] = useState("");
-  const [challengeKickoff, setChallengeKickoff] = useState("");
-  const [challengeBusy, setChallengeBusy] = useState(false);
-  const [challengeStatus, setChallengeStatus] = useState("");
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [adminStatus, setAdminStatus] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
   const [clubSubTab, setClubSubTab] = useState("squad");
   const [marketSubTab, setMarketSubTab] = useState("browse");
-  const [communitySubTab, setCommunitySubTab] = useState("missions");
+  const [communitySubTab, setCommunitySubTab] = useState("unions");
   const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
   const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
   const [showAllPlayers, setShowAllPlayers] = useState(false);
@@ -220,7 +213,7 @@ export default function HomePage() {
           void loadLeague(auth.accessToken);
           const groupLaunch = new URLSearchParams(window.location.search).has("groupChatId");
           if (groupLaunch) {
-            setActiveTab("missions");
+            setActiveTab("community");
             setCommunitySubTab("games");
             void loadCommunity(auth.accessToken).catch((error) => console.error("Group community data load failed", error));
           }
@@ -247,7 +240,7 @@ export default function HomePage() {
       const sectionTabs: Record<string, string> = {
         "squad-heading": "club", "tactics-heading": "club", "academy-heading": "club",
         "matches-heading": "matches", "market-heading": "market", "staff-heading": "market",
-        "community-heading": "missions", "shop-heading": "shop",
+        "community-heading": "community", "missions-heading": "missions", "shop-heading": "shop",
       };
       const targetTab = sectionTabs[sectionId];
       if (targetTab) setActiveTab(targetTab);
@@ -353,10 +346,6 @@ export default function HomePage() {
     if (!unionResponse.ok) throw new Error(unionBody.error ?? "بارگذاری اتحادیه‌ها ناموفق بود.");
     setMissions(missionBody.missions as ClubMission[]);
     setUnions(unionBody.unions as ClubUnion[]);
-    const challengeResponse = await fetch(`${API_URL}/clubs/me/group-challenges`, { headers: { Authorization: `Bearer ${accessToken}` } });
-    const challengeBody = await challengeResponse.json();
-    if (!challengeResponse.ok) throw new Error(challengeBody.error ?? "بارگذاری چالش‌های گروهی ناموفق بود.");
-    setGroupChallenges(challengeBody.challenges as GroupChallenge[]);
   }
 
   async function claimMission(missionId: string) {
@@ -407,55 +396,6 @@ export default function HomePage() {
       setCommunityStatus("باشگاه به اتحادیه پیوست.");
     } catch (error) { setCommunityStatus(error instanceof Error ? error.message : "پیوستن به اتحادیه ناموفق بود."); }
     finally { setCommunityBusy(false); }
-  }
-
-  async function createGroupChallenge(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!session) return;
-    const chatId = Number(groupChatId);
-    if (!Number.isSafeInteger(chatId) || !opponentClubId.trim() || !challengeKickoff) {
-      setChallengeStatus("شناسه گروه، شناسه باشگاه حریف و زمان مسابقه را بررسی کن.");
-      return;
-    }
-    const kickoffDate = new Date(challengeKickoff);
-    if (!Number.isFinite(kickoffDate.getTime()) || kickoffDate.getTime() <= Date.now()) {
-      setChallengeStatus("زمان شروع مسابقه باید معتبر و در آینده باشد.");
-      return;
-    }
-    const kickoffAt = kickoffDate.toISOString();
-    setChallengeBusy(true); setChallengeStatus("");
-    try {
-      const response = await fetch(`${API_URL}/clubs/me/group-challenges`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
-        body: JSON.stringify({ telegramChatId: chatId, opponentClubId: opponentClubId.trim(), kickoffAt }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error === "telegram_group_not_linked" ? "ابتدا گروه تلگرام را با دستور /group به بازی متصل کن." : body.error ?? "ساخت چالش ناموفق بود.");
-      setOpponentClubId(""); setChallengeKickoff("");
-      await loadCommunity(session.accessToken);
-      setChallengeStatus(`چالش ساخته شد؛ شناسه: ${body.challengeId}`);
-    } catch (error) {
-      setChallengeStatus(error instanceof Error ? error.message : "ساخت چالش ناموفق بود.");
-    } finally { setChallengeBusy(false); }
-  }
-
-  async function acceptGroupChallenge(challenge: GroupChallenge) {
-    if (!session) return;
-    setChallengeBusy(true); setChallengeStatus("");
-    try {
-      const response = await fetch(`${API_URL}/clubs/me/group-challenges/accept`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
-        body: JSON.stringify({ challengeId: challenge.id, kickoffAt: challenge.requested_kickoff_at }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "پذیرش چالش ناموفق بود.");
-      await loadCommunity(session.accessToken);
-      setChallengeStatus(`چالش پذیرفته شد؛ شناسه مسابقه: ${body.matchId}`);
-    } catch (error) {
-      setChallengeStatus(error instanceof Error ? error.message : "پذیرش چالش ناموفق بود.");
-    } finally { setChallengeBusy(false); }
   }
 
   async function loadMatches(accessToken: string) {
@@ -942,7 +882,8 @@ export default function HomePage() {
                 <a className="game-tile tile-club" href="#squad-heading"><span className="tile-icon">⚽</span><strong>باشگاه</strong><small>بازیکنان و ترکیب</small></a>
                 <a className="game-tile tile-stadium" href="#matches-heading"><span className="tile-icon">🏟️</span><strong>استادیوم</strong><small>مسابقات و توسعه</small></a>
                 <a className="game-tile tile-market" href="#market-heading"><span className="tile-icon">🔁</span><strong>نقل‌وانتقالات</strong><small>خرید و فروش بازیکن</small></a>
-                <a className="game-tile tile-missions" href="#community-heading"><span className="tile-icon">🎯</span><strong>مأموریت‌ها</strong><small>چالش و پاداش</small></a>
+                <a className="game-tile tile-missions" href="#missions-heading"><span className="tile-icon">🎯</span><strong>مأموریت‌ها</strong><small>هدف‌ها و پاداش‌ها</small></a>
+                <a className="game-tile tile-community" href="#community-heading"><span className="tile-icon">🤝</span><strong>جامعه</strong><small>اتحادیه‌ها و بازی گروهی</small></a>
                 <a className="game-tile tile-competition" href="#matches-heading"><span className="tile-icon">🏆</span><strong>مسابقات</strong><small>برنامه و جدول</small></a>
                 <a className="game-tile tile-shop" href="#shop-heading" onClick={(event) => { event.preventDefault(); setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span className="tile-icon">🛒</span><strong>فروشگاه</strong><small>امکانات، تجهیزات و بسته بازیکن</small></a>
                 <a className="game-tile tile-academy" href="#academy-heading"><span className="tile-icon">🎓</span><strong>آکادمی</strong><small>پرورش استعدادها</small></a>
@@ -953,7 +894,8 @@ export default function HomePage() {
               <button type="button" className={activeTab === "home" ? "active" : ""} onClick={() => setActiveTab("home")}><span>⌂</span>خانه</button>
               <button type="button" className={activeTab === "club" ? "active" : ""} onClick={() => { setActiveTab("club"); if (session) { void loadPlayers(session.accessToken); void loadTrainingPlan(session.accessToken); void loadAcademy(session.accessToken); } }}><span>⚽</span>باشگاه</button>
               <button type="button" className={activeTab === "matches" ? "active" : ""} onClick={() => { setActiveTab("matches"); if (session) { void loadMatches(session.accessToken); void loadLeague(session.accessToken); } }}><span>🏆</span>لیگ</button>
-              <button type="button" className={activeTab === "missions" ? "active" : ""} onClick={() => { setActiveTab("missions"); if (session) void loadCommunity(session.accessToken); }}><span>🎯</span>ماموریت</button>
+              <button type="button" className={activeTab === "missions" ? "active" : ""} onClick={() => { setActiveTab("missions"); if (session) void loadCommunity(session.accessToken); }}><span>🎯</span>مأموریت</button>
+              <button type="button" className={activeTab === "community" ? "active" : ""} onClick={() => { setActiveTab("community"); if (session) void loadCommunity(session.accessToken); }}><span>🤝</span>جامعه</button>
               <button type="button" className={activeTab === "market" ? "active" : ""} onClick={() => { setActiveTab("market"); if (session) { void loadMarket(session.accessToken); void loadOwnListings(session.accessToken); void loadStaff(session.accessToken); } }}><span>🛒</span>بازار</button>
               <button type="button" className={activeTab === "shop" ? "active" : ""} onClick={() => { setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span>🏪</span>فروشگاه</button>
             </nav>
@@ -981,66 +923,48 @@ export default function HomePage() {
               {adminStatus && <p className="notice" role="status">{adminStatus}</p>}
             </section>
             {session && <AdminSpecialPlayerTools apiUrl={API_URL} accessToken={session.accessToken} />}</>}
-            <section hidden={activeTab !== "missions"} className="academy" aria-labelledby="community-heading">
-              <h2 id="community-heading">مأموریت‌ها و جامعه</h2>
-              <nav className="section-subnav" aria-label="بخش‌های اجتماعی">
-                <button type="button" className={communitySubTab === "missions" ? "active" : ""} onClick={() => setCommunitySubTab("missions")}>🎯 مأموریت‌ها</button>
-                <button type="button" className={communitySubTab === "unions" ? "active" : ""} onClick={() => setCommunitySubTab("unions")}>🤝 اتحادیه‌ها</button>
-                <button type="button" className={communitySubTab === "games" ? "active" : ""} onClick={() => setCommunitySubTab("games")}>🎮 بازی گروهی</button>
-              </nav>
-              <div hidden={communitySubTab !== "missions"}>
-              <h3>مأموریت‌های باشگاه</h3>
+            <section hidden={activeTab !== "missions"} className="academy" aria-labelledby="missions-heading">
+              <h2 id="missions-heading">🎯 مأموریت‌های باشگاه</h2>
+              <p className="muted">با انجام فعالیت‌های باشگاه، مأموریت‌ها را کامل کن و پاداش بگیر.</p>
               {missions.length === 0 ? <p className="muted">فعلاً مأموریتی در دسترس نیست.</p> : <div className="prospects">
-                {missions.slice(0, 4).map((mission) => {
+                {missions.slice(0, 8).map((mission) => {
                   const complete = mission.progress >= mission.target_count;
+                  const percent = Math.min(100, Math.round((mission.progress / Math.max(1, mission.target_count)) * 100));
                   return <article className="prospect" key={mission.id}>
-                    <div className="mission-copy"><strong>🎯 {mission.title}</strong><p>{mission.description}</p><div className="mission-meter" role="progressbar" aria-valuenow={Math.min(100, Math.round((mission.progress / Math.max(1, mission.target_count)) * 100))} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${Math.min(100, Math.round((mission.progress / Math.max(1, mission.target_count)) * 100))}%` }} /></div><small>📈 {mission.progress} از {mission.target_count} · 🪙 پاداش {mission.reward_coins.toLocaleString("fa-IR")}</small></div>
+                    <div className="mission-copy"><strong>🎯 {mission.title}</strong><p>{mission.description}</p><div className="mission-meter" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${percent}%` }} /></div><small>📈 {mission.progress} از {mission.target_count} · 🪙 پاداش {mission.reward_coins.toLocaleString("fa-IR")}</small></div>
                     <button type="button" disabled={communityBusy || !complete || Boolean(mission.claimedAt)} onClick={() => claimMission(mission.id)}>{mission.claimedAt ? "دریافت‌شده" : complete ? "دریافت پاداش" : "در حال انجام"}</button>
                   </article>;
                 })}
               </div>}
-              </div>
+              {communityStatus && <p className="notice" role="status">{communityStatus}</p>}
+            </section>
+            <section hidden={activeTab !== "community"} className="academy" aria-labelledby="community-heading">
+              <h2 id="community-heading">🤝 جامعه باشگاه</h2>
+              <p className="muted">اتحادیه‌ها و رقابت‌های گروهی را از این بخش دنبال کن؛ ساخت و ورود به چالش‌ها از داخل خود گروه تلگرام هم امکان‌پذیر است.</p>
+              <nav className="section-subnav" aria-label="بخش‌های جامعه">
+                <button type="button" className={communitySubTab === "unions" ? "active" : ""} onClick={() => setCommunitySubTab("unions")}>🤝 اتحادیه‌ها</button>
+                <button type="button" className={communitySubTab === "games" ? "active" : ""} onClick={() => setCommunitySubTab("games")}>🎮 بازی گروهی</button>
+              </nav>
               <div hidden={communitySubTab !== "unions"}>
-              <h3>اتحادیه‌ها</h3>
-              {unions.length === 0 ? <p className="muted">هنوز اتحادیه‌ای ثبت نشده است.</p> : <div className="prospects">
-                {unions.map((union) => <article className="prospect" key={union.id}>
-                  <div><strong>{union.name} [{union.tag}]</strong><p>اعضا: {union.members?.[0]?.count ?? 0}</p><small>شناسه: {union.id}</small></div>
-                  <button type="button" disabled={communityBusy || union.leader_club_id === clubId} onClick={() => joinUnion(union.id)}>{union.leader_club_id === clubId ? "اتحادیهٔ شما" : "پیوستن"}</button>
-                </article>)}
-              </div>}
-              <form className="recruit-form" onSubmit={createUnion}>
-                <h3>ایجاد اتحادیه</h3>
-                <label>نام اتحادیه<input required minLength={3} maxLength={60} value={unionName} onChange={(event) => setUnionName(event.target.value)} /></label>
-                <label>نشان لاتین (۲ تا ۶ حرف/عدد)<input required minLength={2} maxLength={6} pattern="[A-Za-z0-9]{2,6}" value={unionTag} onChange={(event) => setUnionTag(event.target.value.toUpperCase())} /></label>
-                <button type="submit" disabled={communityBusy}>ایجاد اتحادیه</button>
-              </form>
-              </div>
-              <div hidden={communitySubTab !== "games"}>
-              <section className="training-plan" aria-labelledby="group-challenges-heading">
-                <h3 id="group-challenges-heading">چالش‌های گروهی</h3>
-                <p className="muted">برای ایجاد چالش، گروه باید قبلاً با دستور /group متصل شده باشد. شناسه گروه تلگرام و شناسه باشگاه حریف را وارد کن.</p>
-                <form className="recruit-form" onSubmit={createGroupChallenge}>
-                  <label>شناسه عددی گروه تلگرام<input required inputMode="numeric" value={groupChatId} onChange={(event) => setGroupChatId(event.target.value)} /></label>
-                  <label>شناسه UUID باشگاه حریف<input required value={opponentClubId} onChange={(event) => setOpponentClubId(event.target.value)} /></label>
-                  <label>زمان شروع مسابقه<input required type="datetime-local" value={challengeKickoff} onChange={(event) => setChallengeKickoff(event.target.value)} /></label>
-                  <button type="submit" disabled={challengeBusy}>ایجاد چالش</button>
-                </form>
-                {groupChallenges.length === 0 ? <p className="muted">چالشی برای باشگاهت ثبت نشده است.</p> : <div className="prospects">
-                  {groupChallenges.map((challenge) => <article className="prospect" key={challenge.id}>
-                    <div>
-                      <strong>{challenge.status === "pending" ? "در انتظار پاسخ" : challenge.status === "accepted" ? "پذیرفته‌شده" : challenge.status}</strong>
-                      <p>حریف: {challenge.challenger_club_id === clubId ? challenge.opponent_club_id : challenge.challenger_club_id}</p>
-                      <small>گروه: {challenge.telegram_chat_id} · زمان: {new Date(challenge.requested_kickoff_at).toLocaleString("fa-IR")}</small>
-                      <small>شناسه چالش: {challenge.id}</small>
-                    </div>
-                    {challenge.status === "pending" && challenge.opponent_club_id === clubId && <button type="button" disabled={challengeBusy} onClick={() => acceptGroupChallenge(challenge)}>پذیرش چالش</button>}
+                <h3>اتحادیه‌ها</h3>
+                {unions.length === 0 ? <p className="muted">هنوز اتحادیه‌ای ثبت نشده است.</p> : <div className="prospects">
+                  {unions.map((union) => <article className="prospect" key={union.id}>
+                    <div><strong>{union.name} [{union.tag}]</strong><p>اعضا: {union.members?.[0]?.count ?? 0}</p></div>
+                    <button type="button" disabled={communityBusy || union.leader_club_id === clubId} onClick={() => joinUnion(union.id)}>{union.leader_club_id === clubId ? "اتحادیهٔ شما" : "پیوستن"}</button>
                   </article>)}
                 </div>}
-                {challengeStatus && <p className="notice" role="status">{challengeStatus}</p>}
-              </section>
-              {session && <GroupGames accessToken={session.accessToken} />}
-              {communityStatus && <p className="notice" role="status">{communityStatus}</p>}
+                <form className="recruit-form" onSubmit={createUnion}>
+                  <h3>ایجاد اتحادیه</h3>
+                  <label>نام اتحادیه<input required minLength={3} maxLength={60} value={unionName} onChange={(event) => setUnionName(event.target.value)} /></label>
+                  <label>نشان لاتین (۲ تا ۶ حرف/عدد)<input required minLength={2} maxLength={6} pattern="[A-Za-z0-9]{2,6}" value={unionTag} onChange={(event) => setUnionTag(event.target.value.toUpperCase())} /></label>
+                  <button type="submit" disabled={communityBusy}>ایجاد اتحادیه</button>
+                </form>
               </div>
+              <div hidden={communitySubTab !== "games"}>
+                {session && <GroupGames accessToken={session.accessToken} />}
+                {!new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("groupChatId") && <p className="muted">برای مدیریت بازی‌های یک گروه، از دکمه «چالش‌های گروه» در همان گروه تلگرام وارد شو. نیازی به واردکردن شناسه گروه یا باشگاه نیست.</p>}
+              </div>
+              {communityStatus && <p className="notice" role="status">{communityStatus}</p>}
             </section>
             <nav className="section-subnav" hidden={activeTab !== "club"} aria-label="بخش‌های باشگاه">
               <button type="button" className={clubSubTab === "squad" ? "active" : ""} onClick={() => setClubSubTab("squad")}>⚽ ترکیب</button>
