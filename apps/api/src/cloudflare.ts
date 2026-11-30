@@ -309,6 +309,8 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "GET /", "GET /health", "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
     "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
+    "GET /market/free-agents", "POST /market/free-agents/sign", "GET /market/staff", "POST /market/staff/sign",
+    "GET /clubs/me/transfer-offers", "POST /market/offers", "POST /clubs/me/transfer-offers/respond", "POST /market/offers/accept-counter",
     "GET /clubs/me/matches", "GET /clubs/me/league", "POST /clubs/me/league/join", "GET /clubs/me/missions", "GET /clubs/me/academy",
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
@@ -1023,6 +1025,32 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       return addCors(json({ staff: data ?? [] }), request, allowedOrigins);
     }
 
+    if (method === "GET" && path === "/market/free-agents") {
+      const { data, error } = await supabase.from("players")
+        .select("id,full_name,nationality_code,position,overall,potential,ordinary_tier,player_class,per_match_wage")
+        .is("club_id", null).eq("contract_type", "appearance")
+        .order("overall", { ascending: false }).limit(100);
+      if (error) { logSupabaseError("miniapp.market.free_agents", error); return addCors(json({ error: "free_agents_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ players: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/market/staff") {
+      const { data, error } = await supabase.from("staff_market_listings")
+        .select("id,full_name,staff_role,staff_tier,specialty,skill,weekly_wage,signing_fee,effect_profile")
+        .eq("status", "available").order("staff_tier", { ascending: false }).order("skill", { ascending: false }).limit(80);
+      if (error) { logSupabaseError("miniapp.market.staff", error); return addCors(json({ error: "staff_market_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ listings: data ?? [] }), request, allowedOrigins);
+    }
+
+    if (method === "GET" && path === "/clubs/me/transfer-offers") {
+      const { data, error } = await supabase.from("transfer_offers")
+        .select("id,listing_id,player_id,buyer_club_id,seller_club_id,offer_type,offer_amount,swap_player_id,loan_days,counter_amount,status,created_at,player:players!transfer_offers_player_id_fkey(full_name,position,overall),buyer:clubs!transfer_offers_buyer_club_id_fkey(name),seller:clubs!transfer_offers_seller_club_id_fkey(name),swap_player:players!transfer_offers_swap_player_id_fkey(full_name)")
+        .or("buyer_club_id.eq." + clubId + ",seller_club_id.eq." + clubId)
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) { logSupabaseError("miniapp.transfer_offers", error); return addCors(json({ error: "transfer_offers_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ offers: data ?? [] }), request, allowedOrigins);
+    }
+
     if (method === "GET" && path === "/clubs/me/training-plan") {
       const { data, error } = await supabase.from("club_training_preferences").select("plan").eq("club_id", clubId).maybeSingle();
       if (error) { logSupabaseError("miniapp.training_plan", error); return addCors(json({ error: "training_plan_load_failed" }, 500), request, allowedOrigins); }
@@ -1194,6 +1222,83 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       return addCors(json({ playerId: data }, 201), request, allowedOrigins);
     }
 
+    if (method === "POST" && path === "/market/free-agents/sign") {
+      const playerId = body.playerId;
+      if (typeof playerId !== "string" || !uuid.test(playerId)) return addCors(json({ error: "free_agent_id_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("sign_free_agent", { p_club_id: clubId, p_player_id: playerId });
+      if (error) {
+        logSupabaseError("miniapp.market.free_agent_sign", error);
+        if (error.code === "P0002") return addCors(json({ error: "free_agent_unavailable" }, 404), request, allowedOrigins);
+        return addCors(json({ error: "free_agent_sign_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ signing: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/market/staff/sign") {
+      const listingId = body.listingId;
+      if (typeof listingId !== "string" || !uuid.test(listingId)) return addCors(json({ error: "staff_market_id_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("sign_staff_market_listing", { p_club_id: clubId, p_listing_id: listingId });
+      if (error) {
+        logSupabaseError("miniapp.market.staff_sign", error);
+        if (error.code === "P0002") return addCors(json({ error: "staff_market_listing_unavailable" }, 404), request, allowedOrigins);
+        if (error.code === "22023") return addCors(json({ error: "insufficient_funds" }, 400), request, allowedOrigins);
+        return addCors(json({ error: "staff_market_sign_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ staffId: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/market/offers") {
+      const { listingId, offerType, offerAmount, swapPlayerId, loanDays } = body;
+      if (typeof listingId !== "string" || !uuid.test(listingId) || !["transfer","swap","loan"].includes(String(offerType)) ||
+          !Number.isSafeInteger(offerAmount ?? 0) || Number(offerAmount ?? 0)<0 ||
+          (swapPlayerId != null && (typeof swapPlayerId !== "string" || !uuid.test(swapPlayerId))) ||
+          (loanDays != null && ![7,14,30].includes(Number(loanDays)))) {
+        return addCors(json({ error: "transfer_offer_input_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("create_transfer_offer", {
+        p_buyer_club_id: clubId, p_listing_id: listingId, p_offer_type: offerType,
+        p_offer_amount: Number(offerAmount ?? 0), p_swap_player_id: swapPlayerId ?? null, p_loan_days: loanDays ?? null,
+      });
+      if (error) {
+        logSupabaseError("miniapp.transfer_offer.create", error);
+        if (error.code === "P0002") return addCors(json({ error: "transfer_listing_not_found" }, 404), request, allowedOrigins);
+        if (error.code === "22023") return addCors(json({ error: error.message }, 400), request, allowedOrigins);
+        return addCors(json({ error: "transfer_offer_create_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ offerId: data }, 201), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/transfer-offers/respond") {
+      const { offerId, action, counterAmount } = body;
+      if (typeof offerId !== "string" || !uuid.test(offerId) || !["accept","reject","counter"].includes(String(action)) ||
+          (action === "counter" && (!Number.isSafeInteger(counterAmount) || Number(counterAmount)<1))) {
+        return addCors(json({ error: "transfer_offer_response_invalid" }, 400), request, allowedOrigins);
+      }
+      const { data, error } = await supabase.rpc("respond_transfer_offer", {
+        p_seller_club_id: clubId, p_offer_id: offerId, p_action: action, p_counter_amount: action === "counter" ? counterAmount : null,
+      });
+      if (error) {
+        logSupabaseError("miniapp.transfer_offer.respond", error);
+        if (error.code === "P0002") return addCors(json({ error: "transfer_offer_not_found" }, 404), request, allowedOrigins);
+        if (error.code === "42501") return addCors(json({ error: "transfer_offer_not_owned" }, 403), request, allowedOrigins);
+        return addCors(json({ error: error.message }, 409), request, allowedOrigins);
+      }
+      return addCors(json({ result: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/market/offers/accept-counter") {
+      const offerId = body.offerId;
+      if (typeof offerId !== "string" || !uuid.test(offerId)) return addCors(json({ error: "transfer_offer_id_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("accept_transfer_counter", { p_buyer_club_id: clubId, p_offer_id: offerId });
+      if (error) {
+        logSupabaseError("miniapp.transfer_offer.accept_counter", error);
+        if (error.code === "P0002") return addCors(json({ error: "transfer_counter_unavailable" }, 404), request, allowedOrigins);
+        if (error.code === "22023") return addCors(json({ error: error.message }, 409), request, allowedOrigins);
+        return addCors(json({ error: "transfer_counter_accept_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ success: true }), request, allowedOrigins);
+    }
+
     if (method === "POST" && path === "/clubs/me/transfer-listings") {
       const { playerId, askingPrice } = body;
       if (typeof playerId !== "string" || !uuid.test(playerId) || !Number.isSafeInteger(askingPrice) || (askingPrice as number) < 1 || (askingPrice as number) > 1000000000000) {
@@ -1210,16 +1315,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     }
 
     if (method === "POST" && path === "/market/buy") {
-      const listingId = body.listingId;
-      if (typeof listingId !== "string" || !uuid.test(listingId)) return addCors(json({ error: "transfer_listing_id_invalid" }, 400), request, allowedOrigins);
-      const { error } = await supabase.rpc("buy_transfer_listing", { p_buyer_club_id: clubId, p_listing_id: listingId });
-      if (error) {
-        logSupabaseError("miniapp.transfer_buy", error);
-        if (error.code === "22023") return addCors(json({ error: error.message.includes("insufficient_funds") ? "insufficient_funds" : "transfer_unavailable" }, 400), request, allowedOrigins);
-        if (error.code === "P0002") return addCors(json({ error: "transfer_listing_not_found" }, 404), request, allowedOrigins);
-        return addCors(json({ error: "transfer_purchase_failed" }, 500), request, allowedOrigins);
-      }
-      return addCors(json({ success: true }), request, allowedOrigins);
+      return addCors(json({ error: "transfer_offer_required" }, 409), request, allowedOrigins);
     }
 
     if (method === "POST" && path === "/clubs/me/transfer-listings/withdraw") {
