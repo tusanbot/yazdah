@@ -1182,29 +1182,95 @@ export default function HomePage() {
               </div>}
             </section>
             <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
-              <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => setMarketSubTab("browse")}>🔎 بازار</button>
-              <button type="button" className={marketSubTab === "my" ? "active" : ""} onClick={() => setMarketSubTab("my")}>📋 آگهی‌های من</button>
-              <button type="button" className={marketSubTab === "staff" ? "active" : ""} onClick={() => { setMarketSubTab("staff"); if (session) void loadStaff(session.accessToken); }}>🧑‍💼 کادر فنی</button>
+              <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => { setMarketSubTab("browse"); if (session) void loadMarket(session.accessToken); }}>📄 بازیکنان قراردادی</button>
+              <button type="button" className={marketSubTab === "free" ? "active" : ""} onClick={() => { setMarketSubTab("free"); if (session) void loadMarket(session.accessToken); }}>🆓 بازیکنان آزاد</button>
+              <button type="button" className={marketSubTab === "offers" ? "active" : ""} onClick={() => { setMarketSubTab("offers"); if (session) void loadMarket(session.accessToken); }}>🤝 پیشنهادها</button>
+              <button type="button" className={marketSubTab === "my" ? "active" : ""} onClick={() => { setMarketSubTab("my"); if (session) { void loadPlayers(session.accessToken); void loadOwnListings(session.accessToken); } }}>📋 آگهی‌های من</button>
+              <button type="button" className={marketSubTab === "staff" ? "active" : ""} onClick={() => { setMarketSubTab("staff"); if (session) { void loadStaff(session.accessToken); void loadStaffMarket(session.accessToken); } }}>🧑‍💼 کادر فنی</button>
             </nav>
-            <section hidden={activeTab !== "market" || (marketSubTab !== "browse" && marketSubTab !== "my")} className="academy" aria-labelledby="market-heading">
+            <section hidden={activeTab !== "market" || !["browse","my","free","offers"].includes(marketSubTab)} className="academy" aria-labelledby="market-heading">
               <h2 id="market-heading">بازار نقل‌وانتقالات</h2>
-              <p className="muted">خریدوفروش بازیکنان با تسویهٔ مستقیم از خزانه باشگاه.</p>
+              <p className="muted">بازیکنان آزاد بدون رضایت‌نامه جذب می‌شوند؛ بازیکنان تحت قرارداد با پیشنهاد و توافق دو باشگاه منتقل می‌شوند.</p>
               <div hidden={marketSubTab !== "my"}>
-              <h3>آگهی‌های باشگاه</h3>
-              {ownListings.length === 0 ? <p className="muted">آگهی فعالی ندارید.</p> : <div className="prospects">{ownListings.slice(0, 4).map((listing) => { const player = players.find((item) => item.id === listing.player_id); return <article className="prospect" key={listing.id}><div><strong>{player && countryFlag(player.nationality_code) && <span aria-label={`پرچم ${player.nationality_code ?? ""}`} title={player.nationality_code ?? undefined}>{countryFlag(player.nationality_code)} </span>}{player?.full_name ?? "بازیکن"}</strong><p>قیمت درخواستی: {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div><button type="button" disabled={marketBusy} onClick={() => withdrawListing(listing.id)}>برداشتن آگهی</button></article>; })}</div>}
-              <h3>بازیکنان قابل فروش</h3>
-              {players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).length === 0 ? <p className="muted">بازیکن قابل فروش دیگری ندارید.</p> : <div className="prospects">{players.filter((player) => !ownListings.some((listing) => listing.player_id === player.id)).slice(0, 4).map((player) => <article className="prospect" key={player.id}><div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div><label>قیمت فروش<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label><button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>ثبت آگهی</button></article>)}</div>}
+                <h3>آگهی‌های فروش باشگاه</h3>
+                {ownListings.length === 0 ? <p className="muted">آگهی فعالی ندارید.</p> : <div className="prospects">
+                  {ownListings.map((listing) => { const player = players.find((item) => item.id === listing.player_id); return <article className="prospect" key={listing.id}>
+                    <div><strong>{player?.full_name ?? "بازیکن"}</strong><p>{player?.position ?? "—"} · قدرت {player?.overall ?? "—"} · مبلغ رضایت‌نامه {Number(listing.asking_price).toLocaleString("fa-IR")} سکه</p></div>
+                    <button type="button" disabled={marketBusy} onClick={() => withdrawListing(listing.id)}>برداشتن آگهی</button>
+                  </article>; })}
+                </div>}
+                <h3>بازیکنان تحت قرارداد باشگاه</h3>
+                {players.filter((player) => player.contract_type !== "appearance" && !ownListings.some((listing) => listing.player_id === player.id)).length === 0
+                  ? <p className="muted">بازیکن قراردادی دیگری برای فروش ندارید.</p>
+                  : <div className="prospects">{players.filter((player) => player.contract_type !== "appearance" && !ownListings.some((listing) => listing.player_id === player.id)).map((player) => <article className="prospect" key={player.id}>
+                    <div><strong>{player.full_name}</strong><p>{player.position} · قدرت {player.overall} · پتانسیل {player.potential}</p></div>
+                    <label>مبلغ رضایت‌نامه<input type="number" min={1} step={1} value={marketPrices[player.id] ?? ""} onChange={(event) => setMarketPrices((prices) => ({ ...prices, [player.id]: event.target.value }))} /></label>
+                    <button type="button" disabled={marketBusy} onClick={() => listPlayer(player.id)}>صدور آگهی فروش</button>
+                  </article>)}</div>}
               </div>
               <div hidden={marketSubTab !== "browse"}>
-              <h3>آگهی‌های بازار</h3>
-              <label className="market-filter">فیلتر پست بازیکن
-                <select value={marketPositionFilter} onChange={(event) => setMarketPositionFilter(event.target.value)}>
-                  <option value="all">همه پست‌ها</option><option value="GK">دروازه‌بان</option><option value="CB">مدافع میانی</option><option value="LB">مدافع چپ</option><option value="RB">مدافع راست</option><option value="DM">هافبک دفاعی</option><option value="CM">هافبک میانی</option><option value="AM">هافبک هجومی</option><option value="LW">وینگر چپ</option><option value="RW">وینگر راست</option><option value="ST">مهاجم</option>
-                </select>
-              </label>
-              {marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).length === 0 ? <p className="muted">در حال حاضر آگهی فعالی وجود ندارد.</p> : <div className="prospects compact-list">{marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).slice(0, 4).map((listing) => <article className="prospect compact-player" key={listing.id}><div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>🪙 {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span></div><div className="player-actions"><button type="button" className="secondary-button" onClick={() => setSelectedMarketListing(listing)}>جزئیات</button><button type="button" disabled={marketBusy || listing.seller.id === clubId} onClick={() => buyListing(listing.id)}>{listing.seller.id === clubId ? "آگهی شما" : "خرید"}</button></div></article>)}</div>}
-              {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
+                <h3>بازیکنان تحت قرارداد سایر باشگاه‌ها</h3>
+                <label className="market-filter">فیلتر پست بازیکن
+                  <select value={marketPositionFilter} onChange={(event) => setMarketPositionFilter(event.target.value)}>
+                    <option value="all">همه پست‌ها</option><option value="GK">دروازه‌بان</option><option value="CB">مدافع میانی</option><option value="LB">مدافع چپ</option><option value="RB">مدافع راست</option><option value="DM">هافبک دفاعی</option><option value="CM">هافبک میانی</option><option value="AM">هافبک هجومی</option><option value="LW">وینگر چپ</option><option value="RW">وینگر راست</option><option value="ST">مهاجم</option>
+                  </select>
+                </label>
+                {marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).length === 0
+                  ? <p className="muted">در حال حاضر بازیکن قراردادی آگهی‌شده‌ای وجود ندارد.</p>
+                  : <div className="prospects compact-list">{marketListings.filter((listing) => marketPositionFilter === "all" || listing.player.position === marketPositionFilter).map((listing) => <article className="prospect compact-player" key={listing.id}>
+                    <div className="player-summary"><strong>{countryFlag(listing.player.nationality_code)} {listing.player.full_name}</strong><span className="player-stats"><b>⚽ {listing.player.position}</b><b>⭐ {listing.player.overall}</b><b>📈 {listing.player.potential}</b><b>🪙 رضایت‌نامه {Number(listing.asking_price).toLocaleString("fa-IR")}</b></span><small>باشگاه مالک: {listing.seller.name}</small></div>
+                    <div className="player-actions"><button type="button" className="secondary-button" onClick={() => { setSelectedMarketListing(listing); setMarketOfferAmount(String(listing.asking_price)); setMarketOfferType("transfer"); }}>جزئیات و پیشنهاد</button></div>
+                  </article>)}</div>}
               </div>
+              <div hidden={marketSubTab !== "free"}>
+                <h3>بازیکنان آزاد</h3>
+                <p className="muted">برای بازیکن آزاد رضایت‌نامه پرداخت نمی‌کنی؛ فقط دستمزد حضور او در هر مسابقه از موجودی باشگاه کسر می‌شود.</p>
+                {freeAgents.length === 0 ? <p className="muted">فعلاً بازیکن آزادی در بازار نیست؛ با ثبت باشگاه‌های جدید، بازیکنان آزاد تازه به بازار اضافه می‌شوند.</p> : <div className="prospects compact-list">
+                  {freeAgents.slice(0,40).map((player) => <article className="prospect compact-player" key={player.id}>
+                    <div className="player-summary"><strong>{countryFlag(player.nationality_code)} {player.full_name}</strong><span className="player-stats"><b>⚽ {player.position}</b><b>⭐ {player.overall}</b><b>📈 {player.potential}</b><b>🪙 {Number(player.per_match_wage).toLocaleString("fa-IR")} در هر بازی</b></span><small>سطح: {player.ordinary_tier === "elite" ? "نخبه" : player.ordinary_tier === "prospect" ? "مستعد" : "پایه"} · بدون رضایت‌نامه</small></div>
+                    <button type="button" disabled={marketBusy} onClick={() => signFreeAgent(player.id)}>جذب آزاد</button>
+                  </article>)}
+                </div>}
+              </div>
+              <div hidden={marketSubTab !== "offers"}>
+                <h3>پیشنهادهای دریافتی و ارسالی</h3>
+                {transferOffers.length === 0 ? <p className="muted">هنوز پیشنهادی ثبت نشده است.</p> : <div className="prospects">
+                  {transferOffers.map((offer) => {
+                    const incoming = offer.seller_club_id === clubId;
+                    const typeLabel = offer.offer_type === "swap" ? "معاوضه" : offer.offer_type === "loan" ? "قرضی" : "انتقال قطعی";
+                    return <article className="prospect" key={offer.id}>
+                      <div><strong>{offer.player?.full_name ?? "بازیکن"} · {typeLabel}</strong><p>{incoming ? "از طرف " + (offer.buyer?.name ?? "باشگاه خریدار") : "به " + (offer.seller?.name ?? "باشگاه فروشنده")}</p><small>مبلغ پیشنهادی: {Number(offer.offer_amount).toLocaleString("fa-IR")} · {offer.status === "countered" ? "پیشنهاد متقابل: " + Number(offer.counter_amount ?? 0).toLocaleString("fa-IR") : offer.status === "pending" ? "در انتظار پاسخ" : offer.status === "completed" ? "نهایی‌شده" : offer.status === "rejected" ? "ردشده" : offer.status}</small>{offer.loan_days && <small>مدت قرض: {offer.loan_days} روز</small>}</div>
+                      {incoming && offer.status === "pending" && <div className="player-actions">
+                        <button type="button" disabled={marketBusy} onClick={() => respondTransferOffer(offer.id,"accept")}>تأیید پیشنهاد</button>
+                        <button type="button" className="secondary-button" disabled={marketBusy} onClick={() => respondTransferOffer(offer.id,"reject")}>رد</button>
+                        <label>مبلغ جدید<input type="number" min={1} value={counterAmounts[offer.id] ?? ""} onChange={(event) => setCounterAmounts((values) => ({ ...values,[offer.id]:event.target.value }))} /></label>
+                        <button type="button" className="secondary-button" disabled={marketBusy} onClick={() => respondTransferOffer(offer.id,"counter")}>ارسال پیشنهاد متقابل</button>
+                      </div>}
+                      {!incoming && offer.status === "countered" && <button type="button" disabled={marketBusy} onClick={() => acceptTransferCounter(offer.id)}>پذیرش پیشنهاد متقابل</button>}
+                    </article>;
+                  })}
+                </div>}
+              </div>
+              {marketStatus && <p className="notice" role="status">{marketStatus}</p>}
+            </section>
+            <section hidden={activeTab !== "market" || marketSubTab !== "staff"} className="academy" aria-labelledby="staff-heading">
+              <h2 id="staff-heading">بازار جذب کادر فنی و مدیریتی</h2>
+              <p className="muted">سرمربی، مربی، پزشک، بدنساز، مدیر فنی و مدیر نقل‌وانتقالات مانند بازیکن از بازار جذب می‌شوند. هیچ عضوی بدون پرداخت هزینه جذب و عقد قرارداد به باشگاه اضافه نمی‌شود.</p>
+              <h3>کادر فعلی باشگاه</h3>
+              {staff.length === 0 ? <p className="muted">کادر فنی هنوز عضوی ندارد.</p> : <div className="prospects">
+                {staff.map((member) => <article className="prospect" key={member.id}>
+                  <div><strong>{member.full_name}</strong><p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[member.staff_role] ?? member.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[member.staff_tier]} · مهارت {member.skill}</p><small>هزینه جذب {Number(member.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(member.weekly_wage).toLocaleString("fa-IR")} · {member.released_at ? "فسخ‌شده" : `قرارداد تا ${member.contract_until ?? "نامشخص"}`}</small></div>
+                  {!member.released_at && <button type="button" disabled={staffBusy} onClick={() => releaseStaff(member.id)}>فسخ قرارداد</button>}
+                </article>)}
+              </div>}
+              <h3>اعضای آزاد کادر برای جذب</h3>
+              {staffMarket.length === 0 ? <p className="muted">در حال حاضر گزینه‌ای برای جذب وجود ندارد.</p> : <div className="prospects">
+                {staffMarket.map((candidate) => <article className="prospect" key={candidate.id}>
+                  <div><strong>{candidate.full_name}</strong><p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[candidate.staff_role] ?? candidate.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[candidate.staff_tier]} · مهارت {candidate.skill}</p><small>هزینه جذب: {Number(candidate.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(candidate.weekly_wage).toLocaleString("fa-IR")}</small></div>
+                  <button type="button" disabled={staffBusy} onClick={() => signStaffMarketListing(candidate.id)}>جذب و عقد قرارداد</button>
+                </article>)}
+              </div>}
+              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
             </section>
             <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
               <h2 id="shop-heading">🏪 فروشگاه باشگاه</h2>
