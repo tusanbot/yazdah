@@ -1336,6 +1336,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         logSupabaseError("miniapp.transfer_offer.respond", error);
         if (error.code === "P0002") return addCors(json({ error: "transfer_offer_not_found" }, 404), request, allowedOrigins);
         if (error.code === "42501") return addCors(json({ error: "transfer_offer_not_owned" }, 403), request, allowedOrigins);
+        if (error.message.includes("insufficient_funds")) return addCors(json({ error: "insufficient_funds" }, 409), request, allowedOrigins);
         return addCors(json({ error: error.message }, 409), request, allowedOrigins);
       }
       return addCors(json({ result: data }), request, allowedOrigins);
@@ -1348,6 +1349,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       if (error) {
         logSupabaseError("miniapp.transfer_offer.accept_counter", error);
         if (error.code === "P0002") return addCors(json({ error: "transfer_counter_unavailable" }, 404), request, allowedOrigins);
+        if (error.code === "22023" && error.message.includes("insufficient_funds")) return addCors(json({ error: "insufficient_funds" }, 409), request, allowedOrigins);
         if (error.code === "22023") return addCors(json({ error: error.message }, 409), request, allowedOrigins);
         return addCors(json({ error: "transfer_counter_accept_failed" }, 500), request, allowedOrigins);
       }
