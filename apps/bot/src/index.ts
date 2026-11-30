@@ -542,7 +542,7 @@ bot.callbackQuery(/^local_league_format:(round_robin|knockout)$/, async (ctx) =>
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/league/create`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
-      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, format: ctx.match[1] }),
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, firstName: ctx.from.first_name, format: ctx.match[1] }),
     });
     const body = await response.json().catch(() => ({})) as { error?: string; league?: { registration_deadline_at?: string } };
     if (!response.ok) {
