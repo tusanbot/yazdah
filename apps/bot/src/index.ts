@@ -458,6 +458,15 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
     const winnerId = typeof state.winner === "string" ? state.winner : typeof game.winner_user_id === "string" ? game.winner_user_id : null;
     const winner = participants.find((p) => p.user_id === winnerId)?.first_name;
     message += "🏁 نتیجه نهایی\n" + participants.map((p) => p.first_name + ": " + Number(scores[p.user_id ?? ""] ?? p.score ?? 0) + " امتیاز").join("\n");
+    if (game.game_type === "penalty" && Array.isArray(state.roundResults) && state.roundResults.length) {
+      const direction = (value: string) => value === "left" ? "چپ" : value === "right" ? "راست" : "وسط";
+      message += "\nکارنامه ضربه‌ها:";
+      for (const result of state.roundResults) {
+        const shooterName = participants.find((p) => p.user_id === result.shooterId)?.first_name ?? "بازیکن";
+        const keeperName = participants.find((p) => p.user_id === result.keeperId)?.first_name ?? "دروازه‌بان";
+        message += "\n" + result.round + ". " + shooterName + " ← " + direction(result.shooterChoice) + " | " + keeperName + " ← " + direction(result.keeperChoice) + " | " + (result.goal ? "🥅 گل" : "🧤 مهار");
+      }
+    }
     message += winner ? "\n🏆 برنده: " + winner : "\nنتیجه: مساوی";
   } else if (game.status === "cancelled") {
     message += "این چالش لغو شد.";
