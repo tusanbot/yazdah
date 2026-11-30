@@ -254,6 +254,7 @@ export default function HomePage() {
       if (sectionId === "academy-heading") setClubSubTab("academy");
       if (sectionId === "market-heading") setMarketSubTab("browse");
       if (sectionId === "staff-heading") setMarketSubTab("staff");
+      if (sectionId === "facilities-heading") { setActiveTab("club"); setClubSubTab("facilities"); if (session) void loadShop(session.accessToken); }
       // Navigation is state-driven; never scroll the fixed Mini App shell to an anchor.
     };
     scrollToSection();
@@ -967,7 +968,7 @@ export default function HomePage() {
                 <a className="game-tile tile-competition" href="#matches-heading"><span className="tile-icon">🏆</span><strong>مسابقات</strong><small>برنامه و جدول</small></a>
                 <a className="game-tile tile-shop" href="#shop-heading" onClick={(event) => { event.preventDefault(); setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span className="tile-icon">🛒</span><strong>فروشگاه</strong><small>امکانات، تجهیزات و بسته بازیکن</small></a>
                 <a className="game-tile tile-academy" href="#academy-heading"><span className="tile-icon">🎓</span><strong>آکادمی</strong><small>پرورش استعدادها</small></a>
-                <a className="game-tile tile-community" href="#community-heading"><span className="tile-icon">👥</span><strong>اتحادیه و گروه</strong><small>بازی گروهی</small></a>
+                <a className="game-tile tile-shop" href="#facilities-heading" onClick={(event) => { event.preventDefault(); setActiveTab("club"); setClubSubTab("facilities"); if (session) void loadShop(session.accessToken); }}><span className="tile-icon">🏟️</span><strong>امکانات باشگاه</strong><small>استادیوم، هتل، بدنسازی و تجهیزات</small></a>
               </div>
             </section>
             <nav className="game-bottom-nav" aria-label="پیمایش اصلی">
