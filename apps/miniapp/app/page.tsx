@@ -1502,8 +1502,8 @@ export default function HomePage() {
                   <button type="button" disabled={shopBusy || shopBalance < pack.price} onClick={() => openPlayerPack(pack.pack_key)}>بازکردن</button>
                 </article>)}
               </div>}
-              {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
               </div>
+              {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
             </section>
             <section hidden={activeTab !== "club" || clubSubTab !== "academy"} className="academy" aria-labelledby="academy-heading">
               <h2 id="academy-heading">🎓 آکادمی باشگاه</h2>
