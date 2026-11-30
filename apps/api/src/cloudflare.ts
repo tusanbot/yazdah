@@ -1621,7 +1621,10 @@ async function runLeagueScheduler(): Promise<void> {
     const participants = ids.length
       ? await supabase.from("group_game_participants").select("game_id").in("game_id", ids)
       : { data: [], error: null };
-    if (participants.error) throw new Error(`group_game_notice_participants_failed: ${participants.error.message}`);
+    if (participants.error) {
+      for (const row of rows) await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+      throw new Error(`group_game_notice_participants_failed: ${participants.error.message}`);
+    }
     const counts = (participants.data ?? []).reduce((acc: Record<string, number>, row: { game_id: string }) => {
       acc[row.game_id] = (acc[row.game_id] ?? 0) + 1;
       return acc;

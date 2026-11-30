@@ -80,6 +80,17 @@ const staffTierMultiplier = (tier: string) => tier === "legendary" ? 30 : tier =
 const staffNextTier = (tier: string): "professional" | "legendary" | null =>
   tier === "ordinary" ? "professional" : tier === "professional" ? "legendary" : null;
 
+function staffEffectProfile(role: string, skill: number): Record<string, number> {
+  switch (role) {
+    case "head_coach": return { match_tactics: skill / 1000, player_growth: skill / 2000, morale: skill / 2500 };
+    case "coach": return { player_growth: skill / 1000 };
+    case "technical": return { player_growth: skill / 1500, match_tactics: skill / 3000 };
+    case "medical": return { injury_recovery: skill / 1000, injury_risk_reduction: skill / 1500 };
+    case "fitness": return { fitness_recovery: skill / 1000, stamina: skill / 2000 };
+    default: return { transfer_fee_discount: skill / 2000, scouting_quality: skill / 1000 };
+  }
+}
+
 const shopEffectLabels: Record<string,string> = {
   training_growth: "افزایش رشد تمرین روزانه", player_growth: "افزایش رشد بازیکنان",
   fitness_recovery: "بازیابی آمادگی روزانه", recovery: "بهبود ریکاوری",
@@ -1420,8 +1431,14 @@ export default function HomePage() {
                       <strong>{member.full_name}</strong>
                       <p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[member.staff_role] ?? member.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[member.staff_tier]} · مهارت {member.skill}</p>
                       <small>هزینه جذب {Number(member.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(member.weekly_wage).toLocaleString("fa-IR")} · {member.released_at ? "فسخ‌شده" : `قرارداد تا ${member.contract_until ?? "نامشخص"}`}</small>
-                      <details><summary>جزئیات اثر تخصصی</summary><p>{shopEffectsText(member.effect_profile)}</p></details>
-                      {nextTier && <small>ارتقا به {nextTier === "professional" ? "حرفه‌ای" : "افسانه‌ای"} · نیازمند سطح باشگاه {requiredLevel} · هزینه ارتقا {upgradeCost.toLocaleString("fa-IR")} سکه</small>}
+                      <details><summary>جزئیات اثر در سطوح مختلف</summary>
+                        <p>سطح فعلی ({member.staff_tier === "ordinary" ? "معمولی" : member.staff_tier === "professional" ? "حرفه‌ای" : "افسانه‌ای"}): {shopEffectsText(member.effect_profile)}</p>
+                        {nextTier && (() => {
+                          const nextSkill = Math.min(100, member.skill + (nextTier === "professional" ? 10 : 15));
+                          return <p>پس از ارتقا به {nextTier === "professional" ? "حرفه‌ای" : "افسانه‌ای"} · مهارت {nextSkill}: {shopEffectsText(staffEffectProfile(member.staff_role, nextSkill))}</p>;
+                        })()}
+                        {nextTier && <p>پیش‌نیاز ارتقا: سطح باشگاه {requiredLevel} · هزینه: {upgradeCost.toLocaleString("fa-IR")} سکه</p>}
+                      </details>
                     </div>
                     <div className="button-stack">
                       {!member.released_at && nextTier && <button type="button" disabled={staffBusy || shopClubLevel < requiredLevel} onClick={() => upgradeStaff(member.id)}>ارتقا</button>}
