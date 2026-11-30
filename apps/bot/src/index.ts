@@ -15,6 +15,21 @@ const requiredMiniAppUrl: string = miniAppUrl;
 
 const bot = new Bot(token);
 
+// Remove bot-directed commands after their handlers have responded.
+bot.use(async (ctx, next) => {
+  await next();
+  const message = ctx.message;
+  const chat = ctx.chat;
+  if (!message || !chat || (chat.type !== "group" && chat.type !== "supergroup")) return;
+  const text = message.text?.trim() ?? "";
+  const commandLike = /^\/[a-z0-9_]+(?:@\w+)?(?:\s|$)/i.test(text) ||
+    /^(?:چالش(?:\s+(?:درفت|پنالتی|کارت|بقا))?|چالش‌های گروه|بازی‌های گروه|لیگ محلی|جدول لیگ محلی|برنامه لیگ محلی|نتایج لیگ محلی|بازیکنان برتر لیگ محلی|جوایز لیگ محلی)$/u.test(text);
+  if (commandLike) {
+    try { await ctx.api.deleteMessage(chat.id, message.message_id); }
+    catch (error) { console.warn("Could not remove handled group command", { chatId: chat.id, messageId: message.message_id, error }); }
+  }
+});
+
 async function replyRich(
   ctx: Context,
   html: string,
@@ -256,11 +271,15 @@ async function createGroupGameForChat(ctx: Context, gameType: string) {
       await ctx.reply(messages[body.error ?? ""] ?? "ساخت چالش انجام نشد؛ دوباره تلاش کن.");
       return;
     }
-    const privateLink = await groupStartUrl(ctx.chat.id, body.gameId);
+    let privateLink: string | null = null;
+    try { privateLink = await groupStartUrl(ctx.chat.id, body.gameId); }
+    catch (linkError) { console.warn("Optional challenge Mini App link unavailable", { gameId: body.gameId, linkError }); }
     const labels: Record<string, string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", survival: "بقا", quiz: "اطلاعات", guess: "حدس بازیکن" };
+    const challengeKeyboard = new InlineKeyboard().text("🎮 مشاهده چالش در گروه", "challenge_continue:" + body.gameId);
+    if (privateLink) challengeKeyboard.row().url("📊 مینی‌اپ (اختیاری)", privateLink);
     const sent = await ctx.reply(
       `⚽ چالش ${labels[gameType] ?? gameType} ساخته شد!\nورودی: رایگان\nجایزه گروهی: ${Number(body.prizePool ?? 0).toLocaleString("fa-IR")} سکه\n\nبرای شرکت و ادامه، از دکمه‌های همین گروه استفاده کن؛ مینی‌اپ اختیاری است.`,
-      { reply_markup: new InlineKeyboard().text("🎮 مشاهده چالش در گروه", `challenge_continue:${body.gameId}`).row().url("📊 مینی‌اپ (اختیاری)", privateLink) },
+      { reply_markup: challengeKeyboard },
     );
     await registerGroupGameMessage(body.gameId, ctx.chat.id, sent.message_id, "main");
   } catch (error) {
@@ -304,15 +323,25 @@ function expandGameUuid(value: string): string | null {
 }
 
 async function submitGroupGameAction(chatId: number, telegramUserId: number, gameId: string,
-  actionType: "draft_pick" | "submit" | "hint", action?: Record<string, unknown>, cardId?: string): Promise<{ ok: boolean; error?: string }> {
+  actionType: "draft_pick" | "submit" | "hint", action?: Record<string, unknown>, cardId?: string): Promise<{ ok: boolean; error?: string; result?: Record<string, unknown> }> {
   if (!apiUrl || !botInternalSecret) return { ok: false, error: "service_unavailable" };
   const response = await fetch(apiUrl.replace(/\/$/, "") + "/internal/telegram-groups/games/action", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
     body: JSON.stringify({ telegramChatId: chatId, telegramUserId, gameId, actionType, action, cardId }),
   });
-  const body = await response.json().catch(() => ({})) as { error?: string };
-  return response.ok ? { ok: true } : { ok: false, error: body.error ?? "group_game_action_failed" };
+  const body = await response.json().catch(() => ({})) as { error?: string; result?: Record<string, unknown> };
+  return response.ok ? { ok: true, result: body.result ?? {} } : { ok: false, error: body.error ?? "group_game_action_failed" };
+}
+
+async function registerGroupGameMessage(gameId: string, chatId: number, messageId: number, kind: "main" | "ephemeral" | "clear_ephemeral"): Promise<void> {
+  if (!apiUrl || !botInternalSecret) return;
+  const response = await fetch(apiUrl.replace(/\/$/, "") + "/internal/telegram-groups/games/message", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+    body: JSON.stringify({ gameId, telegramChatId: chatId, messageId, kind }),
+  });
+  if (!response.ok) console.warn("Group game message tracking failed", { gameId, chatId, messageId, kind, status: response.status });
 }
 
 async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, preferredMessageId?: number): Promise<void> {
