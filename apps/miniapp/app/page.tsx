@@ -1162,15 +1162,26 @@ export default function HomePage() {
             </nav>
             <section hidden={activeTab !== "club" || clubSubTab !== "facilities"} className="academy" aria-labelledby="facilities-heading">
               <h2 id="facilities-heading">🏟️ امکانات و تجهیزات باشگاه</h2>
-              <div className="club-topline"><div><span className="club-level">توسعه زیرساخت</span><p>ساخت و ارتقای امکانات دائمی و خرید تجهیزات مصرفی</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی باشگاه</small></div></div>
+              <div className="club-topline"><div><span className="club-level">توسعه زیرساخت</span><p>سطح باشگاه {shopClubLevel} · هر ۱۰۰ اعتبار یک سطح جدید باز می‌کند</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی باشگاه</small></div></div>
               <h3>امکانات و زیرساخت‌ها</h3>
               <div className="prospects compact-list">
                 {shopCatalog.filter((item) => item.category === "facility").map((item) => {
                   const level = shopFacilities.find((facility) => facility.facility_key === item.item_key)?.level ?? 0;
                   const cost = item.base_price * (level + 1);
+                  const requiredLevel = item.required_club_level + level * item.upgrade_level_step;
+                  const locked = shopClubLevel < requiredLevel;
                   return <article className="prospect compact-player" key={item.item_key}>
-                    <div className="player-summary"><strong>{item.title} · سطح {level}/{item.max_level}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {cost.toLocaleString("fa-IR")}</b></span></div>
-                    <button type="button" disabled={shopBusy || level >= item.max_level || shopBalance < cost} onClick={() => purchaseShopItem(item.item_key)}>{level ? "ارتقا" : "ساخت"}</button>
+                    <div className="player-summary">
+                      <strong>{item.title} · سطح {level}/{item.max_level}</strong><small>{item.description}</small>
+                      <span className="player-stats"><b>🪙 {cost.toLocaleString("fa-IR")}</b><b>پیش‌نیاز سطح {requiredLevel}</b></span>
+                      <details><summary>جزئیات اثر، هزینه و پیش‌نیاز هر سطح</summary><ul>{Array.from({ length: item.max_level }, (_, index) => {
+                        const targetLevel = index + 1;
+                        const required = item.required_club_level + index * item.upgrade_level_step;
+                        return <li key={targetLevel}>سطح {targetLevel}: نیاز باشگاه {required} · هزینه {Number(item.base_price * targetLevel).toLocaleString("fa-IR")} سکه · {shopEffectsText(item.effect_profile, targetLevel)}</li>;
+                      })}</ul></details>
+                      {locked && <small>برای ساخت یا ارتقای بعدی، سطح باشگاه باید به {requiredLevel} برسد.</small>}
+                    </div>
+                    <button type="button" disabled={shopBusy || level >= item.max_level || shopBalance < cost || locked} onClick={() => purchaseShopItem(item.item_key)}>{locked ? "قفل تا سطح " + requiredLevel : level ? "ارتقا" : "ساخت"}</button>
                   </article>;
                 })}
               </div>
@@ -1178,9 +1189,16 @@ export default function HomePage() {
               <div className="prospects compact-list">
                 {shopCatalog.filter((item) => item.category === "equipment").map((item) => {
                   const quantity = shopInventory.find((entry) => entry.item_key === item.item_key)?.quantity ?? 0;
+                  const requiredLevel = item.required_club_level;
+                  const locked = shopClubLevel < requiredLevel;
                   return <article className="prospect compact-player" key={item.item_key}>
-                    <div className="player-summary"><strong>{item.title} · موجودی {quantity}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {item.base_price.toLocaleString("fa-IR")}</b></span></div>
-                    <button type="button" disabled={shopBusy || shopBalance < item.base_price} onClick={() => purchaseShopItem(item.item_key)}>خرید</button>
+                    <div className="player-summary">
+                      <strong>{item.title} · موجودی {quantity}</strong><small>{item.description}</small>
+                      <span className="player-stats"><b>🪙 {item.base_price.toLocaleString("fa-IR")}</b><b>پیش‌نیاز سطح {requiredLevel}</b></span>
+                      <details><summary>جزئیات اثر و نحوه استفاده</summary><p>{shopEffectsText(item.effect_profile)}</p><p>این قلم پس از خرید در موجودی ذخیره می‌شود و اثر آن هنگام استفاده اعمال می‌شود.</p></details>
+                      {locked && <small>برای خرید، سطح باشگاه باید حداقل {requiredLevel} باشد.</small>}
+                    </div>
+                    <button type="button" disabled={shopBusy || locked || shopBalance < item.base_price} onClick={() => purchaseShopItem(item.item_key)}>{locked ? "قفل تا سطح " + requiredLevel : "خرید"}</button>
                   </article>;
                 })}
               </div>

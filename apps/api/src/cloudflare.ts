@@ -1608,6 +1608,61 @@ async function runLeagueScheduler(): Promise<void> {
   const { data: expiredGroupGames, error: expiredGroupGamesError } = await supabase.rpc("process_expired_group_games", { p_limit: 50 });
   if (expiredGroupGamesError) throw new Error(`group_game_timeout_tick_failed: ${expiredGroupGamesError.message}`);
   if (expiredGroupGames) console.log("[group-game-scheduler] expired turns processed", expiredGroupGames);
+  // Bridge Mini App mutations and automatic timeout resolution back to Telegram.
+  // The claim RPC locks and de-duplicates notices; failed deliveries are re-queued.
+  if (botToken) {
+    const { data: notices, error: noticesError } = await supabase.rpc("claim_group_game_notices", { p_limit: 50 });
+    if (noticesError) throw new Error(`group_game_notice_claim_failed: ${noticesError.message}`);
+    const rows = Array.isArray(notices) ? notices as Array<{
+      game_id: string; telegram_chat_id: number; game_type: string; title: string | null;
+      status: string; current_round: number; prize_pool: number; max_participants: number;
+    }> : [];
+    const ids = rows.map((row) => row.game_id);
+    const participants = ids.length
+      ? await supabase.from("group_game_participants").select("game_id").in("game_id", ids)
+      : { data: [], error: null };
+    if (participants.error) throw new Error(`group_game_notice_participants_failed: ${participants.error.message}`);
+    const counts = (participants.data ?? []).reduce((acc: Record<string, number>, row: { game_id: string }) => {
+      acc[row.game_id] = (acc[row.game_id] ?? 0) + 1;
+      return acc;
+    }, {});
+    const labels: Record<string, string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", quiz: "اطلاعات فوتبالی", guess: "حدس بازیکن", survival: "بقا" };
+    for (const row of rows) {
+      const status = row.status === "open" ? "در انتظار بازیکن" : row.status === "active" ? "در حال اجرا" : row.status === "completed" ? "پایان‌یافته" : "لغوشده";
+      const text = [
+        "⚽ به‌روزرسانی چالش گروهی",
+        "چالش: " + (row.title || labels[row.game_type] || row.game_type),
+        "وضعیت: " + status,
+        row.status === "open" ? "شرکت‌کنندگان: " + (counts[row.game_id] ?? 0) + "/" + row.max_participants : "مرحله: " + row.current_round,
+        "جایزه: " + Number(row.prize_pool ?? 0).toLocaleString("fa-IR") + " سکه",
+      ].join("\n");
+      const buttons = row.status === "open"
+        ? [[
+            { text: "🎮 ورود به چالش", callback_data: "challenge_join:" + row.game_id },
+            { text: "📋 مشاهده وضعیت", callback_data: "challenge_continue:" + row.game_id },
+          ]]
+        : row.status === "active"
+          ? [[{ text: row.game_type === "draft" ? "🎴 مشاهده نوبت و بازیکنان" : "▶️ ادامه چالش", callback_data: "challenge_continue:" + row.game_id }]]
+          : [];
+      try {
+        const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: row.telegram_chat_id, text,
+            ...(buttons.length ? { reply_markup: { inline_keyboard: buttons } } : {}),
+            disable_web_page_preview: true }),
+        });
+        const result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string };
+        if (!response.ok || !result.ok) {
+          console.error("[group-game-notice] Telegram delivery failed", { gameId: row.game_id, status: response.status, description: result.description });
+          await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+        }
+      } catch (error) {
+        console.error("[group-game-notice] Telegram delivery threw", { gameId: row.game_id, error });
+        await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+      }
+    }
+    if (rows.length) console.log("[group-game-notice] updates delivered", rows.length);
+  }
   const { data: loanExpiryCount, error: loanExpiryError } = await supabase.rpc("process_player_loan_expiry");
   if (loanExpiryError) throw new Error(`player_loan_expiry_tick_failed: ${loanExpiryError.message}`);
   if (loanExpiryCount) console.log("[transfer-market] expired player loans returned", loanExpiryCount);
