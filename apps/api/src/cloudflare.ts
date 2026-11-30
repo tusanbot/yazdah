@@ -1440,7 +1440,7 @@ async function runLeagueScheduler(): Promise<void> {
   console.log("[local-league-scheduler] tick completed", localLeagueData);
   // This is the deployed API Worker scheduler. The legacy jobs Worker is not part
   // of the current deployment workflow, so draft timeouts must run here as well.
-  const { data: expiredGroupGames, error: expiredGroupGamesError } = await supabase.rpc("process_expired_group_games");
+  const { data: expiredGroupGames, error: expiredGroupGamesError } = await supabase.rpc("process_expired_group_games", { p_limit: 50 });
   if (expiredGroupGamesError) throw new Error(`group_game_timeout_tick_failed: ${expiredGroupGamesError.message}`);
   if (expiredGroupGames) console.log("[group-game-scheduler] expired turns processed", expiredGroupGames);
   const { data: loanExpiryCount, error: loanExpiryError } = await supabase.rpc("process_player_loan_expiry");
