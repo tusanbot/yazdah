@@ -71,6 +71,7 @@ type LocalLeagueOverview = {
   recentResults: LocalLeagueMatch[];
   bracket: LocalLeagueBracketSlot[];
   topPlayers: LocalLeaguePlayer[];
+  topScorers: LocalLeaguePlayer[];
   rewards: LocalLeagueReward[];
   treasury: { balance: number; total_earned: number } | null;
   isAdmin: boolean;
@@ -617,10 +618,15 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                     </div>)}
                 </>}
                 {localLeagueView==="players" && <>
-                  <h4>بازیکنان برتر</h4>
-                  {localLeague.topPlayers?.slice(0,5).map((player,index)=><div className="wallet-row" key={player.player_id}>
+                  <h4>بهترین بازیکنان بر اساس میانگین امتیاز</h4>
+                  {localLeague.topPlayers?.slice(0,4).map((player,index)=><div className="wallet-row" key={player.player_id}>
                     <span>{index+1}. {player.player?.full_name??"بازیکن"} · {player.club?.name??""}</span>
-                    <strong>{player.goals} گل · {(player.rating_total/Math.max(1,player.appearances)).toFixed(1)}</strong>
+                    <strong>{(player.rating_total/Math.max(1,player.appearances)).toFixed(1)} امتیاز · {player.appearances} بازی</strong>
+                  </div>)}
+                  <h4>آقایان گل</h4>
+                  {localLeague.topScorers?.slice(0,3).map((player,index)=><div className="wallet-row" key={player.player_id}>
+                    <span>{index+1}. {player.player?.full_name??"بازیکن"} · {player.club?.name??""}</span>
+                    <strong>{player.goals} گل</strong>
                   </div>)}
                   {!localLeague.topPlayers?.length && <small>آمار بازیکنان پس از انجام مسابقات ثبت می‌شود.</small>}
                 </>}
