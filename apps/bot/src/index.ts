@@ -491,7 +491,7 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
     const sent = await ctx.api.sendMessage(chatId, message, { reply_markup: markup });
     finalMessageId = sent.message_id;
   }
-  if (finalMessageId && finalMessageId !== storedMessageId) {
+  if (finalMessageId) {
     await registerGroupGameMessage(game.id, chatId, finalMessageId, "main");
   }
 

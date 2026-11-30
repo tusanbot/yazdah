@@ -1739,33 +1739,41 @@ async function runLeagueScheduler(): Promise<void> {
           ? [[{ text: "▶️ ادامه و نمایش انتخاب‌ها", callback_data: "challenge_continue:" + row.game_id }]]
           : [];
       const messageId = Number(settings.telegramMessageId);
+      const renderedAt = Date.parse(String(settings.telegramMessageUpdatedAt ?? ""));
+      const recentlyRenderedByBot = Number.isFinite(renderedAt) && Date.now() - renderedAt < 90_000;
       const markup = buttons.length ? { reply_markup: { inline_keyboard: buttons } } : { reply_markup: { inline_keyboard: [] } };
       try {
-        let response: Response;
-        if (Number.isSafeInteger(messageId) && messageId > 0) {
-          response = await fetch("https://api.telegram.org/bot" + botToken + "/editMessageText", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ chat_id: row.telegram_chat_id, message_id: messageId, text, ...markup, disable_web_page_preview: true }),
-          });
-        } else {
-          response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
-          });
-        }
-        let result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
-        if ((!response.ok || !result.ok) && !String(result.description ?? "").toLowerCase().includes("message is not modified") && Number.isSafeInteger(messageId) && messageId > 0) {
-          response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
-          });
-          result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
-        }
-        if (!response.ok || !result.ok) {
-          console.error("[group-game-notice] Telegram delivery failed", { gameId: row.game_id, status: response.status, description: result.description });
-          await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
-        } else if (result.result?.message_id && result.result.message_id !== messageId) {
-          await supabase.from("group_games").update({ settings: { ...settings, telegramMessageId: result.result.message_id } }).eq("id", row.game_id);
+        if (!recentlyRenderedByBot) {
+          let response: Response;
+          if (Number.isSafeInteger(messageId) && messageId > 0) {
+            response = await fetch("https://api.telegram.org/bot" + botToken + "/editMessageText", {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify({ chat_id: row.telegram_chat_id, message_id: messageId, text, ...markup, disable_web_page_preview: true }),
+            });
+          } else {
+            response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
+            });
+          }
+          let result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
+          const unchanged = String(result.description ?? "").toLowerCase().includes("message is not modified");
+          if ((!response.ok || !result.ok) && !unchanged && Number.isSafeInteger(messageId) && messageId > 0) {
+            response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
+            });
+            result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
+          }
+          const unchangedAfterEdit = String(result.description ?? "").toLowerCase().includes("message is not modified");
+          if ((!response.ok || !result.ok) && !unchangedAfterEdit) {
+            console.error("[group-game-notice] Telegram delivery failed", { gameId: row.game_id, status: response.status, description: result.description });
+            await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+          } else if (result.result?.message_id && result.result.message_id !== messageId) {
+            await supabase.from("group_games").update({
+              settings: { ...settings, telegramMessageId: result.result.message_id, telegramMessageUpdatedAt: new Date().toISOString() },
+            }).eq("id", row.game_id);
+          }
         }
       } catch (error) {
         console.error("[group-game-notice] Telegram delivery threw", { gameId: row.game_id, error });
