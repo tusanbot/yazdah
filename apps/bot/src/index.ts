@@ -277,7 +277,7 @@ function groupChallengeMenu() {
     .text("🏃 چالش بقا", "challenge_create:survival");
 }
 
-type ActiveGroupGame = { id: string; game_type: string; title: string | null; entry_fee: number; prize_pool: number; max_participants: number; status: string; participant_count: number };
+type ActiveGroupGame = { id: string; game_type: string; title: string | null; entry_fee: number; prize_pool: number; max_participants: number; status: string; participant_count: number; isCreator?: boolean };
 
 async function replyActiveGroupChallenges(ctx: Context) {
   if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
@@ -302,7 +302,11 @@ async function replyActiveGroupChallenges(ctx: Context) {
     const keyboard = new InlineKeyboard();
     for (const game of games.slice(0, 8)) {
       const title = game.title ?? labels[game.game_type] ?? game.game_type;
-      keyboard.text(`🎮 ${title} · ${game.participant_count}/${game.max_participants}`, `challenge_join:${game.id}`).row();
+      keyboard.text(`🎮 ${title} · ${game.participant_count}/${game.max_participants}`, `challenge_join:${game.id}`);
+      if (game.isCreator && game.status === "open") {
+        keyboard.text("▶️ شروع", `challenge_manage:start:${game.id}`).text("✖️ لغو", `challenge_manage:cancel:${game.id}`);
+      }
+      keyboard.row();
     }
     keyboard.text("➕ ساخت چالش جدید", "challenge_show_types");
     const lines = games.slice(0, 8).map((game, index) => `${index + 1}. ${game.title ?? labels[game.game_type] ?? game.game_type} · ${game.participant_count}/${game.max_participants} نفر · جایزه ${Number(game.prize_pool).toLocaleString("fa-IR")} سکه`);
@@ -364,6 +368,38 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
   } catch (error) {
     console.error("Group challenge join failed", error);
     await ctx.reply("ارتباط با سرویس چالش برقرار نشد.");
+  }
+});
+
+bot.callbackQuery(/^challenge_manage:(start|cancel):([0-9a-f-]{36})$/, async (ctx) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) {
+    await ctx.answerCallbackQuery({ text: "اطلاعات گروه یا سرویس در دسترس نیست.", show_alert: true });
+    return;
+  }
+  const action = ctx.match[1] as "start" | "cancel";
+  const gameId = ctx.match[2];
+  await ctx.answerCallbackQuery({ text: action === "start" ? "در حال شروع چالش…" : "در حال لغو چالش…" });
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games/manage`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, gameId, action }),
+    });
+    const body = await response.json().catch(() => ({})) as { error?: string };
+    if (!response.ok) {
+      const errors: Record<string,string> = {
+        group_game_not_found: "این چالش دیگر در دسترس نیست.",
+        group_game_creator_required: "فقط سازنده چالش می‌تواند آن را مدیریت کند.",
+        group_game_not_ready: "هنوز شرایط شروع چالش فراهم نشده است.",
+      };
+      await ctx.reply(errors[body.error ?? ""] ?? "مدیریت چالش انجام نشد.");
+      return;
+    }
+    await ctx.reply(action === "start" ? "🚀 چالش شروع شد؛ برای انجام حرکت‌ها می‌توانی از صفحه بازی استفاده کنی." : "چالش لغو شد.");
+    await replyActiveGroupChallenges(ctx);
+  } catch (error) {
+    console.error("Group challenge management failed", error);
+    await ctx.reply("ارتباط با سرویس مدیریت چالش برقرار نشد.");
   }
 });
 
