@@ -778,7 +778,11 @@ export default function HomePage() {
     if (!session) return;
     const response = await fetch(`${API_URL}/clubs/me`, { headers: { Authorization: `Bearer ${session.accessToken}` } });
     const body = await response.json();
-    if (response.ok && body.club) setClubProfile(body.club as ClubProfile);
+    if (response.ok && body.club) {
+      setClubProfile(body.club as ClubProfile);
+      setShopClubLevel(Number(body.club.level ?? 1));
+      setShopReputation(Number(body.club.reputation ?? 0));
+    }
   }
 
   async function activateAcademy() {
@@ -1424,7 +1428,7 @@ export default function HomePage() {
                   </article>;
                 })}
               </div>}
-              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
+              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
             </section>
             <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
               <h2 id="shop-heading">🏪 فروشگاه باشگاه</h2>
@@ -1490,7 +1494,7 @@ export default function HomePage() {
                   })}
                 </div>
               </div>
-              <div hidden={shopSubTab !== "packs"}>              <div hidden={shopSubTab !== "packs"}>
+              <div hidden={shopSubTab !== "packs"}>
               <h3>🎁 بسته‌های بازیکن ویژه</h3>
               {shopPacks.length === 0 ? <p className="muted">بسته ویژه‌ای در حال حاضر برای فروش فعال نشده است.</p> : <div className="prospects compact-list">
                 {shopPacks.map((pack) => <article className="prospect compact-player" key={pack.pack_key}>
