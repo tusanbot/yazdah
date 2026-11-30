@@ -22,7 +22,7 @@ bot.use(async (ctx, next) => {
   const chat = ctx.chat;
   if (!message || !chat || (chat.type !== "group" && chat.type !== "supergroup")) return;
   const text = message.text?.trim() ?? "";
-  const commandLike = /^\/[a-z0-9_]+(?:@\w+)?(?:\s|$)/i.test(text) ||
+  const commandLike = /^\/(?:start|menu|club|missions|union|challenge|game|league|table|standings|ranking|results|games|shop|market|status|help|group)(?:@\w+)?(?:\s|$)/i.test(text) ||
     /^(?:چالش(?:\s+(?:درفت|پنالتی|کارت|بقا))?|چالش‌های گروه|بازی‌های گروه|لیگ محلی|جدول لیگ محلی|برنامه لیگ محلی|نتایج لیگ محلی|بازیکنان برتر لیگ محلی|جوایز لیگ محلی)$/u.test(text);
   if (commandLike) {
     try { await ctx.api.deleteMessage(chat.id, message.message_id); }
@@ -353,7 +353,7 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
   const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
   const body = await response.json().catch(() => ({})) as {
     error?: string;
-    game?: { id: string; game_type: string; title: string | null; status: string; current_round: number; max_participants: number; state: Record<string, any>; settings?: Record<string, any> };
+    game?: { id: string; game_type: string; title: string | null; status: string; current_round: number; max_participants: number; winner_user_id?: string | null; state: Record<string, any>; settings?: Record<string, any> };
     participants?: { user_id?: string; first_name: string; score: number; status?: string }[];
     isCreator?: boolean;
     isParticipant?: boolean;
@@ -455,7 +455,7 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
     }
   } else if (game.status === "completed") {
     const scores = state.finalScores ?? state.scores ?? {};
-    const winnerId = typeof state.winner === "string" ? state.winner : null;
+    const winnerId = typeof state.winner === "string" ? state.winner : typeof game.winner_user_id === "string" ? game.winner_user_id : null;
     const winner = participants.find((p) => p.user_id === winnerId)?.first_name;
     message += "🏁 نتیجه نهایی\n" + participants.map((p) => p.first_name + ": " + Number(scores[p.user_id ?? ""] ?? p.score ?? 0) + " امتیاز").join("\n");
     message += winner ? "\n🏆 برنده: " + winner : "\nنتیجه: مساوی";
