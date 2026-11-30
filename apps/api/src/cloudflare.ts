@@ -533,8 +533,15 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     if (path.endsWith("/create") && !["creator","administrator"].includes(memberStatus)) {
       return addCors(json({ error: "telegram_group_admin_required" }, 403), request, allowedOrigins);
     }
-    const { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
+    let { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
     if (userError) { logSupabaseError("telegram_group.local_league.user", userError); return addCors(json({ error: "telegram_user_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!user && path.endsWith("/create")) {
+      const firstName = typeof payload.firstName === "string" ? payload.firstName.trim().slice(0,80) : "مدیر گروه";
+      const created = await supabase.from("game_users").insert({ telegram_user_id: telegramUserId, first_name: firstName || "مدیر گروه" }).select("id").single();
+      user = created.data;
+      userError = created.error;
+      if (userError) { logSupabaseError("telegram_group.local_league.user_create", userError); return addCors(json({ error: "telegram_user_create_failed" }, 500), request, allowedOrigins); }
+    }
     if (!user) return addCors(json({ error: "telegram_user_not_registered" }, 404), request, allowedOrigins);
     const { data: group, error: groupError } = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
     if (groupError) { logSupabaseError("telegram_group.local_league.group", groupError); return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins); }
