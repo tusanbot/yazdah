@@ -1050,7 +1050,34 @@ export default function HomePage() {
               <button type="button" className={clubSubTab === "squad" ? "active" : ""} onClick={() => setClubSubTab("squad")}>⚽ ترکیب</button>
               <button type="button" className={clubSubTab === "tactics" ? "active" : ""} onClick={() => setClubSubTab("tactics")}>🧠 تاکتیک</button>
               <button type="button" className={clubSubTab === "academy" ? "active" : ""} onClick={() => { setClubSubTab("academy"); if (session) void loadAcademy(session.accessToken); }}>🎓 آکادمی</button>
+              <button type="button" className={clubSubTab === "facilities" ? "active" : ""} onClick={() => { setClubSubTab("facilities"); if (session) void loadShop(session.accessToken); }}>🏟️ امکانات و تجهیزات</button>
             </nav>
+            <section hidden={activeTab !== "club" || clubSubTab !== "facilities"} className="academy" aria-labelledby="facilities-heading">
+              <h2 id="facilities-heading">🏟️ امکانات و تجهیزات باشگاه</h2>
+              <div className="club-topline"><div><span className="club-level">توسعه زیرساخت</span><p>ساخت و ارتقای امکانات دائمی و خرید تجهیزات مصرفی</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی باشگاه</small></div></div>
+              <h3>امکانات و زیرساخت‌ها</h3>
+              <div className="prospects compact-list">
+                {shopCatalog.filter((item) => item.category === "facility").map((item) => {
+                  const level = shopFacilities.find((facility) => facility.facility_key === item.item_key)?.level ?? 0;
+                  const cost = item.base_price * (level + 1);
+                  return <article className="prospect compact-player" key={item.item_key}>
+                    <div className="player-summary"><strong>{item.title} · سطح {level}/{item.max_level}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {cost.toLocaleString("fa-IR")}</b></span></div>
+                    <button type="button" disabled={shopBusy || level >= item.max_level || shopBalance < cost} onClick={() => purchaseShopItem(item.item_key)}>{level ? "ارتقا" : "ساخت"}</button>
+                  </article>;
+                })}
+              </div>
+              <h3>تجهیزات و اقلام مصرفی</h3>
+              <div className="prospects compact-list">
+                {shopCatalog.filter((item) => item.category === "equipment").map((item) => {
+                  const quantity = shopInventory.find((entry) => entry.item_key === item.item_key)?.quantity ?? 0;
+                  return <article className="prospect compact-player" key={item.item_key}>
+                    <div className="player-summary"><strong>{item.title} · موجودی {quantity}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {item.base_price.toLocaleString("fa-IR")}</b></span></div>
+                    <button type="button" disabled={shopBusy || shopBalance < item.base_price} onClick={() => purchaseShopItem(item.item_key)}>خرید</button>
+                  </article>;
+                })}
+              </div>
+              {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
+            </section>
             <section hidden={activeTab !== "club" || clubSubTab !== "tactics"} className="training-plan" aria-labelledby="tactics-heading">
               <h2 id="tactics-heading">تاکتیک مسابقه</h2>
               <label>آرایش<select value={tactics.formation} onChange={(event) => setTactics((value) => ({ ...value, formation: event.target.value }))}>
@@ -1430,7 +1457,13 @@ export default function HomePage() {
         )}
         {status && <p className="notice" role="status">{status}</p>}
         {selectedPlayer && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedPlayer(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="player-detail-title" onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setSelectedPlayer(null)} aria-label="بستن">×</button><h2 id="player-detail-title">{countryFlag(selectedPlayer.nationality_code)} {selectedPlayer.full_name}</h2><div className="detail-grid"><span>⚽ پست<strong>{selectedPlayer.position}</strong></span><span>⭐ قدرت<strong>{selectedPlayer.overall}</strong></span><span>📈 پتانسیل<strong>{selectedPlayer.potential}</strong></span><span>⚡ آمادگی<strong>{selectedPlayer.fitness}</strong></span><span>💚 روحیه<strong>{selectedPlayer.morale}</strong></span><span>🪙 رضایت‌نامه<strong>{Number(selectedPlayer.release_clause).toLocaleString("fa-IR")}</strong></span></div><p className="muted">قرارداد: {selectedPlayer.contract_until ?? "نامشخص"} · دستمزد هفتگی: {Number(selectedPlayer.weekly_wage).toLocaleString("fa-IR")} سکه</p><form className="contract-form" onSubmit={(event) => { void renewPlayerContract(event, selectedPlayer.id); }}><label>تمدید تا<input required name="contractUntil" type="date" defaultValue={selectedPlayer.contract_until ?? ""} /></label><label>حقوق هفتگی<input required name="weeklyWage" type="number" min={0} max={100000000} defaultValue={selectedPlayer.weekly_wage} /></label><button type="submit">ثبت قرارداد</button></form></section></div>}
-        {selectedMarketListing && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedMarketListing(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="market-detail-title" onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setSelectedMarketListing(null)} aria-label="بستن">×</button><h2 id="market-detail-title">{countryFlag(selectedMarketListing.player.nationality_code)} {selectedMarketListing.player.full_name}</h2><div className="detail-grid"><span>⚽ پست<strong>{selectedMarketListing.player.position}</strong></span><span>⭐ قدرت<strong>{selectedMarketListing.player.overall}</strong></span><span>📈 پتانسیل<strong>{selectedMarketListing.player.potential}</strong></span><span>🪙 قیمت<strong>{Number(selectedMarketListing.asking_price).toLocaleString("fa-IR")}</strong></span></div><p className="muted">فروشنده: {selectedMarketListing.seller.name}</p><button type="button" disabled={marketBusy || selectedMarketListing.seller.id === clubId} onClick={() => { void buyListing(selectedMarketListing.id); setSelectedMarketListing(null); }}>{selectedMarketListing.seller.id === clubId ? "آگهی شما" : "خرید بازیکن"}</button></section></div>}
+        {selectedMarketListing && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedMarketListing(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="market-detail-title" onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setSelectedMarketListing(null)} aria-label="بستن">×</button><h2 id="market-detail-title">{countryFlag(selectedMarketListing.player.nationality_code)} {selectedMarketListing.player.full_name}</h2><div className="detail-grid"><span>⚽ پست<strong>{selectedMarketListing.player.position}</strong></span><span>⭐ قدرت<strong>{selectedMarketListing.player.overall}</strong></span><span>📈 پتانسیل<strong>{selectedMarketListing.player.potential}</strong></span><span>🪙 رضایت‌نامه<strong>{Number(selectedMarketListing.asking_price).toLocaleString("fa-IR")}</strong></span></div><p className="muted">باشگاه مالک: {selectedMarketListing.seller.name}. مبلغ رضایت‌نامه، قیمت قطعی نیست؛ باشگاه مالک پیشنهاد را تأیید یا مبلغ جدیدی اعلام می‌کند.</p>
+          <label>نوع معامله<select value={marketOfferType} onChange={(event) => setMarketOfferType(event.target.value as "transfer"|"swap"|"loan")}><option value="transfer">انتقال قطعی با پیشنهاد مبلغ</option><option value="swap">معاوضه بازیکن</option><option value="loan">جذب قرضی</option></select></label>
+          {marketOfferType !== "swap" && <label>{marketOfferType === "loan" ? "مبلغ پیشنهادی قرض" : "مبلغ پیشنهادی"}<input type="number" min={marketOfferType === "loan" ? 0 : 1} value={marketOfferAmount} onChange={(event) => setMarketOfferAmount(event.target.value)} /></label>}
+          {marketOfferType === "swap" && <label>بازیکن پیشنهادی از باشگاه شما<select value={marketSwapPlayerId} onChange={(event) => setMarketSwapPlayerId(event.target.value)}><option value="">انتخاب بازیکن</option>{players.filter((player) => player.contract_type !== "appearance").map((player) => <option key={player.id} value={player.id}>{player.full_name} · {player.position} · {player.overall}</option>)}</select></label>}
+          {marketOfferType === "loan" && <label>مدت قرض<select value={marketLoanDays} onChange={(event) => setMarketLoanDays(Number(event.target.value))}><option value={7}>۷ روز</option><option value={14}>۱۴ روز</option><option value={30}>۳۰ روز</option></select></label>}
+          <button type="button" disabled={marketBusy || selectedMarketListing.seller.id === clubId} onClick={() => void buyListing(selectedMarketListing.id)}>{marketOfferType === "swap" ? "ارسال پیشنهاد معاوضه" : marketOfferType === "loan" ? "درخواست جذب قرضی" : "ارسال پیشنهاد خرید"}</button>
+        </section></div>}
         {session && !clubId && <p className="muted">ورود انجام شده؛ ثبت باشگاه در حال تکمیل است.</p>}
         <footer>اطلاعات ورود فقط در سرور اعتبارسنجی می‌شود.</footer>
       </section>
