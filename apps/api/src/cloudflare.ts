@@ -526,22 +526,33 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     if (entriesError) { logSupabaseError("telegram_group.league.entries", entriesError); return addCors(json({ error: "local_league_entries_load_failed" }, 500), request, allowedOrigins); }
     let standings: any[] = [];
     let results: any[] = [];
+    let upcomingMatches: any[] = [];
+    let bracket: any[] = [];
+    let topPlayers: any[] = [];
+    let rewards: any[] = [];
+    let treasury: any = null;
     if (league.competition_id) {
-      const [table, matches] = await Promise.all([
+      const [table, matches, fixtures, bracketRows, players, rewardRows, hostTreasury] = await Promise.all([
         supabase.from("competition_entries").select("club_id,points,played,wins,draws,losses,goals_for,goals_against,club:clubs(name,slug)")
           .eq("competition_id", league.competition_id).order("points", { ascending: false }).order("goals_for", { ascending: false }),
-        supabase.from("matches").select("home_club_id,away_club_id,kickoff_at,status,home_score,away_score")
-          .eq("competition_id", league.competition_id).eq("status", "completed").order("kickoff_at", { ascending: false }).limit(8),
+        supabase.from("matches").select("home_club_id,away_club_id,kickoff_at,status,home_score,away_score,competition_round,home:clubs!matches_home_club_id_fkey(name),away:clubs!matches_away_club_id_fkey(name)")
+          .eq("competition_id", league.competition_id).eq("status", "completed").order("kickoff_at", { ascending: false }).limit(12),
+        supabase.from("matches").select("home_club_id,away_club_id,kickoff_at,status,home_score,away_score,competition_round,home:clubs!matches_home_club_id_fkey(name),away:clubs!matches_away_club_id_fkey(name)")
+          .eq("competition_id", league.competition_id).in("status", ["scheduled","live"]).order("kickoff_at").limit(24),
+        supabase.from("group_local_league_bracket_slots").select("round_no,match_no,home_club_id,away_club_id,match_id,winner_club_id,resolved,kickoff_at,home:clubs!group_local_league_bracket_slots_home_club_id_fkey(name),away:clubs!group_local_league_bracket_slots_away_club_id_fkey(name),winner:clubs!group_local_league_bracket_slots_winner_club_id_fkey(name)")
+          .eq("competition_id", league.competition_id).order("round_no").order("match_no"),
+        supabase.from("group_local_league_player_stats").select("player_id,club_id,goals,appearances,rating_total,player_of_match_count,player:players(full_name,position),club:clubs(name,slug)")
+          .eq("competition_id", league.competition_id).order("goals", { ascending: false }).order("rating_total", { ascending: false }).limit(10),
+        supabase.from("group_local_league_rewards").select("reward_type,group_currency,coins,club:clubs(name,slug),player:players(full_name)")
+          .eq("competition_id", league.competition_id).order("created_at", { ascending: false }).limit(20),
+        supabase.from("group_local_league_treasuries").select("balance,total_earned").eq("telegram_chat_id", chatId).maybeSingle(),
       ]);
-      if (table.error || matches.error) {
-        if (table.error) logSupabaseError("telegram_group.league.standings", table.error);
-        if (matches.error) logSupabaseError("telegram_group.league.results", matches.error);
-        return addCors(json({ error: "local_league_results_load_failed" }, 500), request, allowedOrigins);
-      }
-      standings = table.data ?? [];
-      results = matches.data ?? [];
+      const failed = [table,matches,fixtures,bracketRows,players,rewardRows,hostTreasury].find((item:any)=>item.error);
+      if (failed) { logSupabaseError("telegram_group.league.dashboard",failed.error); return addCors(json({ error: "local_league_results_load_failed" }, 500), request, allowedOrigins); }
+      standings=table.data??[]; results=matches.data??[]; upcomingMatches=fixtures.data??[];
+      bracket=bracketRows.data??[]; topPlayers=players.data??[]; rewards=rewardRows.data??[]; treasury=hostTreasury.data??null;
     }
-    return addCors(json({ registered: true, groupTitle: group.title, league, entries: entries ?? [], standings, results }), request, allowedOrigins);
+    return addCors(json({ registered: true, groupTitle: group.title, league, entries: entries ?? [], standings, results, upcomingMatches, bracket, topPlayers, rewards, treasury }), request, allowedOrigins);
   }
 
   if (method === "POST" && path === "/internal/telegram-groups/register") {
@@ -650,12 +661,24 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       const { data: league, error: leagueError } = await supabase.from("group_local_leagues").select("telegram_chat_id,enabled,activated_by_user_id,activated_at,competition_id,format,status,registration_deadline_at,started_at,cancelled_at").eq("telegram_chat_id", chatId).maybeSingle();
       if (leagueError) return addCors(json({ error: "local_league_load_failed" }, 500), request, allowedOrigins);
       if (!league) return addCors(json({ league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: true }), request, allowedOrigins);
-      const [entries, standings] = await Promise.all([
+      const [entries, standings, upcomingMatches, recentResults, bracket, topPlayers, rewards, treasury] = await Promise.all([
         supabase.from("group_local_league_entries").select("user_id,club_id,joined_at,club:clubs(name,slug)").eq("telegram_chat_id", chatId).order("joined_at"),
         league.competition_id ? supabase.from("competition_entries").select("club_id,points,played,wins,draws,losses,goals_for,goals_against,club:clubs(name,slug)").eq("competition_id", league.competition_id).order("points", { ascending: false }).order("goals_for", { ascending: false }).order("goals_against", { ascending: true }) : Promise.resolve({ data: [], error: null }),
+        league.competition_id ? supabase.from("matches").select("id,competition_round,kickoff_at,status,home_score,away_score,home_club_id,away_club_id,home:clubs!matches_home_club_id_fkey(name),away:clubs!matches_away_club_id_fkey(name)").eq("competition_id", league.competition_id).in("status", ["scheduled","live"]).order("kickoff_at", { ascending: true }).limit(24) : Promise.resolve({ data: [], error: null }),
+        league.competition_id ? supabase.from("matches").select("id,competition_round,kickoff_at,status,home_score,away_score,home_club_id,away_club_id,home:clubs!matches_home_club_id_fkey(name),away:clubs!matches_away_club_id_fkey(name)").eq("competition_id", league.competition_id).eq("status", "completed").order("kickoff_at", { ascending: false }).limit(12) : Promise.resolve({ data: [], error: null }),
+        league.competition_id ? supabase.from("group_local_league_bracket_slots").select("round_no,match_no,home_club_id,away_club_id,match_id,winner_club_id,resolved,kickoff_at,home:clubs!group_local_league_bracket_slots_home_club_id_fkey(name),away:clubs!group_local_league_bracket_slots_away_club_id_fkey(name),winner:clubs!group_local_league_bracket_slots_winner_club_id_fkey(name)").eq("competition_id", league.competition_id).order("round_no").order("match_no") : Promise.resolve({ data: [], error: null }),
+        league.competition_id ? supabase.from("group_local_league_player_stats").select("player_id,club_id,user_id,appearances,goals,rating_total,player_of_match_count,player:players(full_name,position),club:clubs(name,slug)").eq("competition_id", league.competition_id).order("goals", { ascending: false }).order("rating_total", { ascending: false }).limit(10) : Promise.resolve({ data: [], error: null }),
+        league.competition_id ? supabase.from("group_local_league_rewards").select("id,user_id,club_id,player_id,reward_type,group_currency,coins,created_at,club:clubs(name,slug),player:players(full_name)").eq("competition_id", league.competition_id).order("created_at", { ascending: false }).limit(20) : Promise.resolve({ data: [], error: null }),
+        supabase.from("group_local_league_treasuries").select("balance,total_earned,updated_at").eq("telegram_chat_id", chatId).maybeSingle(),
       ]);
-      if (entries.error || standings.error) return addCors(json({ error: "local_league_entries_load_failed" }, 500), request, allowedOrigins);
-      return addCors(json({ league, entries: entries.data ?? [], standings: standings.data ?? [], isAdmin: permission.admin, currentUserId: userId, groupLinked: true }), request, allowedOrigins);
+      const failed = [entries,standings,upcomingMatches,recentResults,bracket,topPlayers,rewards,treasury].find((item:any) => item.error);
+      if (failed) { logSupabaseError("group.local_league.dashboard", failed.error); return addCors(json({ error: "local_league_entries_load_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({
+        league, entries: entries.data ?? [], standings: standings.data ?? [],
+        upcomingMatches: upcomingMatches.data ?? [], recentResults: recentResults.data ?? [],
+        bracket: bracket.data ?? [], topPlayers: topPlayers.data ?? [], rewards: rewards.data ?? [],
+        treasury: treasury.data ?? null, isAdmin: permission.admin, currentUserId: userId, groupLinked: true
+      }), request, allowedOrigins);
     }
     if (method === "GET" && resource === "games" && resourceId) {
       if (!await verifyGame(resourceId)) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
@@ -724,8 +747,8 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
         return addCors(json(data), request, allowedOrigins);
       }
-      if (resource === "local-league" && ["activate","join","start","disable"].includes(resourceId)) {
-        if (["activate","start","disable"].includes(resourceId) && !permission.admin) return addCors(json({ error: "telegram_group_admin_required" }, 403), request, allowedOrigins);
+      if (resource === "local-league" && ["activate","join","disable"].includes(resourceId)) {
+        if (["activate","disable"].includes(resourceId) && !permission.admin) return addCors(json({ error: "telegram_group_admin_required" }, 403), request, allowedOrigins);
         const linked = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
         if (linked.error || !linked.data) return addCors(json({ error: "telegram_group_not_linked" }, linked.error ? 500 : 404), request, allowedOrigins);
         if (resourceId === "activate") {
@@ -763,7 +786,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
           if (error) return addCors(json({ error: error.message }, error.code === "P0002" ? 404 : 409), request, allowedOrigins);
           return addCors(json({ started: true, competitionId: data }), request, allowedOrigins);
         }
-        const { data, error } = await supabase.from("group_local_leagues").update({ enabled: false }).eq("telegram_chat_id", chatId).is("competition_id", null).select("telegram_chat_id,enabled,competition_id").maybeSingle();
+        const { data, error } = await supabase.from("group_local_leagues").update({ enabled: false, status: "cancelled", cancelled_at: new Date().toISOString() }).eq("telegram_chat_id", chatId).eq("status", "registration").is("competition_id", null).select("telegram_chat_id,enabled,competition_id,status").maybeSingle();
         if (error || !data) return addCors(json({ error: "local_league_already_started_or_not_configured" }, 409), request, allowedOrigins);
         return addCors(json({ league: data }), request, allowedOrigins);
       }
@@ -1181,6 +1204,24 @@ async function runLeagueScheduler(): Promise<void> {
   const { data: localLeagueData, error: localLeagueError } = await supabase.rpc("process_group_local_league_tick");
   if (localLeagueError) throw new Error(`local_league_scheduler_tick_failed: ${localLeagueError.message}`);
   console.log("[local-league-scheduler] tick completed", localLeagueData);
+  if (botToken && Array.isArray(localLeagueData?.startedCompetitionIds)) {
+    for (const competitionId of localLeagueData.startedCompetitionIds as string[]) {
+      const { data: localLeague } = await supabase.from("group_local_leagues")
+        .select("telegram_chat_id,format,competition:competitions(name)").eq("competition_id", competitionId).maybeSingle();
+      if (!localLeague) continue;
+      const groupId = localLeague.telegram_chat_id;
+      const botInfo = await fetch("https://api.telegram.org/bot" + botToken + "/getMe").then((r) => r.json()).catch(() => null) as { ok?: boolean; result?: { username?: string } } | null;
+      const joinUrl = botInfo?.result?.username ? "https://t.me/" + botInfo.result.username + "?start=" + encodeURIComponent("league_" + groupId) : null;
+      await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chat_id: groupId,
+          text: "🏁 لیگ محلی آغاز شد!\nنوع: " + (localLeague.format === "knockout" ? "حذفی" : "دوره‌ای") + "\nمسابقات طبق برنامه از ساعت ۲۳:۰۰ برگزار می‌شوند.\nاکنون جدول، برنامه و نتایج در بخش لیگ محلی قابل مشاهده است.",
+          reply_markup: joinUrl ? { inline_keyboard: [[{ text: "🏆 مشاهده لیگ و برنامه مسابقات", url: joinUrl }]] } : undefined
+        })
+      }).catch((notifyError) => console.error("[local-league] start notification failed", notifyError));
+    }
+  }
   if (botToken) {
     await deliverTelegramOutbox(supabase, botToken, "pyramid_league_notification_outbox", "claim_pyramid_league_notifications");
     await deliverTelegramOutbox(supabase, botToken, "telegram_notification_outbox", "claim_telegram_notifications");
