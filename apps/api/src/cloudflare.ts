@@ -1695,7 +1695,7 @@ async function runLeagueScheduler(): Promise<void> {
     const ids = rows.map((row) => row.game_id);
     const [participants, metadata] = await Promise.all([
       ids.length ? supabase.from("group_game_participants").select("game_id,user_id,score").in("game_id", ids) : { data: [], error: null },
-      ids.length ? supabase.from("group_games").select("id,settings,state").in("id", ids) : { data: [], error: null },
+      ids.length ? supabase.from("group_games").select("id,settings,state,updated_at").in("id", ids) : { data: [], error: null },
     ]);
     if (participants.error || metadata.error) {
       for (const row of rows) await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
@@ -1740,7 +1740,8 @@ async function runLeagueScheduler(): Promise<void> {
           : [];
       const messageId = Number(settings.telegramMessageId);
       const renderedAt = Date.parse(String(settings.telegramMessageUpdatedAt ?? ""));
-      const recentlyRenderedByBot = Number.isFinite(renderedAt) && Date.now() - renderedAt < 90_000;
+      const gameUpdatedAt = Date.parse(String(meta?.updated_at ?? ""));
+      const recentlyRenderedByBot = Number.isFinite(renderedAt) && Number.isFinite(gameUpdatedAt) && renderedAt >= gameUpdatedAt - 1_500;
       const markup = buttons.length ? { reply_markup: { inline_keyboard: buttons } } : { reply_markup: { inline_keyboard: [] } };
       try {
         if (!recentlyRenderedByBot) {
