@@ -22,7 +22,7 @@ type AuthResult = {
 };
 type MarketListing = { id: string; asking_price: number; listed_at: string; player: { id: string; full_name: string; position: string; overall: number; potential: number; nationality_code: string | null }; seller: { id: string; name: string; slug: string } };
 type FreeAgentPlayer = { id: string; full_name: string; nationality_code: string | null; position: string; overall: number; potential: number; ordinary_tier: string | null; per_match_wage: number };
-type StaffMarketListing = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number };
+type StaffMarketListing = { id: string; full_name: string; staff_role: string; staff_tier: "ordinary" | "professional" | "legendary"; specialty: string | null; skill: number; weekly_wage: number; signing_fee: number; effect_profile: Record<string, number>; required_club_level: number };
 type TransferOffer = { id: string; listing_id: string; player_id: string; buyer_club_id: string; seller_club_id: string; offer_type: "transfer" | "swap" | "loan"; offer_amount: number; counter_amount: number | null; loan_days: number | null; status: string; player: { full_name: string; position: string; overall: number } | null; buyer: { name: string } | null; seller: { name: string } | null; swap_player?: { full_name: string } | null };
 type OwnListing = { id: string; player_id: string; asking_price: number; status: string };
 type ClubMatch = { id: string; competition_id: string | null; home_club_id: string; away_club_id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; competition: { name: string; competition_type: string; season: number } | null };
@@ -43,7 +43,7 @@ type AcademyProspect = { id: string; full_name: string; birth_date: string; nati
 type AcademyConfig = { enabled: boolean; academy_level: number; capacity: number; last_intake_month: string | null };
 type AcademyOffer = { id: string; prospect_id: string; offer_type: "sale" | "loan"; asking_price: number; loan_days: number | null; player: { id: string; full_name: string; position: string; current_rating: number; potential: number; nationality_code: string | null } | null; seller: { id: string; name: string; slug: string } | null };
 type AcademyLoan = { id: string; prospect_id: string; lender_club_id: string; borrower_club_id: string; ends_at: string; status: string; player: { id: string; full_name: string; position: string; current_rating: number; potential: number } | null };
-type ShopItem = { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; max_level: number; effect_profile: Record<string, number> };
+type ShopItem = { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; max_level: number; effect_profile: Record<string, number>; required_club_level: number; upgrade_level_step: number };
 type ShopPack = { pack_key: "epic" | "legendary" | "iconic"; title: string; price: number; active: boolean };
 type ShopFacility = { facility_key: string; level: number };
 type ShopInventory = { item_key: string; quantity: number };
@@ -73,6 +73,41 @@ function countryFlag(code?: string | null): string {
 }
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+
+
+const staffTierRequirement = (tier: string) => tier === "legendary" ? 5 : tier === "professional" ? 3 : 1;
+const staffTierMultiplier = (tier: string) => tier === "legendary" ? 30 : tier === "professional" ? 8 : 2;
+const staffNextTier = (tier: string): "professional" | "legendary" | null =>
+  tier === "ordinary" ? "professional" : tier === "professional" ? "legendary" : null;
+
+const shopEffectLabels: Record<string,string> = {
+  training_growth: "افزایش رشد تمرین روزانه", player_growth: "افزایش رشد بازیکنان",
+  fitness_recovery: "بازیابی آمادگی روزانه", recovery: "بهبود ریکاوری",
+  injury_recovery: "بهبود بازگشت از مصدومیت", injury_risk_reduction: "کاهش ریسک مصدومیت",
+  stamina: "افزایش استقامت", morale: "افزایش روحیه", match_tactics: "تقویت تاکتیک در مسابقه",
+  commercial_income: "افزایش درآمد تجاری", match_income: "افزایش درآمد مسابقه",
+  reputation: "افزایش اعتبار باشگاه", academy_quality: "افزایش کیفیت استعدادهای آکادمی",
+  academy_capacity: "افزایش ظرفیت آکادمی", training_sessions: "جلسه تمرین اضافه",
+  fitness_restore: "بازیابی آمادگی بازیکن", scouting_report: "گزارش استعدادیابی",
+  transfer_fee_discount: "تخفیف هزینه انتقال", scouting_quality: "کیفیت استعدادیابی",
+};
+
+function shopEffectsText(profile: Record<string, number> | null | undefined, multiplier = 1): string {
+  const entries = Object.entries(profile ?? {});
+  if (!entries.length) return "اثر مشخصی ثبت نشده است.";
+  return entries.map(([key, raw]) => {
+    const value = Number(raw) * multiplier;
+    const percentKeys = ["training_growth","player_growth","fitness_recovery","recovery","injury_recovery","injury_risk_reduction","stamina","match_tactics","commercial_income","match_income","reputation","academy_quality","transfer_fee_discount","scouting_quality"];
+    const shown = percentKeys.includes(key) && Math.abs(value) <= 1
+      ? Math.round(value * 100) + "٪"
+      : key === "academy_capacity" ? "+" + value + " نفر"
+      : key === "training_sessions" ? value + " جلسه"
+      : key === "fitness_restore" ? "+" + value + " آمادگی"
+      : key === "scouting_report" ? value + " گزارش"
+      : "+" + value;
+    return (shopEffectLabels[key] ?? key) + ": " + shown;
+  }).join(" · ");
+}
 
 export default function HomePage() {
   const [clubName, setClubName] = useState("");
@@ -149,6 +184,9 @@ export default function HomePage() {
   const [shopFacilities, setShopFacilities] = useState<ShopFacility[]>([]);
   const [shopInventory, setShopInventory] = useState<ShopInventory[]>([]);
   const [shopBalance, setShopBalance] = useState(0);
+  const [shopClubLevel, setShopClubLevel] = useState(1);
+  const [shopReputation, setShopReputation] = useState(0);
+  const [equipmentPlayerIds, setEquipmentPlayerIds] = useState<Record<string,string>>({});
   const [shopBusy, setShopBusy] = useState(false);
   const [shopSubTab, setShopSubTab] = useState("facilities");
   const [shopStatus, setShopStatus] = useState("");
@@ -680,7 +718,9 @@ export default function HomePage() {
         body: JSON.stringify({ listingId }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه برای هزینه جذب کافی نیست." : body.error ?? "جذب عضو کادر ناموفق بود.");
+      if (!response.ok) throw new Error(body.error === "insufficient_funds" ? "موجودی باشگاه برای هزینه جذب کافی نیست."
+        : body.error === "staff_club_level_required" ? "برای جذب این سطح از کادر، سطح باشگاه باید حداقل " + body.requiredClubLevel + " باشد."
+        : body.error ?? "جذب عضو کادر ناموفق بود.");
       await Promise.all([loadStaff(session.accessToken), loadStaffMarket(session.accessToken), refreshClubProfile()]);
       setStaffStatus("عضو کادر فنی با پرداخت هزینه جذب و عقد قرارداد به باشگاه پیوست.");
     } catch (error) { setStaffStatus(error instanceof Error ? error.message : "جذب عضو کادر ناموفق بود."); }
@@ -787,6 +827,8 @@ export default function HomePage() {
     setShopFacilities(body.facilities as ShopFacility[]);
     setShopInventory(body.inventory as ShopInventory[]);
     setShopBalance(Number(body.balance ?? 0));
+    setShopClubLevel(Number(body.clubLevel ?? clubProfile?.level ?? 1));
+    setShopReputation(Number(body.reputation ?? clubProfile?.reputation ?? 0));
   }
 
   async function purchaseShopItem(itemKey: string) {
@@ -800,11 +842,46 @@ export default function HomePage() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error === "shop_insufficient_funds" ? "موجودی باشگاه کافی نیست."
         : body.error === "shop_facility_max_level" ? "این امکان به بالاترین سطح رسیده است."
+        : body.error === "shop_club_level_required" ? "برای ساخت یا ارتقای این مورد، سطح باشگاه باید حداقل " + body.requiredClubLevel + " باشد."
         : body.error ?? "خرید از فروشگاه ناموفق بود.");
       await Promise.all([loadShop(session.accessToken), refreshClubProfile()]);
       setShopStatus("خرید با موفقیت انجام شد و به امکانات باشگاه اضافه شد.");
     } catch (error) { setShopStatus(error instanceof Error ? error.message : "خرید ناموفق بود."); }
     finally { setShopBusy(false); }
+  }
+
+
+  async function useShopItem(itemKey: string, playerId?: string) {
+    if (!session) return;
+    setShopBusy(true); setShopStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/shop/use`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ itemKey, playerId: playerId ?? null, idempotencyKey: crypto.randomUUID() }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "shop_item_empty" ? "از این قلم موجودی باقی نمانده است."
+        : body.error === "shop_player_required" ? "ابتدا بازیکن موردنظر را انتخاب کن."
+        : body.error === "shop_training_player_maxed_or_missing" ? "این بازیکن دیگر امکان رشد تمرینی ندارد."
+        : body.error === "shop_player_not_recoverable" ? "آمادگی این بازیکن کامل است."
+        : body.error === "shop_player_morale_max" ? "روحیه این بازیکن در بالاترین حد است."
+        : body.error === "shop_scouting_pool_empty" ? "در حال حاضر بازیکن آزادی برای گزارش استعدادیابی وجود ندارد."
+        : body.error ?? "استفاده از قلم ناموفق بود.");
+      const result = body.result ?? {};
+      await Promise.all([loadShop(session.accessToken), loadPlayers(session.accessToken), refreshClubProfile()]);
+      if (result.report) {
+        setShopStatus("گزارش استعدادیابی: " + result.report.full_name + " · پست " + result.report.position + " · قدرت " + result.report.overall + " · استعداد " + result.report.potential + ".");
+      } else if (result.player) {
+        setShopStatus("اثر " + itemKey + " برای " + result.player.full_name + " اعمال شد.");
+      } else {
+        setShopStatus("اثر " + itemKey + " برای عملیات بعدی باشگاه فعال شد.");
+      }
+    } catch (error) {
+      setShopStatus(error instanceof Error ? error.message : "استفاده از قلم ناموفق بود.");
+    } finally {
+      setShopBusy(false);
+    }
   }
 
   async function openPlayerPack(packKey: ShopPack["pack_key"]) {
@@ -831,6 +908,31 @@ export default function HomePage() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "بارگذاری کادر فنی ناموفق بود.");
     setStaff(body.staff as StaffMember[]);
+  }
+
+
+  async function upgradeStaff(staffId: string) {
+    if (!session) return;
+    setStaffBusy(true); setStaffStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/staff/upgrade`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ staffId, idempotencyKey: crypto.randomUUID() }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error === "staff_club_level_required"
+        ? "برای این ارتقا، سطح باشگاه باید حداقل " + body.requiredClubLevel + " باشد."
+        : body.error === "staff_insufficient_funds" ? "موجودی باشگاه برای ارتقای این عضو کافی نیست."
+        : body.error === "staff_max_tier" ? "این عضو به بالاترین سطح رسیده است."
+        : body.error ?? "ارتقای عضو کادر ناموفق بود.");
+      await Promise.all([loadStaff(session.accessToken), refreshClubProfile()]);
+      setStaffStatus("سطح عضو کادر ارتقا یافت و اثر تخصصی او افزایش پیدا کرد.");
+    } catch (error) {
+      setStaffStatus(error instanceof Error ? error.message : "ارتقای عضو کادر ناموفق بود.");
+    } finally {
+      setStaffBusy(false);
+    }
   }
 
   async function releaseStaff(staffId: string) {
@@ -1287,54 +1389,108 @@ export default function HomePage() {
               <p className="muted">سرمربی، مربی، پزشک، بدنساز، مدیر فنی و مدیر نقل‌وانتقالات مانند بازیکن از بازار جذب می‌شوند. هیچ عضوی بدون پرداخت هزینه جذب و عقد قرارداد به باشگاه اضافه نمی‌شود.</p>
               <h3>کادر فعلی باشگاه</h3>
               {staff.length === 0 ? <p className="muted">کادر فنی هنوز عضوی ندارد.</p> : <div className="prospects">
-                {staff.map((member) => <article className="prospect" key={member.id}>
-                  <div><strong>{member.full_name}</strong><p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[member.staff_role] ?? member.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[member.staff_tier]} · مهارت {member.skill}</p><small>هزینه جذب {Number(member.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(member.weekly_wage).toLocaleString("fa-IR")} · {member.released_at ? "فسخ‌شده" : `قرارداد تا ${member.contract_until ?? "نامشخص"}`}</small></div>
-                  {!member.released_at && <button type="button" disabled={staffBusy} onClick={() => releaseStaff(member.id)}>فسخ قرارداد</button>}
-                </article>)}
+                {staff.map((member) => {
+                  const nextTier = staffNextTier(member.staff_tier);
+                  const requiredLevel = nextTier ? staffTierRequirement(nextTier) : 100;
+                  const upgradeCost = nextTier ? Number(member.weekly_wage) * (staffTierMultiplier(nextTier) - staffTierMultiplier(member.staff_tier)) : 0;
+                  return <article className="prospect" key={member.id}>
+                    <div>
+                      <strong>{member.full_name}</strong>
+                      <p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[member.staff_role] ?? member.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[member.staff_tier]} · مهارت {member.skill}</p>
+                      <small>هزینه جذب {Number(member.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(member.weekly_wage).toLocaleString("fa-IR")} · {member.released_at ? "فسخ‌شده" : `قرارداد تا ${member.contract_until ?? "نامشخص"}`}</small>
+                      <details><summary>جزئیات اثر تخصصی</summary><p>{shopEffectsText(member.effect_profile)}</p></details>
+                      {nextTier && <small>ارتقا به {nextTier === "professional" ? "حرفه‌ای" : "افسانه‌ای"} · نیازمند سطح باشگاه {requiredLevel} · هزینه ارتقا {upgradeCost.toLocaleString("fa-IR")} سکه</small>}
+                    </div>
+                    <div className="button-stack">
+                      {!member.released_at && nextTier && <button type="button" disabled={staffBusy || shopClubLevel < requiredLevel} onClick={() => upgradeStaff(member.id)}>ارتقا</button>}
+                      {!member.released_at && <button type="button" disabled={staffBusy} onClick={() => releaseStaff(member.id)}>فسخ قرارداد</button>}
+                    </div>
+                  </article>;
+                })}
               </div>}
               <h3>اعضای آزاد کادر برای جذب</h3>
               {staffMarket.length === 0 ? <p className="muted">در حال حاضر گزینه‌ای برای جذب وجود ندارد.</p> : <div className="prospects">
-                {staffMarket.map((candidate) => <article className="prospect" key={candidate.id}>
-                  <div><strong>{candidate.full_name}</strong><p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[candidate.staff_role] ?? candidate.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[candidate.staff_tier]} · مهارت {candidate.skill}</p><small>هزینه جذب: {Number(candidate.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(candidate.weekly_wage).toLocaleString("fa-IR")}</small></div>
-                  <button type="button" disabled={staffBusy} onClick={() => signStaffMarketListing(candidate.id)}>جذب و عقد قرارداد</button>
-                </article>)}
+                {staffMarket.map((candidate) => {
+                  const requiredLevel = candidate.required_club_level ?? staffTierRequirement(candidate.staff_tier);
+                  const locked = shopClubLevel < requiredLevel;
+                  return <article className="prospect" key={candidate.id}>
+                    <div>
+                      <strong>{candidate.full_name}</strong>
+                      <p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[candidate.staff_role] ?? candidate.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[candidate.staff_tier]} · مهارت {candidate.skill}</p>
+                      <small>هزینه جذب: {Number(candidate.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(candidate.weekly_wage).toLocaleString("fa-IR")} · پیش‌نیاز سطح باشگاه: {requiredLevel}</small>
+                      <details><summary>جزئیات اثر و شرایط جذب</summary><p>{shopEffectsText(candidate.effect_profile)}</p><p>برای جذب این سطح، باشگاه باید به سطح {requiredLevel} رسیده باشد.</p></details>
+                    </div>
+                    <button type="button" disabled={staffBusy || locked} onClick={() => signStaffMarketListing(candidate.id)}>{locked ? "قفل تا سطح " + requiredLevel : "جذب و عقد قرارداد"}</button>
+                  </article>;
+                })}
               </div>}
-              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
+              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
             </section>
             <section hidden={activeTab !== "shop"} className="academy" aria-labelledby="shop-heading">
               <h2 id="shop-heading">🏪 فروشگاه باشگاه</h2>
-              <div className="club-topline"><div><span className="club-level">خرید و ارتقای امکانات</span><h3>توسعه باشگاه</h3><p>امکانات دائمی و تجهیزات مصرفی</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی قابل خرید</small></div></div>
+              <div className="club-topline"><div><span className="club-level">خرید و ارتقای امکانات</span><h3>توسعه باشگاه</h3><p>سطح باشگاه {shopClubLevel} · اعتبار {shopReputation % 100}/100 تا سطح بعدی؛ هر ۱۰۰ اعتبار یک سطح</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی قابل خرید</small></div></div>
               <nav className="section-subnav" aria-label="دسته‌های فروشگاه">
                 <button type="button" className={shopSubTab === "facilities" ? "active" : ""} onClick={() => setShopSubTab("facilities")}>🏟️ امکانات</button>
                 <button type="button" className={shopSubTab === "equipment" ? "active" : ""} onClick={() => setShopSubTab("equipment")}>🎒 تجهیزات</button>
                 <button type="button" className={shopSubTab === "packs" ? "active" : ""} onClick={() => setShopSubTab("packs")}>🎁 بسته‌ها</button>
               </nav>
               <div hidden={shopSubTab !== "facilities"}>
-              <h3>🏟️ امکانات باشگاه</h3>
-              <div className="prospects compact-list">
-                {shopCatalog.filter((item) => item.category === "facility").map((item) => {
-                  const level = shopFacilities.find((facility) => facility.facility_key === item.item_key)?.level ?? 0;
-                  const cost = item.base_price * (level + 1);
-                  return <article className="prospect compact-player" key={item.item_key}>
-                    <div className="player-summary"><strong>{item.title} · سطح {level}/{item.max_level}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {cost.toLocaleString("fa-IR")}</b><b>📈 ارتقا دائمی</b></span></div>
-                    <button type="button" disabled={shopBusy || level >= item.max_level || shopBalance < cost} onClick={() => purchaseShopItem(item.item_key)}>{level ? "ارتقا" : "ساخت"}</button>
-                  </article>;
-                })}
-              </div>
+                <h3>🏟️ امکانات باشگاه</h3>
+                <div className="prospects compact-list">
+                  {shopCatalog.filter((item) => item.category === "facility").map((item) => {
+                    const level = shopFacilities.find((facility) => facility.facility_key === item.item_key)?.level ?? 0;
+                    const cost = item.base_price * (level + 1);
+                    const requiredLevel = item.required_club_level + level * item.upgrade_level_step;
+                    const locked = shopClubLevel < requiredLevel;
+                    return <article className="prospect compact-player" key={item.item_key}>
+                      <div className="player-summary">
+                        <strong>{item.title} · سطح {level}/{item.max_level}</strong>
+                        <small>{item.description}</small>
+                        <span className="player-stats"><b>🪙 {cost.toLocaleString("fa-IR")}</b><b>📈 ارتقا دائمی</b></span>
+                        <details><summary>جزئیات اثر، هزینه و پیش‌نیاز هر سطح</summary>
+                          <ul>{Array.from({ length: item.max_level }, (_, index) => {
+                            const targetLevel = index + 1;
+                            const required = item.required_club_level + index * item.upgrade_level_step;
+                            return <li key={targetLevel}>سطح {targetLevel}: نیاز باشگاه {required} · هزینه {Number(item.base_price * targetLevel).toLocaleString("fa-IR")} سکه · {shopEffectsText(item.effect_profile, targetLevel)}</li>;
+                          })}</ul>
+                        </details>
+                        {locked && <small>برای ارتقای بعدی، سطح باشگاه باید به {requiredLevel} برسد.</small>}
+                      </div>
+                      <button type="button" disabled={shopBusy || level >= item.max_level || shopBalance < cost || locked} onClick={() => purchaseShopItem(item.item_key)}>{level ? "ارتقا" : locked ? "قفل تا سطح " + requiredLevel : "ساخت"}</button>
+                    </article>;
+                  })}
+                </div>
               </div>
               <div hidden={shopSubTab !== "equipment"}>
-              <h3>🎒 تجهیزات و اقلام</h3>
-              <div className="prospects compact-list">
-                {shopCatalog.filter((item) => item.category === "equipment").map((item) => {
-                  const quantity = shopInventory.find((entry) => entry.item_key === item.item_key)?.quantity ?? 0;
-                  return <article className="prospect compact-player" key={item.item_key}>
-                    <div className="player-summary"><strong>{item.title} · موجودی {quantity}</strong><small>{item.description}</small><span className="player-stats"><b>🪙 {item.base_price.toLocaleString("fa-IR")}</b></span></div>
-                    <button type="button" disabled={shopBusy || shopBalance < item.base_price} onClick={() => purchaseShopItem(item.item_key)}>خرید</button>
-                  </article>;
-                })}
+                <h3>🎒 تجهیزات و اقلام</h3>
+                <div className="prospects compact-list">
+                  {shopCatalog.filter((item) => item.category === "equipment").map((item) => {
+                    const quantity = shopInventory.find((entry) => entry.item_key === item.item_key)?.quantity ?? 0;
+                    const requiredLevel = item.required_club_level;
+                    const locked = shopClubLevel < requiredLevel;
+                    const needsPlayer = ["training_equipment","medical_supplies","nutrition_pack","recovery_kit","travel_kit"].includes(item.item_key);
+                    const selectedPlayerId = equipmentPlayerIds[item.item_key] ?? players[0]?.id ?? "";
+                    return <article className="prospect compact-player" key={item.item_key}>
+                      <div className="player-summary">
+                        <strong>{item.title} · موجودی {quantity}</strong>
+                        <small>{item.description}</small>
+                        <span className="player-stats"><b>🪙 {item.base_price.toLocaleString("fa-IR")}</b><b>پیش‌نیاز سطح {requiredLevel}</b></span>
+                        <details><summary>جزئیات اثر و نحوه استفاده</summary><p>{shopEffectsText(item.effect_profile)}</p><p>این قلم پس از خرید در موجودی ذخیره می‌شود و اثر آن هنگام استفاده اعمال می‌شود.</p></details>
+                        {needsPlayer && <select aria-label={"بازیکن برای استفاده از " + item.title} value={selectedPlayerId} onChange={(event) => setEquipmentPlayerIds((current) => ({ ...current, [item.item_key]: event.target.value }))}>
+                          <option value="">انتخاب بازیکن</option>
+                          {players.map((player) => <option key={player.id} value={player.id}>{player.full_name} · قدرت {player.overall} · آمادگی {player.fitness}</option>)}
+                        </select>}
+                        {locked && <small>برای خرید، سطح باشگاه باید حداقل {requiredLevel} باشد.</small>}
+                      </div>
+                      <div className="button-stack">
+                        <button type="button" disabled={shopBusy || locked || shopBalance < item.base_price} onClick={() => purchaseShopItem(item.item_key)}>{locked ? "قفل تا سطح " + requiredLevel : "خرید"}</button>
+                        {quantity > 0 && <button type="button" disabled={shopBusy || (needsPlayer && !selectedPlayerId)} onClick={() => useShopItem(item.item_key, needsPlayer ? selectedPlayerId : undefined)}>استفاده</button>}
+                      </div>
+                    </article>;
+                  })}
+                </div>
               </div>
-              </div>
-              <div hidden={shopSubTab !== "packs"}>
+              <div hidden={shopSubTab !== "packs"}>              <div hidden={shopSubTab !== "packs"}>
               <h3>🎁 بسته‌های بازیکن ویژه</h3>
               {shopPacks.length === 0 ? <p className="muted">بسته ویژه‌ای در حال حاضر برای فروش فعال نشده است.</p> : <div className="prospects compact-list">
                 {shopPacks.map((pack) => <article className="prospect compact-player" key={pack.pack_key}>
