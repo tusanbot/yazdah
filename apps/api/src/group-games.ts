@@ -116,6 +116,32 @@ async function verifyGameGroup(supabase: SupabaseClient, gameId: string, chatId:
   return data ? "ok" as const : "missing" as const;
 }
 
+async function notifyLocalLeagueGroup(
+  botToken: string | undefined,
+  chatId: number,
+  text: string,
+  canJoin = false,
+): Promise<void> {
+  if (!botToken) return;
+  const inlineKeyboard = canJoin
+    ? [[{ text: "⚽ ثبت‌نام باشگاه من", callback_data: "local_league_join" }],
+       [{ text: "🏆 مشاهده وضعیت لیگ", callback_data: "local_league_open" }]]
+    : [[{ text: "🏆 مشاهده وضعیت لیگ", callback_data: "local_league_open" }]];
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text, reply_markup: { inline_keyboard: inlineKeyboard }, disable_web_page_preview: true }),
+    });
+    const body = await response.json().catch(() => ({})) as { ok?: boolean; description?: string };
+    if (!response.ok || !body.ok) {
+      console.warn("[local-league] group notification failed", { chatId, status: response.status, description: body.description });
+    }
+  } catch (error) {
+    console.warn("[local-league] group notification threw", { chatId, error });
+  }
+}
+
 export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies) {
   const { supabase, readSession, botInternalSecret, botToken } = deps;
 
@@ -566,6 +592,15 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       request.log.error({ err: error }, "local league activation failed");
       return reply.code(500).send({ error: "local_league_activate_failed" });
     }
+    const { count } = await supabase.from("group_local_league_entries")
+      .select("club_id", { count: "exact", head: true }).eq("telegram_chat_id", chatId);
+    const leagueData = data && typeof data === "object" ? data as Record<string, unknown> : {};
+    const deadline = typeof leagueData.registration_deadline_at === "string"
+      ? new Date(leagueData.registration_deadline_at).toLocaleString("fa-IR") : "۲۴ ساعت آینده";
+    const format = leagueData.format === "knockout" ? "حذفی" : "دوره‌ای";
+    await notifyLocalLeagueGroup(botToken, chatId,
+      `🏆 لیگ محلی ${format} ایجاد شد.\nثبت‌نام باشگاه‌ها فعال است.\nتعداد ثبت‌نام: ${count ?? 0} · حداقل لازم: ۴ باشگاه\nپایان مهلت: ${deadline}\n\nاعضا می‌توانند مستقیماً از همین پیام ثبت‌نام کنند.`,
+      true);
     return { league: data };
   });
 
@@ -600,6 +635,13 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       request.log.error({ err: error }, "local league join failed");
       return reply.code(500).send({ error: "local_league_join_failed" });
     }
+    const [{ count }, clubResult] = await Promise.all([
+      supabase.from("group_local_league_entries").select("club_id", { count: "exact", head: true }).eq("telegram_chat_id", chatId),
+      supabase.from("clubs").select("name").eq("id", membership.club_id).maybeSingle(),
+    ]);
+    await notifyLocalLeagueGroup(botToken, chatId,
+      `✅ ${clubResult.data?.name ?? "یک باشگاه"} به لیگ محلی پیوست.\nتعداد ثبت‌نام‌ها: ${count ?? 0} · حداقل لازم: ۴ باشگاه\nثبت‌نام از طریق گروه و مینی‌اپ همگام است.`,
+      true);
     return data;
   });
 
@@ -622,6 +664,8 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       request.log.error({ err: error }, "local league start failed");
       return reply.code(500).send({ error: "local_league_start_failed" });
     }
+    await notifyLocalLeagueGroup(botToken, chatId,
+      "🏁 لیگ محلی این گروه آغاز شد. برنامه مسابقات، جدول و نتایج در منوی لیگ محلی در دسترس است.");
     return { started: true, competitionId: data };
   });
 
@@ -642,6 +686,8 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       .select("telegram_chat_id,enabled,competition_id").maybeSingle();
     if (error) return reply.code(500).send({ error: "local_league_disable_failed" });
     if (!data) return reply.code(409).send({ error: "local_league_already_started_or_not_configured" });
+    await notifyLocalLeagueGroup(botToken, chatId,
+      "⏸ ثبت‌نام لیگ محلی این گروه توسط مدیر غیرفعال شد. برای مشاهده آخرین وضعیت از دکمه زیر استفاده کن.");
     return { league: data };
   });
 
