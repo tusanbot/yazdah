@@ -251,6 +251,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         telegram_group_admin_required: "فقط مدیران گروه می‌توانند لیگ محلی را فعال، آغاز یا غیرفعال کنند.",
         telegram_group_not_linked: "گروه با اضافه‌شدن ربات یا اجرای /start در گروه به‌صورت خودکار ثبت می‌شود.",
         local_league_already_joined: "باشگاه شما قبلاً در لیگ محلی ثبت‌نام کرده است.",
+        local_league_club_already_joined: "این باشگاه قبلاً در لیگ محلی ثبت‌نام شده است.",
         local_league_registration_closed: "ثبت‌نام لیگ محلی بسته شده یا لیگ آغاز شده است.",
         local_league_needs_four_clubs: "برای آغاز لیگ، دست‌کم چهار باشگاه باید ثبت‌نام کنند.",
         local_league_already_started: "لیگ محلی قبلاً آغاز شده است.",
