@@ -315,7 +315,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
-    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join",
+    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join", "POST /internal/telegram-groups/games/manage",
     "GET /internal/telegram-groups/shop", "POST /internal/telegram-groups/shop/purchase", "POST /internal/telegram-groups/shop/open-pack",
   ]);
   if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/")) return null;
@@ -450,10 +450,21 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
   if (method === "GET" && path === "/internal/telegram-groups/games") {
     const supplied = request.headers.get("x-bot-internal-secret") ?? "";
     if (!internalSecret || !sameSecret(supplied, internalSecret)) return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
-    const chatId = Number(new URL(request.url).searchParams.get("chatId"));
-    if (!Number.isSafeInteger(chatId)) return addCors(json({ error: "telegram_chat_id_invalid" }, 400), request, allowedOrigins);
+    const search = new URL(request.url).searchParams;
+    const chatId = Number(search.get("chatId"));
+    const telegramUserId = Number(search.get("telegramUserId"));
+    if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(telegramUserId)) return addCors(json({ error: "telegram_chat_id_invalid" }, 400), request, allowedOrigins);
+    if (!botToken) return addCors(json({ error: "telegram_membership_check_unavailable" }, 503), request, allowedOrigins);
+    const memberResponse = await fetch(`https://api.telegram.org/bot${botToken}/getChatMember`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, user_id: telegramUserId }),
+    });
+    const memberBody = await memberResponse.json().catch(() => ({})) as { ok?: boolean; result?: { status?: string } };
+    if (!memberResponse.ok || !memberBody.ok || !["creator","administrator","member"].includes(memberBody.result?.status ?? "")) {
+      return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
+    }
+    const { data: user } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
     const { data, error } = await supabase.from("group_games")
-      .select("id,game_type,title,entry_fee,prize_pool,max_participants,status,current_round,created_at")
+      .select("id,game_type,title,entry_fee,prize_pool,max_participants,status,current_round,created_at,created_by_user_id")
       .eq("telegram_chat_id", chatId).in("status", ["open", "active"]).order("created_at", { ascending: false }).limit(12);
     if (error) { logSupabaseError("telegram_group.games.list", error); return addCors(json({ error: "group_games_load_failed" }, 500), request, allowedOrigins); }
     const ids = (data ?? []).map((game: any) => game.id);
@@ -466,7 +477,44 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         return result;
       }, {});
     }
-    return addCors(json({ games: (data ?? []).map((game: any) => ({ ...game, participant_count: counts[game.id] ?? 0 })) }), request, allowedOrigins);
+    return addCors(json({ games: (data ?? []).map((game: any) => ({
+      ...game, participant_count: counts[game.id] ?? 0, isCreator: Boolean(user && game.created_by_user_id === user.id),
+    })) }), request, allowedOrigins);
+  }
+
+  if (method === "POST" && path === "/internal/telegram-groups/games/manage") {
+    const supplied = request.headers.get("x-bot-internal-secret") ?? "";
+    if (!internalSecret || !sameSecret(supplied, internalSecret)) return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
+    let payload: unknown;
+    try { payload = await request.json(); } catch { return addCors(json({ error: "group_game_manage_input_invalid" }, 400), request, allowedOrigins); }
+    if (!isRecord(payload) || !Number.isSafeInteger(payload.telegramChatId) || !Number.isSafeInteger(payload.telegramUserId) ||
+        typeof payload.gameId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.gameId) ||
+        !["start","cancel"].includes(String(payload.action))) return addCors(json({ error: "group_game_manage_input_invalid" }, 400), request, allowedOrigins);
+    const chatId = payload.telegramChatId as number;
+    const telegramUserId = payload.telegramUserId as number;
+    if (!botToken) return addCors(json({ error: "telegram_membership_check_unavailable" }, 503), request, allowedOrigins);
+    const memberResponse = await fetch(`https://api.telegram.org/bot${botToken}/getChatMember`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, user_id: telegramUserId }),
+    });
+    const memberBody = await memberResponse.json().catch(() => ({})) as { ok?: boolean; result?: { status?: string } };
+    if (!memberResponse.ok || !memberBody.ok || !["creator","administrator","member"].includes(memberBody.result?.status ?? "")) {
+      return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
+    }
+    const { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
+    if (userError) { logSupabaseError("telegram_group.games.manage.user", userError); return addCors(json({ error: "telegram_user_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!user) return addCors(json({ error: "telegram_user_not_registered" }, 404), request, allowedOrigins);
+    const { data: game, error: gameError } = await supabase.from("group_games").select("id,created_by_user_id")
+      .eq("id", payload.gameId).eq("telegram_chat_id", chatId).maybeSingle();
+    if (gameError) { logSupabaseError("telegram_group.games.manage.game", gameError); return addCors(json({ error: "group_game_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!game) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
+    if (game.created_by_user_id !== user.id) return addCors(json({ error: "group_game_creator_required" }, 403), request, allowedOrigins);
+    const rpc = payload.action === "start" ? "start_group_game" : "cancel_group_game";
+    const { data, error } = await supabase.rpc(rpc, { p_game_id: payload.gameId, p_actor_user_id: user.id });
+    if (error) {
+      logSupabaseError("telegram_group.games.manage.rpc", error);
+      return addCors(json({ error: payload.action === "start" ? "group_game_not_ready" : error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+    }
+    return addCors(json({ managed: true, action: payload.action, result: data ?? null }), request, allowedOrigins);
   }
 
   if (method === "POST" && path === "/internal/telegram-groups/games/join") {
