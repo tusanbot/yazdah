@@ -379,11 +379,10 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
     message += "ظرفیت: " + participants.length + "/" + Number(game.max_participants ?? 2) + "\n";
     const capacity = Number(game.max_participants ?? 2);
     if (participants.length < capacity) { keyboard.text("ورود به چالش", "challenge_join:" + game.id); hasButtons = true; }
-    if (body.isCreator) {
-      if (participants.length >= 2) keyboard.text("شروع", "challenge_manage:start:" + game.id);
-      keyboard.text("لغو", "challenge_manage:cancel:" + game.id);
-      hasButtons = true;
-    }
+    // This is one shared group message, so the creator's Start action must remain visible
+    // even when the second participant is the user who triggered the refresh.
+    if (participants.length >= 2) { keyboard.text("شروع", "challenge_manage:start:" + game.id); hasButtons = true; }
+    if (body.isCreator) { keyboard.text("لغو", "challenge_manage:cancel:" + game.id); hasButtons = true; }
   } else if (game.status === "active") {
     const round = Number(state.round ?? game.current_round ?? 1);
     message += "مرحله: " + round + "\n";
