@@ -457,7 +457,7 @@ BEGIN
   CASE p_item_key
     WHEN 'gps_tracker' THEN
       INSERT INTO public.club_item_effects(club_id,item_key,effect_key,effect_value,uses_remaining)
-      VALUES(p_club_id,p_item_key,'training_growth',0.03,1);
+      VALUES(p_club_id,p_item_key,'training_growth',0.20,1);
       v_result := jsonb_build_object('itemKey',p_item_key,'effectKey','training_growth','effectValue',0.03,'uses',1);
 
     WHEN 'video_analysis' THEN
@@ -722,9 +722,7 @@ BEGIN
   SELECT coalesce(level,0) INTO v_youth_level
   FROM public.club_facilities
   WHERE club_id=NEW.club_id AND facility_key='youth_academy';
-  UPDATE public.club_academies
-  SET capacity=5+((academy_level-1)*3)+coalesce(v_youth_level,0),updated_at=now()
-  WHERE club_id=NEW.club_id;
+  NEW.capacity := 5+((NEW.academy_level-1)*3)+coalesce(v_youth_level,0);
   RETURN NEW;
 END;
 $function$;
@@ -733,6 +731,38 @@ DROP TRIGGER IF EXISTS club_academies_sync_youth_capacity ON public.club_academi
 CREATE TRIGGER club_academies_sync_youth_capacity
 BEFORE INSERT OR UPDATE OF academy_level,capacity ON public.club_academies
 FOR EACH ROW EXECUTE FUNCTION public.sync_youth_academy_capacity();
+
+CREATE OR REPLACE FUNCTION public.sync_youth_academy_capacity_from_facility()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF NEW.facility_key='youth_academy' THEN
+    UPDATE public.club_academies
+    SET capacity=5+((academy_level-1)*3)+NEW.level,updated_at=now()
+    WHERE club_id=NEW.club_id;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS club_facilities_sync_youth_academy_insert ON public.club_facilities;
+CREATE TRIGGER club_facilities_sync_youth_academy_insert
+AFTER INSERT ON public.club_facilities
+FOR EACH ROW EXECUTE FUNCTION public.sync_youth_academy_capacity_from_facility();
+
+DROP TRIGGER IF EXISTS club_facilities_sync_youth_academy_update ON public.club_facilities;
+CREATE TRIGGER club_facilities_sync_youth_academy_update
+AFTER UPDATE OF level ON public.club_facilities
+FOR EACH ROW EXECUTE FUNCTION public.sync_youth_academy_capacity_from_facility();
+
+UPDATE public.club_academies a
+SET capacity=5+((a.academy_level-1)*3)+coalesce((
+  SELECT f.level FROM public.club_facilities f
+  WHERE f.club_id=a.club_id AND f.facility_key='youth_academy'
+),0);
 
 CREATE OR REPLACE FUNCTION public.refresh_academy_intake(p_club_id uuid)
 RETURNS jsonb
@@ -890,11 +920,11 @@ BEGIN
   FROM public.club_facilities f JOIN public.shop_catalog c ON c.item_key=f.facility_key
   WHERE f.club_id=v_match.away_club_id;
 
-  SELECT least(0.05,coalesce(sum(greatest(0,coalesce((effect_profile->>'stamina')::numeric,0))),0))
+  SELECT least(0.05,v_home_stamina+coalesce(sum(greatest(0,coalesce((effect_profile->>'stamina')::numeric,0))),0))
   INTO v_home_stamina FROM public.club_staff
   WHERE club_id=v_match.home_club_id AND released_at IS NULL
     AND (contract_until IS NULL OR contract_until>=current_date);
-  SELECT least(0.05,coalesce(sum(greatest(0,coalesce((effect_profile->>'stamina')::numeric,0))),0))
+  SELECT least(0.05,v_away_stamina+coalesce(sum(greatest(0,coalesce((effect_profile->>'stamina')::numeric,0))),0))
   INTO v_away_stamina FROM public.club_staff
   WHERE club_id=v_match.away_club_id AND released_at IS NULL
     AND (contract_until IS NULL OR contract_until>=current_date);
