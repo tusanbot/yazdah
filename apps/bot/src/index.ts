@@ -139,11 +139,13 @@ bot.command("start", async (ctx) => {
     }
     const botInfo = await bot.api.getMe();
     const privateLink = `https://t.me/${botInfo.username}?start=${encodeURIComponent(`group_${ctx.chat.id}`)}`;
-    await ctx.reply("🏟 منوی گروه یازده", {
+    await ctx.reply("🏟 منوی گروه یازده\nهمه عملیات گروهی را همین‌جا انجام بده:", {
       reply_markup: new InlineKeyboard()
-        .url("🎮 بازی‌ها و امکانات گروه", privateLink)
+        .text("🎮 چالش‌های گروه", "group_challenges_open")
         .row()
-        .url("🏆 لیگ محلی", await groupLeagueStartUrl(ctx.chat.id)),
+        .text("🏆 لیگ محلی", "local_league_open")
+        .row()
+        .url("📲 ورود اختیاری به مینی‌اپ", await groupStartUrl(ctx.chat.id)),
     });
     return;
   }
@@ -163,11 +165,13 @@ bot.command("menu", async (ctx) => {
   } else {
     try { await ensureGroupRegistered(ctx.chat.id, ctx.chat.title ?? "گروه تلگرام"); }
     catch (error) { console.error("Group menu registration failed", { chatId: ctx.chat.id, error }); }
-    await ctx.reply("🏟 منوی گروه یازده", {
+    await ctx.reply("🏟 منوی گروه یازده\nامکانات گروه را مستقیم از همین‌جا مدیریت کن:", {
       reply_markup: new InlineKeyboard()
-        .url("🎮 بازی‌ها و امکانات گروه", await groupStartUrl(ctx.chat.id))
+        .text("🎮 چالش‌های گروه", "group_challenges_open")
         .row()
-        .url("🏆 لیگ محلی", await groupLeagueStartUrl(ctx.chat.id)),
+        .text("🏆 لیگ محلی", "local_league_open")
+        .row()
+        .url("📲 ورود اختیاری به مینی‌اپ", await groupStartUrl(ctx.chat.id)),
     });
   }
 });
@@ -353,7 +357,10 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
       await ctx.reply(message);
       return;
     }
-    await ctx.reply("✅ وارد چالش شدی! برای ادامه و انجام حرکت‌ها، دکمه ورود به بازی را در پیام چالش بزن.");
+    const appLink = await groupStartUrl(chatId, ctx.match[1]);
+    await ctx.reply("✅ ثبت‌نامت در چالش انجام شد. برای ادامه می‌توانی از دکمه زیر وارد صفحه بازی شوی؛ ورود به مینی‌اپ اجباری نیست.", {
+      reply_markup: new InlineKeyboard().url("🎮 باز کردن صفحه بازی (اختیاری)", appLink),
+    });
   } catch (error) {
     console.error("Group challenge join failed", error);
     await ctx.reply("ارتباط با سرویس چالش برقرار نشد.");
@@ -424,8 +431,11 @@ async function replyGroupLeague(
       return;
     }
     if (!data.league) {
-      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند نوع لیگ را در مینی‌اپ انتخاب کند.`, {
-        reply_markup: new InlineKeyboard().url("➕ ایجاد لیگ محلی", await groupLeagueStartUrl(ctx.chat.id))
+      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند از همین پیام لیگ را بسازد.`, {
+        reply_markup: new InlineKeyboard()
+          .text("➕ ایجاد لیگ محلی", "local_league_create")
+          .row()
+          .url("📲 مشاهده جزئیات در مینی‌اپ", await groupLeagueStartUrl(ctx.chat.id))
       });
       return;
     }
@@ -437,7 +447,7 @@ async function replyGroupLeague(
       const names = data.entries.slice(0,20).map((entry,index) => `${index+1}. ${entry.club?.name ?? entry.club_id.slice(0,8)}`);
       await ctx.reply(
         `🏆 لیگ محلی ${formatName}\nوضعیت: ${data.league.enabled ? "ثبت‌نام فعال" : "غیرفعال"}\nشرکت‌کنندگان: ${data.entries.length} از حداقل ۴ باشگاه\nپایان ثبت‌نام: ${deadline}\n\n${names.length ? names.join("\n") + (data.entries.length>20 ? "\nو " + (data.entries.length-20) + " باشگاه دیگر" : "") : "هنوز باشگاهی ثبت‌نام نکرده است."}\n\nپس از ۲۴ ساعت، در صورت تکمیل حداقل ۴ باشگاه، لیگ خودکار آغاز می‌شود.`,
-        { reply_markup: miniApp }
+        { reply_markup: new InlineKeyboard().text("⚽ ثبت‌نام باشگاه من", "local_league_join").row().url("📲 جزئیات لیگ", await groupLeagueStartUrl(ctx.chat.id)) }
       );
       return;
     }
@@ -486,6 +496,110 @@ async function replyGroupLeague(
   }
 }
 
+async function promptGroupLeagueCreation(ctx: Context) {
+  if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
+    await ctx.reply("ایجاد لیگ محلی فقط از داخل گروه امکان‌پذیر است.");
+    return;
+  }
+  try {
+    const member = await ctx.api.getChatMember(ctx.chat.id, ctx.from.id);
+    if (member.status !== "creator" && member.status !== "administrator") {
+      await ctx.reply("فقط مدیران گروه می‌توانند لیگ محلی ایجاد کنند.");
+      return;
+    }
+    await ctx.reply("نوع لیگ محلی را انتخاب کن:", {
+      reply_markup: new InlineKeyboard()
+        .text("🔁 دوره‌ای", "local_league_format:round_robin")
+        .text("🏆 حذفی", "local_league_format:knockout"),
+    });
+  } catch (error) {
+    console.error("Local league admin check failed", error);
+    await ctx.reply("بررسی دسترسی مدیر گروه انجام نشد. مطمئن شو ربات در گروه دسترسی لازم را دارد.");
+  }
+}
+
+bot.hears(/^ایجاد لیگ محلی$/u, async (ctx) => promptGroupLeagueCreation(ctx));
+bot.callbackQuery("local_league_open", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await replyGroupLeague(ctx, "overview");
+});
+bot.callbackQuery("group_challenges_open", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await replyActiveGroupChallenges(ctx);
+});
+bot.callbackQuery("local_league_create", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await promptGroupLeagueCreation(ctx);
+});
+bot.callbackQuery(/^local_league_format:(round_robin|knockout)$/, async (ctx) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) {
+    await ctx.answerCallbackQuery({ text: "اطلاعات گروه یا سرویس در دسترس نیست.", show_alert: true });
+    return;
+  }
+  await ctx.answerCallbackQuery({ text: "در حال ایجاد لیگ…" });
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/league/create`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, format: ctx.match[1] }),
+    });
+    const body = await response.json().catch(() => ({})) as { error?: string; league?: { registration_deadline_at?: string } };
+    if (!response.ok) {
+      const errors: Record<string,string> = {
+        telegram_group_admin_required: "فقط مدیران گروه می‌توانند لیگ محلی ایجاد کنند.",
+        telegram_user_not_registered: "ابتدا در گفت‌وگوی خصوصی ربات /start را بزن و باشگاهت را ثبت کن.",
+        local_league_already_configured: "برای این گروه قبلاً لیگ محلی ایجاد شده است.",
+      };
+      await ctx.reply(errors[body.error ?? ""] ?? "ایجاد لیگ انجام نشد؛ دوباره تلاش کن.");
+      return;
+    }
+    const formatName = ctx.match[1] === "knockout" ? "حذفی" : "دوره‌ای";
+    const deadline = body.league?.registration_deadline_at
+      ? new Date(body.league.registration_deadline_at).toLocaleString("fa-IR")
+      : "۲۴ ساعت آینده";
+    await ctx.reply(`🏆 لیگ محلی ${formatName} ایجاد شد!\n\nحداقل تیم‌ها: ۴ باشگاه\nمهلت ثبت‌نام: تا ${deadline}\nشروع مسابقات: ساعت ۲۳:۰۰\n\nهر عضو گروه که باشگاه فعال دارد می‌تواند با دکمه زیر مستقیماً ثبت‌نام کند.`, {
+      reply_markup: new InlineKeyboard().text("⚽ ورود و ثبت‌نام در لیگ", "local_league_join"),
+    });
+  } catch (error) {
+    console.error("Local league creation failed", error);
+    await ctx.reply("ارتباط با سرویس لیگ برقرار نشد؛ کمی بعد دوباره تلاش کن.");
+  }
+});
+bot.callbackQuery("local_league_join", async (ctx) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) {
+    await ctx.answerCallbackQuery({ text: "اطلاعات گروه یا سرویس در دسترس نیست.", show_alert: true });
+    return;
+  }
+  await ctx.answerCallbackQuery({ text: "در حال ثبت‌نام باشگاه…" });
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/league/join`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id }),
+    });
+    const body = await response.json().catch(() => ({})) as { error?: string; result?: { count?: number; minimumTeams?: number } };
+    if (!response.ok) {
+      const errors: Record<string,string> = {
+        telegram_group_membership_required: "برای ثبت‌نام باید عضو همین گروه باشی.",
+        telegram_user_not_registered: "ابتدا در گفت‌وگوی خصوصی ربات /start را بزن و باشگاهت را بساز.",
+        club_required_before_local_league: "برای ورود به لیگ باید باشگاه فعال داشته باشی.",
+        local_league_registration_closed: "مهلت ثبت‌نام لیگ تمام شده است.",
+        local_league_not_configured: "هنوز لیگ محلی این گروه ایجاد نشده است.",
+        local_league_already_joined: "باشگاهت قبلاً ثبت‌نام شده است.",
+      };
+      await ctx.reply(errors[body.error ?? ""] ?? "ثبت‌نام در لیگ انجام نشد؛ دوباره تلاش کن.");
+      return;
+    }
+    const count = body.result?.count ?? 1;
+    await ctx.reply(`✅ باشگاهت در لیگ محلی ثبت شد.\nتعداد ثبت‌نام‌ها: ${count}\nحداقل لازم برای شروع: ۴ باشگاه\nشروع خودکار پس از پایان مهلت ۲۴ ساعته.`);
+  } catch (error) {
+    console.error("Local league join failed", error);
+    await ctx.reply("ارتباط با سرویس لیگ برقرار نشد؛ کمی بعد دوباره تلاش کن.");
+  }
+});
+
 bot.command("league", async (ctx) => replyGroupLeague(ctx, "overview"));
 bot.command("table", async (ctx) => replyGroupLeague(ctx, "table"));
 bot.command("standings", async (ctx) => replyGroupLeague(ctx, "table"));
@@ -498,16 +612,9 @@ bot.hears(/^نتایج لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, 
 bot.hears(/^بازیکنان برتر لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "players"));
 bot.hears(/^جوایز لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "rewards"));
 
-bot.command("games", async (ctx) => {
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
-    await ctx.reply("برای دیدن چالش‌های گروه، این فرمان را داخل گروه تلگرام اجرا کن.");
-    return;
-  }
-  const privateLink = await groupStartUrl(ctx.chat.id);
-  await ctx.reply("برای مشاهده چالش‌ها، کیف پول و مأموریت‌های گروه، دکمه را بزن و در گفت‌وگوی خصوصی ربات Start را انتخاب کن.", {
-    reply_markup: new InlineKeyboard().url("باز کردن چالش‌های گروه", privateLink),
-  });
-});
+bot.command("games", async (ctx) => replyActiveGroupChallenges(ctx));
+bot.hears(/^بازی‌های گروه$/u, async (ctx) => replyActiveGroupChallenges(ctx));
+bot.hears(/^چالش‌های گروه$/u, async (ctx) => replyActiveGroupChallenges(ctx));
 
 type GroupShopData = {
   catalog: { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; next_price: number; current_level: number; max_level: number }[];
