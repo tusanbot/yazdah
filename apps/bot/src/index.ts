@@ -158,6 +158,8 @@ bot.command("menu", async (ctx) => {
   if (ctx.chat.type === "private") {
     await showStartMenuOrRegistration(ctx);
   } else {
+    try { await ensureGroupRegistered(ctx.chat.id, ctx.chat.title ?? "گروه تلگرام"); }
+    catch (error) { console.error("Group menu registration failed", { chatId: ctx.chat.id, error }); }
     await ctx.reply("🏟 منوی گروه یازده", {
       reply_markup: new InlineKeyboard()
         .url("🎮 بازی‌ها و امکانات گروه", await groupStartUrl(ctx.chat.id))
@@ -382,6 +384,16 @@ type GroupLeagueSnapshot = {
   treasury: { balance: number; total_earned: number } | null;
 };
 
+async function ensureGroupRegistered(chatId: number, title: string): Promise<void> {
+  if (!apiUrl || !botInternalSecret) return;
+  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
+    body: JSON.stringify({ telegramChatId: chatId, title: title || "گروه تلگرام" }),
+  });
+  if (!response.ok) throw new Error("telegram_group_register_failed");
+}
+
 async function getGroupLeague(chatId: number): Promise<GroupLeagueSnapshot | null> {
   if (!apiUrl || !botInternalSecret) return null;
   const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/league`);
@@ -401,6 +413,7 @@ async function replyGroupLeague(
     return;
   }
   try {
+    await ensureGroupRegistered(ctx.chat.id, ctx.chat.title ?? "گروه تلگرام");
     const data = await getGroupLeague(ctx.chat.id);
     const miniApp = new InlineKeyboard().url("🏆 ورود به لیگ محلی", await groupLeagueStartUrl(ctx.chat.id));
     if (!data?.registered) {
