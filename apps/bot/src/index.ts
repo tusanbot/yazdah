@@ -583,7 +583,8 @@ bot.callbackQuery(/^challenge_manage:(start|cancel):([0-9a-f-]{36})$/, async (ct
     return;
   }
   const action = ctx.match[1] as "start" | "cancel";
-  const gameId = ctx.match[2];
+  const gameId = ctx.match[2] ?? "";
+  if (!gameId) { await ctx.answerCallbackQuery({ text: "شناسه چالش معتبر نیست.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: action === "start" ? "در حال شروع چالش…" : "در حال لغو چالش…" });
   try {
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games/manage`, {
