@@ -107,8 +107,8 @@ bot.command("start", async (ctx) => {
   if (leagueLink) {
     const groupChatId = leagueLink[1] ?? "";
     const url = appUrlWithParams({ groupChatId, groupPanel: "league" });
-    await ctx.reply("برای مشاهده و ثبت‌نام در لیگ محلی این گروه، مینی‌اپ را باز کن.", {
-      reply_markup: new InlineKeyboard().webApp("🏆 ورود به لیگ محلی", url),
+    await ctx.reply("🏆 برای ایجاد لیگ و ثبت‌نام باشگاه، به خود گروه تلگرام برگرد و دستور «لیگ محلی» را بفرست یا دکمه لیگ محلی را در منوی گروه بزن.\n\nورود به مینی‌اپ فقط برای مشاهده جزئیات و مدیریت تکمیلی اختیاری است.", {
+      reply_markup: new InlineKeyboard().webApp("📊 مشاهده اختیاری لیگ در مینی‌اپ", url),
     });
     return;
   }
