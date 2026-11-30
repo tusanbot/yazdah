@@ -258,10 +258,11 @@ async function createGroupGameForChat(ctx: Context, gameType: string) {
     }
     const privateLink = await groupStartUrl(ctx.chat.id, body.gameId);
     const labels: Record<string, string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", survival: "بقا", quiz: "اطلاعات", guess: "حدس بازیکن" };
-    await ctx.reply(
+    const sent = await ctx.reply(
       `⚽ چالش ${labels[gameType] ?? gameType} ساخته شد!\nورودی: رایگان\nجایزه گروهی: ${Number(body.prizePool ?? 0).toLocaleString("fa-IR")} سکه\n\nبرای شرکت و ادامه، از دکمه‌های همین گروه استفاده کن؛ مینی‌اپ اختیاری است.`,
       { reply_markup: new InlineKeyboard().text("🎮 مشاهده چالش در گروه", `challenge_continue:${body.gameId}`).row().url("📊 مینی‌اپ (اختیاری)", privateLink) },
     );
+    await registerGroupGameMessage(body.gameId, ctx.chat.id, sent.message_id, "main");
   } catch (error) {
     console.error("Group challenge creation failed", error);
     await ctx.reply("ارتباط با سرویس چالش‌ها برقرار نشد.");
@@ -314,7 +315,7 @@ async function submitGroupGameAction(chatId: number, telegramUserId: number, gam
   return response.ok ? { ok: true } : { ok: false, error: body.error ?? "group_game_action_failed" };
 }
 
-async function sendGroupGameState(ctx: Context, chatId: number, gameId: string): Promise<void> {
+async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, preferredMessageId?: number): Promise<void> {
   if (!ctx.from || !apiUrl || !botInternalSecret) return;
   const url = new URL(apiUrl.replace(/\/$/, "") + "/internal/telegram-groups/games/state");
   url.searchParams.set("chatId", String(chatId));
@@ -323,57 +324,90 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string):
   const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
   const body = await response.json().catch(() => ({})) as {
     error?: string;
-    game?: { id: string; game_type: string; title: string | null; status: string; current_round: number; state: Record<string, any> };
-    participants?: { first_name: string; score: number }[];
+    game?: { id: string; game_type: string; title: string | null; status: string; current_round: number; state: Record<string, any>; settings?: Record<string, any> };
+    participants?: { user_id?: string; first_name: string; score: number; status?: string }[];
     isCreator?: boolean;
     isParticipant?: boolean;
     currentTurnName?: string | null;
+    currentTurnTelegramUserId?: number | null;
   };
   if (!response.ok || !body.game) {
     if (body.error === "group_game_participant_required") { await replyActiveGroupChallenges(ctx); return; }
-    await ctx.api.sendMessage(chatId, body.error === "group_game_not_found" ? "این چالش دیگر در دسترس نیست." : "بارگذاری وضعیت چالش انجام نشد.");
-    return;
+    throw new Error(body.error ?? "group_game_state_load_failed");
   }
   const game = body.game;
   const state = game.state ?? {};
+  const participants = body.participants ?? [];
   const labels: Record<string,string> = { draft: "درفت", penalty: "پنالتی", cards: "کارت", quiz: "اطلاعات", guess: "حدس بازیکن", survival: "بقا" };
   const title = game.title ?? labels[game.game_type] ?? "چالش گروهی";
   const keyboard = new InlineKeyboard();
   let hasButtons = false;
-  let message = "🎮 چالش " + title + "\nوضعیت: " + (game.status === "open" ? "در انتظار بازیکن" : game.status === "active" ? "در حال اجرا" : game.status === "completed" ? "پایان‌یافته" : game.status) + "\n";
+  const statusText = game.status === "open" ? "در انتظار بازیکن" : game.status === "active" ? "در حال اجرا" : game.status === "completed" ? "پایان‌یافته" : game.status === "cancelled" ? "لغوشده" : game.status;
+  let message = "🎮 چالش " + title + "\nوضعیت: " + statusText + "\n";
+  if (participants.length) message += "شرکت‌کنندگان: " + participants.map((p) => p.first_name).join(" و ") + "\n";
+
   if (game.status === "open") {
-    message += "شرکت‌کنندگان: " + (body.participants?.length ?? 0) + "\n";
+    message += "ظرفیت: " + participants.length + "/" + Number(game.max_participants ?? 2) + "\n";
     if (!body.isParticipant) { keyboard.text("ورود به چالش", "challenge_join:" + game.id); hasButtons = true; }
     if (body.isCreator) { keyboard.text("شروع", "challenge_manage:start:" + game.id).text("لغو", "challenge_manage:cancel:" + game.id); hasButtons = true; }
   } else if (game.status === "active") {
-    message += "مرحله: " + Number(state.round ?? game.current_round ?? 1) + "\n";
+    const round = Number(state.round ?? game.current_round ?? 1);
+    message += "مرحله: " + round + "\n";
     const encodedGame = compactGameUuid(game.id);
+
     if (game.game_type === "draft") {
       message += "نوبت انتخاب: " + (body.currentTurnName ?? "بازیکن بعدی") + "\n";
-      const pools = state.availablePools ?? {};
-      const round = Number(state.round ?? game.current_round ?? 1);
+      const pools = state.availablePools ?? state.pools ?? {};
       const cards = round === 1 ? (Array.isArray(pools.goalkeeper) ? pools.goalkeeper : [])
         : ["defender","midfielder","attacker"].flatMap((key) => Array.isArray(pools[key]) ? pools[key] : []);
-      message += round === 1 ? "دروازه‌بان موردنظر را انتخاب کن:" : "یکی از بازیکنان زمین را انتخاب کن:";
-      for (const card of cards.slice(0,40)) {
-        if (typeof card.id !== "string") continue;
-        keyboard.text(String(card.full_name) + " · " + String(card.overall), "gd:" + encodedGame + ":" + compactGameUuid(card.id)).row();
-        hasButtons = true;
+      if (body.currentTurnTelegramUserId != null && body.currentTurnTelegramUserId !== ctx.from.id) {
+        message += "⏳ منتظر انتخاب " + (body.currentTurnName ?? "بازیکن نوبت") + " بمان.";
+      } else {
+        message += round === 1 ? "دروازه‌بان موردنظر را انتخاب کن:" : "یکی از بازیکنان زمین را انتخاب کن:";
+        if (!cards.length) message += "\nفهرست بازیکنان این مرحله خالی است؛ وضعیت بازی نیاز به بررسی دارد.";
+        for (const card of cards.slice(0,40)) {
+          if (typeof card.id !== "string") continue;
+          keyboard.text(String(card.full_name) + " · " + String(card.overall), "gd:" + encodedGame + ":" + compactGameUuid(card.id)).row();
+          hasButtons = true;
+        }
       }
     } else if (game.game_type === "quiz" || game.game_type === "survival") {
       const question = state.currentQuestion;
       message += "سؤال: " + (question?.prompt ?? "سؤال فعلی در دسترس نیست.") + "\n";
-      const options = Array.isArray(question?.options) ? question.options : [];
-      options.slice(0,4).forEach((option: unknown,index: number) => {
-        keyboard.text((index+1) + ". " + String(option).slice(0,42), "ga:" + encodedGame + ":q:" + index).row();
-        hasButtons = true;
-      });
+      if (game.game_type === "survival") {
+        const activeCount = Number(state.activeCount ?? participants.filter((p) => p.status === "active").length);
+        message += "پاسخ‌ها: " + Number(state.answeredCount ?? 0) + " از " + activeCount + " بازیکن فعال\n";
+      }
+      if (state.myAnswerSubmitted) {
+        message += "✅ پاسخ تو ثبت شد؛ تا پاسخ سایر بازیکنان منتظر بمان.";
+      } else {
+        const options = Array.isArray(question?.options) ? question.options : [];
+        options.slice(0,4).forEach((option: unknown,index: number) => {
+          keyboard.text((index+1) + ". " + String(option).slice(0,42), "ga:" + encodedGame + ":q:" + index).row();
+          hasButtons = true;
+        });
+      }
     } else if (game.game_type === "penalty") {
-      message += "جهت ضربه یا مهار را انتخاب کن:";
-      keyboard.text("⬅️ چپ", "ga:" + encodedGame + ":p:left")
-        .text("⬆️ وسط", "ga:" + encodedGame + ":p:center")
-        .text("➡️ راست", "ga:" + encodedGame + ":p:right");
-      hasButtons = true;
+      const shooter = round % 2 === 1 ? participants[0] : participants[1];
+      const keeper = round % 2 === 1 ? participants[1] : participants[0];
+      message += "زننده پنالتی: " + (shooter?.first_name ?? "—") + "\nدروازه‌بان: " + (keeper?.first_name ?? "—") + "\n";
+      const results = Array.isArray(state.roundResults) ? state.roundResults : [];
+      for (const result of results.slice(-5)) {
+        const shooterName = participants.find((p) => p.user_id === result.shooterId)?.first_name ?? "بازیکن";
+        const keeperName = participants.find((p) => p.user_id === result.keeperId)?.first_name ?? "دروازه‌بان";
+        const direction = (value: string) => value === "left" ? "چپ" : value === "right" ? "راست" : "وسط";
+        message += result.round + ". " + shooterName + " ← " + direction(result.shooterChoice) + " | " + keeperName + " ← " + direction(result.keeperChoice) + " | " + (result.goal ? "🥅 گل" : "🧤 مهار") + "\n";
+      }
+      message += "نتیجه فعلی: " + participants.map((p) => p.first_name + " " + Number(p.score ?? 0)).join(" · ") + "\n";
+      if (state.myActionSubmitted) {
+        message += "✅ انتخابت ثبت شد؛ منتظر انتخاب بازیکن مقابل بمان.";
+      } else {
+        message += "جهت ضربه یا مهار را انتخاب کن:";
+        keyboard.text("⬅️ چپ", "ga:" + encodedGame + ":p:left")
+          .text("⬆️ وسط", "ga:" + encodedGame + ":p:center")
+          .text("➡️ راست", "ga:" + encodedGame + ":p:right");
+        hasButtons = true;
+      }
     } else if (game.game_type === "cards") {
       message += "کارت موردنظر را انتخاب کن:";
       const hand = Array.isArray(state.myHand) ? state.myHand : [];
@@ -390,16 +424,55 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string):
     }
   } else if (game.status === "completed") {
     const scores = state.finalScores ?? state.scores ?? {};
-    message += "نتیجه: " + (Object.values(scores).map((score) => Number(score)).join(" - ") || "ثبت شد");
+    const winnerId = typeof state.winner === "string" ? state.winner : null;
+    const winner = participants.find((p) => p.user_id === winnerId)?.first_name;
+    message += "🏁 نتیجه نهایی\n" + participants.map((p) => p.first_name + ": " + Number(scores[p.user_id ?? ""] ?? p.score ?? 0) + " امتیاز").join("\n");
+    message += winner ? "\n🏆 برنده: " + winner : "\nنتیجه: مساوی";
+  } else if (game.status === "cancelled") {
+    message += "این چالش لغو شد.";
   }
-  if (game.status !== "completed" && game.status !== "cancelled") {
-    const miniAppUrl = await groupStartUrl(chatId, game.id);
-    keyboard.row().url("📊 مینی‌اپ (اختیاری)", miniAppUrl);
-    hasButtons = true;
-  }
-  await ctx.api.sendMessage(chatId, message, hasButtons ? { reply_markup: keyboard } : {});
-}
 
+  if (game.status !== "completed" && game.status !== "cancelled") {
+    try {
+      keyboard.row().url("📊 مینی‌اپ (اختیاری)", await groupStartUrl(chatId, game.id));
+      hasButtons = true;
+    } catch (error) {
+      console.warn("Optional Mini App link could not be generated", { gameId, error });
+    }
+  }
+
+  const markup = hasButtons ? keyboard : new InlineKeyboard();
+  const storedMessageId = Number(game.settings?.telegramMessageId);
+  const targetMessageId = preferredMessageId ?? (Number.isSafeInteger(storedMessageId) && storedMessageId > 0 ? storedMessageId : undefined);
+  let finalMessageId = targetMessageId;
+  if (targetMessageId) {
+    try {
+      await ctx.api.editMessageText(chatId, targetMessageId, message, { reply_markup: markup });
+    } catch (error) {
+      const description = error instanceof Error ? error.message : String(error);
+      if (!/message is not modified/i.test(description)) {
+        console.warn("Editing group game message failed; creating a replacement", { gameId, targetMessageId, error });
+        const sent = await ctx.api.sendMessage(chatId, message, { reply_markup: markup });
+        finalMessageId = sent.message_id;
+      }
+    }
+  } else {
+    const sent = await ctx.api.sendMessage(chatId, message, { reply_markup: markup });
+    finalMessageId = sent.message_id;
+  }
+  if (finalMessageId && finalMessageId !== storedMessageId) {
+    await registerGroupGameMessage(game.id, chatId, finalMessageId, "main");
+  }
+
+  if (game.status === "completed" || game.status === "cancelled") {
+    const ephemeral = Array.isArray(game.settings?.telegramEphemeralMessages) ? game.settings!.telegramEphemeralMessages as { messageId?: number }[] : [];
+    for (const item of ephemeral) {
+      if (!Number.isSafeInteger(item.messageId)) continue;
+      try { await ctx.api.deleteMessage(chatId, Number(item.messageId)); } catch { /* already removed or too old */ }
+    }
+    await registerGroupGameMessage(game.id, chatId, 0, "clear_ephemeral");
+  }
+}
 
 async function replyActiveGroupChallenges(ctx: Context) {
   if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
@@ -458,7 +531,8 @@ bot.hears(/^چالش$/u, async (ctx) => replyActiveGroupChallenges(ctx));
 
 bot.callbackQuery("challenge_show_types", async (ctx) => {
   await ctx.answerCallbackQuery();
-  await ctx.reply("نوع چالش جدید را انتخاب کن:", { reply_markup: groupChallengeMenu() });
+  try { await ctx.editMessageText("نوع چالش جدید را انتخاب کن:", { reply_markup: groupChallengeMenu() }); }
+  catch { await ctx.reply("نوع چالش جدید را انتخاب کن:", { reply_markup: groupChallengeMenu() }); }
 });
 
 bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
@@ -483,11 +557,7 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
       await ctx.reply(message);
       return;
     }
-    const appLink = await groupStartUrl(chatId, ctx.match[1]);
-    await ctx.reply("✅ ثبت‌نامت در چالش انجام شد. ادامهٔ بازی از دکمه‌های همین گروه امکان‌پذیر است؛ مینی‌اپ اختیاری است.", {
-      reply_markup: new InlineKeyboard().url("📊 مشاهدهٔ تکمیلی در مینی‌اپ (اختیاری)", appLink),
-    });
-    await replyActiveGroupChallenges(ctx);
+    await sendGroupGameState(ctx, chatId, ctx.match[1] ?? "", ctx.callbackQuery.message?.message_id);
   } catch (error) {
     console.error("Group challenge join failed", error);
     await ctx.reply("ارتباط با سرویس چالش برقرار نشد.");
@@ -499,7 +569,7 @@ bot.callbackQuery(/^challenge_continue:([0-9a-f-]{36})$/, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
   if (!chatId || !ctx.from) { await ctx.answerCallbackQuery({ text: "اطلاعات گروه در دسترس نیست.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: "در حال دریافت وضعیت چالش…" });
-  try { await sendGroupGameState(ctx, chatId, ctx.match[1] ?? ""); }
+  try { await sendGroupGameState(ctx, chatId, ctx.match[1] ?? "", ctx.callbackQuery.message?.message_id); }
   catch (error) { console.error("Group game state render failed", error); await ctx.api.sendMessage(chatId, "نمایش وضعیت چالش انجام نشد؛ دوباره تلاش کن."); }
 });
 
@@ -519,7 +589,7 @@ bot.callbackQuery(/^gd:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
     return;
   }
   await ctx.answerCallbackQuery({ text: "انتخاب ثبت شد." });
-  await sendGroupGameState(ctx, chatId, gameId);
+  await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id);
 });
 
 bot.callbackQuery(/^gc:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
@@ -530,7 +600,7 @@ bot.callbackQuery(/^gc:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
   const result = await submitGroupGameAction(chatId, ctx.from.id, gameId, "submit", { cardId });
   if (!result.ok) { await ctx.answerCallbackQuery({ text: "این کارت دیگر قابل انتخاب نیست.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: "کارت انتخاب شد." });
-  await sendGroupGameState(ctx, chatId, gameId);
+  await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id);
 });
 
 bot.callbackQuery(/^ga:([0-9a-z]+):(q|p):([0-9a-z]+)$/i, async (ctx) => {
@@ -543,7 +613,13 @@ bot.callbackQuery(/^ga:([0-9a-z]+):(q|p):([0-9a-z]+)$/i, async (ctx) => {
   const result = await submitGroupGameAction(chatId, ctx.from.id, gameId, "submit", action);
   if (!result.ok) { await ctx.answerCallbackQuery({ text: result.error === "group_game_action_already_submitted" ? "پاسخ تو قبلاً ثبت شده است." : "ثبت انتخاب انجام نشد.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: "انتخاب ثبت شد." });
-  await sendGroupGameState(ctx, chatId, gameId);
+  if (mode === "p" && result.result?.roundResolved === true) {
+    try {
+      const animation = await ctx.api.sendDice(chatId, "⚽");
+      await registerGroupGameMessage(gameId, chatId, animation.message_id, "ephemeral");
+    } catch (error) { console.warn("Penalty animation could not be sent", { gameId, error }); }
+  }
+  await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id);
 });
 
 bot.callbackQuery(/^gh:([0-9a-z]+)$/i, async (ctx) => {
@@ -553,7 +629,7 @@ bot.callbackQuery(/^gh:([0-9a-z]+)$/i, async (ctx) => {
   const result = await submitGroupGameAction(chatId, ctx.from.id, gameId, "hint");
   if (!result.ok) { await ctx.answerCallbackQuery({ text: "دریافت سرنخ انجام نشد.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: "سرنخ جدید دریافت شد." });
-  await sendGroupGameState(ctx, chatId, gameId);
+  await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id);
 });
 
 bot.hears(/^حدس\s+(.+)$/u, async (ctx) => {
@@ -566,9 +642,9 @@ bot.hears(/^حدس\s+(.+)$/u, async (ctx) => {
     const body = await response.json().catch(() => ({})) as { games?: ActiveGroupGame[] };
     const game = (body.games ?? []).find((item) => item.game_type === "guess" && item.status === "active");
     if (!game) { await ctx.reply("چالش حدس فعالی در این گروه وجود ندارد."); return; }
+    await registerGroupGameMessage(game.id, ctx.chat.id, ctx.message.message_id, "ephemeral");
     const result = await submitGroupGameAction(ctx.chat.id, ctx.from.id, game.id, "submit", { guess: (ctx.match[1] ?? "").trim(), clueLevel: 3 });
-    if (!result.ok) { await ctx.reply(result.error === "group_game_action_already_submitted" ? "پاسخ این مرحله قبلاً ثبت شده است." : "ثبت حدس انجام نشد."); return; }
-    await ctx.reply("پاسخت در چالش حدس ثبت شد.");
+    if (!result.ok) { console.warn("Group guess submission rejected", { gameId: game.id, error: result.error }); return; }
     await sendGroupGameState(ctx, ctx.chat.id, game.id);
   } catch (error) {
     console.error("Group guess submission failed", error);
@@ -602,12 +678,17 @@ bot.callbackQuery(/^challenge_manage:(start|cancel):([0-9a-f-]{36})$/, async (ct
       return;
     }
     if (action === "start") {
-      await ctx.reply("🚀 چالش شروع شد؛ انتخاب‌ها و نوبت‌ها را همین‌جا در گروه انجام بده.");
-      await sendGroupGameState(ctx, chatId, gameId);
+      try { await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id); }
+      catch (renderError) {
+        console.error("Challenge started but Telegram state rendering failed", { gameId, renderError });
+        await ctx.api.editMessageText(chatId, ctx.callbackQuery.message!.message_id, "🚀 چالش شروع شد، اما نمایش وضعیت کامل نشد. دکمه «ادامه چالش» را بزن.", {
+          reply_markup: new InlineKeyboard().text("▶️ ادامه چالش", "challenge_continue:" + gameId),
+        });
+      }
     } else {
-      await ctx.reply("چالش لغو شد.");
+      try { await ctx.api.editMessageText(chatId, ctx.callbackQuery.message!.message_id, "چالش لغو شد.", { reply_markup: new InlineKeyboard() }); }
+      catch { /* the original message may already have been removed */ }
     }
-    await replyActiveGroupChallenges(ctx);
   } catch (error) {
     console.error("Group challenge management failed", error);
     await ctx.reply("ارتباط با سرویس مدیریت چالش برقرار نشد.");
