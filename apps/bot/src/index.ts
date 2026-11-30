@@ -371,10 +371,15 @@ bot.callbackQuery(/^challenge_create:(draft|penalty|cards|survival)$/, async (ct
 type GroupLeagueSnapshot = {
   registered: boolean;
   groupTitle?: string;
-  league: { enabled: boolean; competition_id: string | null; activated_at: string | null } | null;
+  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null } | null;
   entries: { club_id: string; club: { name: string; slug: string } | null }[];
   standings: { club_id: string; points: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; club: { name: string; slug: string } | null }[];
-  results: { home_club_id: string; away_club_id: string; kickoff_at: string; home_score: number; away_score: number }[];
+  results: { home_club_id: string; away_club_id: string; kickoff_at: string; home_score: number; away_score: number; home?: { name: string } | null; away?: { name: string } | null; competition_round: number }[];
+  upcomingMatches: { home_club_id: string; away_club_id: string; kickoff_at: string; status: string; home?: { name: string } | null; away?: { name: string } | null; competition_round: number }[];
+  bracket: { round_no: number; match_no: number; home?: { name: string } | null; away?: { name: string } | null; winner?: { name: string } | null; resolved: boolean }[];
+  topPlayers: { player_id: string; goals: number; appearances: number; rating_total: number; player_of_match_count: number; player: { full_name: string; position: string } | null; club: { name: string; slug: string } | null }[];
+  rewards: { reward_type: string; group_currency: number; coins: number; player?: { full_name: string } | null; club?: { name: string } | null }[];
+  treasury: { balance: number; total_earned: number } | null;
 };
 
 async function getGroupLeague(chatId: number): Promise<GroupLeagueSnapshot | null> {
@@ -387,35 +392,74 @@ async function getGroupLeague(chatId: number): Promise<GroupLeagueSnapshot | nul
   return body;
 }
 
-async function replyGroupLeague(ctx: Context, view: "overview" | "table" | "results" = "overview") {
+async function replyGroupLeague(
+  ctx: Context,
+  view: "overview" | "table" | "results" | "schedule" | "players" | "rewards" = "overview"
+) {
   if (!ctx.chat || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
     await ctx.reply("این دستور را داخل گروه تلگرام اجرا کن.");
     return;
   }
   try {
     const data = await getGroupLeague(ctx.chat.id);
-    const manage = new InlineKeyboard().url("🏆 ورود به لیگ محلی", await groupLeagueStartUrl(ctx.chat.id));
+    const miniApp = new InlineKeyboard().url("🏆 ورود به لیگ محلی", await groupLeagueStartUrl(ctx.chat.id));
     if (!data?.registered) {
-      await ctx.reply("گروه هنوز در فهرست یازده ثبت نشده است. ربات را به گروه اضافه کن تا ثبت خودکار انجام شود.", { reply_markup: manage });
+      await ctx.reply("گروه هنوز به یازده متصل نشده است. ربات را به گروه اضافه کن و دوباره تلاش کن.", { reply_markup: miniApp });
       return;
     }
     if (!data.league) {
-      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند از دکمه زیر لیگ را فعال کند.`, { reply_markup: new InlineKeyboard().url("➕ ایجاد لیگ محلی", await groupLeagueStartUrl(ctx.chat.id)) });
+      await ctx.reply(`🏆 لیگ محلی «${data.groupTitle ?? ctx.chat.title ?? "گروه"}» هنوز ایجاد نشده است. مدیر گروه می‌تواند نوع لیگ را در مینی‌اپ انتخاب کند.`, {
+        reply_markup: new InlineKeyboard().url("➕ ایجاد لیگ محلی", await groupLeagueStartUrl(ctx.chat.id))
+      });
       return;
     }
-    if (!data.league.competition_id) {
-      const names = data.entries.map((entry, index) => `${index + 1}. ${entry.club?.name ?? entry.club_id.slice(0, 8)}`);
-      await ctx.reply(`🏆 ثبت‌نام لیگ محلی ${data.league.enabled ? "فعال است" : "غیرفعال است"}\nتعداد باشگاه‌ها: ${data.entries.length}\n${names.length ? names.join("\n") : "هنوز باشگاهی ثبت‌نام نکرده است."}\n\nپس از ثبت‌نام حداقل دو باشگاه، مدیر می‌تواند لیگ را آغاز کند.`, { reply_markup: manage });
+    const formatName = data.league.format === "knockout" ? "حذفی" : "دوره‌ای";
+    const deadline = data.league.registration_deadline_at
+      ? new Date(data.league.registration_deadline_at).toLocaleString("fa-IR")
+      : "—";
+    if (data.league.status === "registration" && !data.league.competition_id) {
+      const names = data.entries.map((entry,index) => `${index+1}. ${entry.club?.name ?? entry.club_id.slice(0,8)}`);
+      await ctx.reply(
+        `🏆 لیگ محلی ${formatName}\nوضعیت: ${data.league.enabled ? "ثبت‌نام فعال" : "غیرفعال"}\nشرکت‌کنندگان: ${data.entries.length} از حداقل ۴ باشگاه\nپایان ثبت‌نام: ${deadline}\n\n${names.length ? names.join("\n") : "هنوز باشگاهی ثبت‌نام نکرده است."}\n\nپس از ۲۴ ساعت، در صورت تکمیل حداقل ۴ باشگاه، لیگ خودکار آغاز می‌شود.`,
+        { reply_markup: miniApp }
+      );
+      return;
+    }
+    if (view === "schedule") {
+      const lines = (data.upcomingMatches ?? []).slice(0,8).map((match) =>
+        `مرحله ${match.competition_round}: ${match.home?.name ?? "میزبان"} – ${match.away?.name ?? "میهمان"} | ${new Date(match.kickoff_at).toLocaleString("fa-IR")}`
+      );
+      await ctx.reply(`📅 برنامه لیگ محلی\n${lines.length ? lines.join("\n") : "مسابقه پیش‌رو وجود ندارد."}`, { reply_markup: miniApp });
       return;
     }
     if (view === "results") {
-      const names = new Map(data.standings.map((row) => [row.club_id, row.club?.name ?? row.club_id.slice(0, 8)]));
-      const lines = data.results.map((match) => `⚽ ${names.get(match.home_club_id) ?? match.home_club_id.slice(0, 6)}  ${match.home_score} - ${match.away_score}  ${names.get(match.away_club_id) ?? match.away_club_id.slice(0, 6)}`);
-      await ctx.reply(`📋 نتایج اخیر لیگ محلی\n${lines.length ? lines.join("\n") : "هنوز نتیجه‌ای ثبت نشده است."}`, { reply_markup: manage });
+      const lines = (data.results ?? []).slice(0,8).map((match) =>
+        `⚽ ${match.home?.name ?? match.home_club_id.slice(0,6)} ${match.home_score} - ${match.away_score} ${match.away?.name ?? match.away_club_id.slice(0,6)}`
+      );
+      await ctx.reply(`📋 نتایج لیگ محلی\n${lines.length ? lines.join("\n") : "هنوز نتیجه‌ای ثبت نشده است."}`, { reply_markup: miniApp });
       return;
     }
-    const lines = data.standings.map((row, index) => `${index + 1}. ${row.club?.name ?? row.club_id.slice(0, 8)} — ${row.points} امتیاز | ${row.played} بازی | برد ${row.wins} | مساوی ${row.draws} | باخت ${row.losses} | تفاضل ${row.goals_for - row.goals_against}`);
-    await ctx.reply(`🏆 جدول لیگ محلی ${data.groupTitle ?? ""}\n${lines.length ? lines.join("\n") : "جدول هنوز خالی است."}`, { reply_markup: manage });
+    if (view === "players") {
+      const lines = (data.topPlayers ?? []).slice(0,8).map((player,index) =>
+        `${index+1}. ${player.player?.full_name ?? "بازیکن"} · ${player.club?.name ?? ""} · ${player.goals} گل · میانگین ${(player.rating_total/Math.max(1,player.appearances)).toFixed(1)}`
+      );
+      await ctx.reply(`⭐ بازیکنان برتر لیگ محلی\n${lines.length ? lines.join("\n") : "هنوز آمار بازیکنان ثبت نشده است."}`, { reply_markup: miniApp });
+      return;
+    }
+    if (view === "rewards") {
+      const lines = (data.rewards ?? []).slice(0,8).map((reward) =>
+        `🎁 ${reward.reward_type} · ${reward.player?.full_name ?? reward.club?.name ?? ""} · ${reward.group_currency} ارز + ${reward.coins} سکه`
+      );
+      await ctx.reply(`🎁 جوایز لیگ محلی\nخزانه گروه: ${data.treasury?.balance ?? 0} ارز\n${lines.length ? lines.join("\n") : "جوایز پس از پایان لیگ پرداخت می‌شوند."}`, { reply_markup: miniApp });
+      return;
+    }
+    const lines = (data.standings ?? []).map((row,index) =>
+      `${index+1}. ${row.club?.name ?? row.club_id.slice(0,8)} — ${row.points} امتیاز | ${row.played} بازی | برد ${row.wins} | مساوی ${row.draws} | باخت ${row.losses} | تفاضل ${row.goals_for-row.goals_against}`
+    );
+    await ctx.reply(
+      `🏆 جدول لیگ محلی ${data.groupTitle ?? ""}\nوضعیت: ${data.league.status ?? "—"} · نوع: ${formatName}\n${lines.length ? lines.join("\n") : "جدول هنوز خالی است."}`,
+      { reply_markup: miniApp }
+    );
   } catch (error) {
     console.error("Telegram local league summary failed", error);
     await ctx.reply("بارگذاری اطلاعات لیگ محلی انجام نشد؛ کمی بعد دوباره تلاش کن.");
@@ -428,8 +472,11 @@ bot.command("standings", async (ctx) => replyGroupLeague(ctx, "table"));
 bot.command("ranking", async (ctx) => replyGroupLeague(ctx, "table"));
 bot.command("results", async (ctx) => replyGroupLeague(ctx, "results"));
 bot.hears(/^لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "overview"));
-bot.hears(/^(?:جدول|رتبه\s*بندی|رتبه‌بندی)$/u, async (ctx) => replyGroupLeague(ctx, "table"));
-bot.hears(/^نتایج$/u, async (ctx) => replyGroupLeague(ctx, "results"));
+bot.hears(/^جدول لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "table"));
+bot.hears(/^برنامه لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "schedule"));
+bot.hears(/^نتایج لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "results"));
+bot.hears(/^بازیکنان برتر لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "players"));
+bot.hears(/^جوایز لیگ محلی$/u, async (ctx) => replyGroupLeague(ctx, "rewards"));
 
 bot.command("games", async (ctx) => {
   if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
