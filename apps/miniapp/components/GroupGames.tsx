@@ -378,10 +378,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
       </div>
 
       <div className="group-connect" hidden={Boolean(chatId)}>
-        <label>شناسه عددی گروه تلگرام
-          <input value={chatId} inputMode="numeric" placeholder="-100..." onChange={(event) => setChatId(event.target.value)} />
-        </label>
-        <button type="button" disabled={busy || !chatId.trim()} onClick={() => void loadOverview(chatId)}>بارگذاری گروه</button>
+        <p>برای مدیریت چالش‌ها و لیگ یک گروه، از دکمه «چالش‌های گروه» یا «لیگ محلی» در همان گروه تلگرام وارد این بخش شو.</p>
+        <p className="muted">شناسه گروه و باشگاه به‌صورت خودکار از تلگرام دریافت می‌شوند؛ نیازی به ورود دستی شناسه‌ها نیست.</p>
       </div>
 
       {status && <p className="notice" role="status">{status}</p>}
