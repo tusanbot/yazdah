@@ -377,8 +377,13 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
 
   if (game.status === "open") {
     message += "ظرفیت: " + participants.length + "/" + Number(game.max_participants ?? 2) + "\n";
-    if (!body.isParticipant) { keyboard.text("ورود به چالش", "challenge_join:" + game.id); hasButtons = true; }
-    if (body.isCreator) { keyboard.text("شروع", "challenge_manage:start:" + game.id).text("لغو", "challenge_manage:cancel:" + game.id); hasButtons = true; }
+    const capacity = Number(game.max_participants ?? 2);
+    if (participants.length < capacity) { keyboard.text("ورود به چالش", "challenge_join:" + game.id); hasButtons = true; }
+    if (body.isCreator) {
+      if (participants.length >= 2) keyboard.text("شروع", "challenge_manage:start:" + game.id);
+      keyboard.text("لغو", "challenge_manage:cancel:" + game.id);
+      hasButtons = true;
+    }
   } else if (game.status === "active") {
     const round = Number(state.round ?? game.current_round ?? 1);
     message += "مرحله: " + round + "\n";
@@ -490,10 +495,15 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
       await ctx.api.editMessageText(chatId, targetMessageId, message, { reply_markup: markup });
     } catch (error) {
       const description = error instanceof Error ? error.message : String(error);
-      if (!/message is not modified/i.test(description)) {
-        console.warn("Editing group game message failed; creating a replacement", { gameId, targetMessageId, error });
+      if (/message is not modified/i.test(description)) {
+        // The current group message already contains this state.
+      } else if (/message to edit not found|message can't be edited|message_id_invalid|message not found/i.test(description)) {
+        console.warn("The stored group game message is no longer editable; replacing it", { gameId, targetMessageId, error });
         const sent = await ctx.api.sendMessage(chatId, message, { reply_markup: markup });
         finalMessageId = sent.message_id;
+      } else {
+        console.error("Group game message edit failed; suppressing duplicate message", { gameId, targetMessageId, error });
+        throw error;
       }
     }
   } else {
@@ -581,7 +591,6 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
     await ctx.answerCallbackQuery({ text: "اطلاعات گروه یا سرویس در دسترس نیست.", show_alert: true });
     return;
   }
-  await ctx.answerCallbackQuery({ text: "در حال ورود به چالش…" });
   try {
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games/join`, {
       method: "POST",
@@ -593,14 +602,17 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
       const message = body.error === "telegram_group_membership_required" ? "برای ورود باید عضو گروه باشی."
         : body.error === "telegram_user_not_registered" ? "ابتدا در گفت‌وگوی خصوصی ربات /start را بزن."
         : body.error === "club_required_before_group_game" ? "ابتدا باشگاهت را بساز."
+        : body.error === "group_game_full" ? "ظرفیت چالش تکمیل شده است."
+        : body.error === "group_game_already_joined" ? "قبلاً وارد این چالش شده‌ای."
         : body.error ?? "ورود به چالش انجام نشد.";
-      await ctx.reply(message);
+      await ctx.answerCallbackQuery({ text: message, show_alert: true });
       return;
     }
     await sendGroupGameState(ctx, chatId, ctx.match[1] ?? "", ctx.callbackQuery.message?.message_id);
+    await ctx.answerCallbackQuery({ text: "ورود به چالش ثبت شد." });
   } catch (error) {
     console.error("Group challenge join failed", error);
-    await ctx.reply("ارتباط با سرویس چالش برقرار نشد.");
+    await ctx.answerCallbackQuery({ text: "ارتباط با سرویس چالش برقرار نشد.", show_alert: true });
   }
 });
 
@@ -608,9 +620,13 @@ bot.callbackQuery(/^challenge_join:([0-9a-f-]{36})$/, async (ctx) => {
 bot.callbackQuery(/^challenge_continue:([0-9a-f-]{36})$/, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
   if (!chatId || !ctx.from) { await ctx.answerCallbackQuery({ text: "اطلاعات گروه در دسترس نیست.", show_alert: true }); return; }
-  await ctx.answerCallbackQuery({ text: "در حال دریافت وضعیت چالش…" });
-  try { await sendGroupGameState(ctx, chatId, ctx.match[1] ?? "", ctx.callbackQuery.message?.message_id); }
-  catch (error) { console.error("Group game state render failed", error); await ctx.api.sendMessage(chatId, "نمایش وضعیت چالش انجام نشد؛ دوباره تلاش کن."); }
+  try {
+    await sendGroupGameState(ctx, chatId, ctx.match[1] ?? "", ctx.callbackQuery.message?.message_id);
+    await ctx.answerCallbackQuery({ text: "وضعیت چالش به‌روزرسانی شد." });
+  } catch (error) {
+    console.error("Group game state render failed", { gameId: ctx.match[1], error });
+    await ctx.answerCallbackQuery({ text: "نمایش وضعیت انجام نشد؛ دوباره تلاش کن.", show_alert: true });
+  }
 });
 
 bot.callbackQuery(/^gd:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
@@ -701,7 +717,6 @@ bot.callbackQuery(/^challenge_manage:(start|cancel):([0-9a-f-]{36})$/, async (ct
   const action = ctx.match[1] as "start" | "cancel";
   const gameId = ctx.match[2] ?? "";
   if (!gameId) { await ctx.answerCallbackQuery({ text: "شناسه چالش معتبر نیست.", show_alert: true }); return; }
-  await ctx.answerCallbackQuery({ text: action === "start" ? "در حال شروع چالش…" : "در حال لغو چالش…" });
   try {
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/games/manage`, {
       method: "POST", headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
@@ -712,26 +727,27 @@ bot.callbackQuery(/^challenge_manage:(start|cancel):([0-9a-f-]{36})$/, async (ct
       const errors: Record<string,string> = {
         group_game_not_found: "این چالش دیگر در دسترس نیست.",
         group_game_creator_required: "فقط سازنده چالش می‌تواند آن را مدیریت کند.",
-        group_game_not_ready: "هنوز شرایط شروع چالش فراهم نشده است.",
+        group_game_not_ready: "برای شروع، ابتدا دو بازیکن باید وارد چالش شوند.",
       };
-      await ctx.reply(errors[body.error ?? ""] ?? "مدیریت چالش انجام نشد.");
+      await ctx.answerCallbackQuery({ text: errors[body.error ?? ""] ?? "مدیریت چالش انجام نشد.", show_alert: true });
       return;
     }
     if (action === "start") {
-      try { await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id); }
-      catch (renderError) {
+      try {
+        await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id);
+        await ctx.answerCallbackQuery({ text: "چالش شروع شد." });
+      } catch (renderError) {
         console.error("Challenge started but Telegram state rendering failed", { gameId, renderError });
-        await ctx.api.editMessageText(chatId, ctx.callbackQuery.message!.message_id, "🚀 چالش شروع شد، اما نمایش وضعیت کامل نشد. دکمه «ادامه چالش» را بزن.", {
-          reply_markup: new InlineKeyboard().text("▶️ ادامه چالش", "challenge_continue:" + gameId),
-        });
+        await ctx.answerCallbackQuery({ text: "چالش شروع شد؛ نمایش وضعیت را دوباره به‌روزرسانی کن.", show_alert: true });
       }
     } else {
       try { await ctx.api.editMessageText(chatId, ctx.callbackQuery.message!.message_id, "چالش لغو شد.", { reply_markup: new InlineKeyboard() }); }
       catch { /* the original message may already have been removed */ }
+      await ctx.answerCallbackQuery({ text: "چالش لغو شد." });
     }
   } catch (error) {
     console.error("Group challenge management failed", error);
-    await ctx.reply("ارتباط با سرویس مدیریت چالش برقرار نشد.");
+    await ctx.answerCallbackQuery({ text: "ارتباط با سرویس مدیریت چالش برقرار نشد.", show_alert: true });
   }
 });
 

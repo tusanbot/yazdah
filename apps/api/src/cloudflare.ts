@@ -521,9 +521,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     }
     if (!gameResult.data) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
     const participants = participantsResult.data ?? [];
-    if (!participants.some((participant: any) => participant.user_id === user.id)) {
-      return addCors(json({ error: "group_game_participant_required" }, 403), request, allowedOrigins);
-    }
+    const isParticipant = participants.some((participant: any) => participant.user_id === user.id);
     const participantIds = participants.map((participant: any) => participant.user_id);
     const usersResult = participantIds.length
       ? await supabase.from("game_users").select("id,telegram_user_id,first_name").in("id", participantIds)
@@ -557,7 +555,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
         };
       }),
       isCreator: game.created_by_user_id === user.id,
-      isParticipant: true,
+      isParticipant,
       currentUserId: user.id,
       currentTurnTelegramUserId: currentTurnUser?.telegram_user_id ?? null,
       currentTurnName: currentTurnUser?.first_name ?? null,
@@ -1759,7 +1757,8 @@ async function runLeagueScheduler(): Promise<void> {
           }
           let result = await response.json().catch(() => ({})) as { ok?: boolean; description?: string; result?: { message_id?: number } };
           const unchanged = String(result.description ?? "").toLowerCase().includes("message is not modified");
-          if ((!response.ok || !result.ok) && !unchanged && Number.isSafeInteger(messageId) && messageId > 0) {
+          const editTargetUnavailable = /message to edit not found|message can't be edited|message_id_invalid|message not found/i.test(String(result.description ?? ""));
+          if ((!response.ok || !result.ok) && !unchanged && editTargetUnavailable && Number.isSafeInteger(messageId) && messageId > 0) {
             response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
               method: "POST", headers: { "content-type": "application/json" },
               body: JSON.stringify({ chat_id: row.telegram_chat_id, text, ...markup, disable_web_page_preview: true }),
