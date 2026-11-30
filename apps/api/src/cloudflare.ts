@@ -533,11 +533,13 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     const currentTurnId = typeof game.state?.currentTurn === "string" ? game.state.currentTurn : null;
     const currentTurnUser = (usersResult.data ?? []).find((item: any) => item.id === currentTurnId);
     const safeState = safeWorkerGroupGameState(game, user.id);
-    if (game.game_type === "survival") {
-      const activeParticipants = participants.filter((participant: any) => participant.status === "active");
+    if (game.game_type === "survival" || game.game_type === "quiz") {
+      const eligibleParticipants = game.game_type === "survival"
+        ? participants.filter((participant: any) => participant.status === "active")
+        : participants;
       const answers = game.state?.answers ?? {};
-      safeState.activeCount = activeParticipants.length;
-      safeState.answeredCount = activeParticipants.filter((participant: any) => Boolean(answers[participant.user_id])).length;
+      safeState.activeCount = eligibleParticipants.length;
+      safeState.answeredCount = eligibleParticipants.filter((participant: any) => Boolean(answers[participant.user_id])).length;
       safeState.myAnswerSubmitted = Boolean(answers[user.id]);
     }
     return addCors(json({

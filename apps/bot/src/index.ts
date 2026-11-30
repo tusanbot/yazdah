@@ -389,16 +389,13 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
       const pools = state.availablePools ?? state.pools ?? {};
       const cards = round === 1 ? (Array.isArray(pools.goalkeeper) ? pools.goalkeeper : [])
         : ["defender","midfielder","attacker"].flatMap((key) => Array.isArray(pools[key]) ? pools[key] : []);
-      if (body.currentTurnTelegramUserId != null && body.currentTurnTelegramUserId !== ctx.from.id) {
-        message += "⏳ منتظر انتخاب " + (body.currentTurnName ?? "بازیکن نوبت") + " بمان.";
-      } else {
-        message += round === 1 ? "دروازه‌بان موردنظر را انتخاب کن:" : "یکی از بازیکنان زمین را انتخاب کن:";
-        if (!cards.length) message += "\nفهرست بازیکنان این مرحله خالی است؛ وضعیت بازی نیاز به بررسی دارد.";
-        for (const card of cards.slice(0,40)) {
-          if (typeof card.id !== "string") continue;
-          keyboard.text(String(card.full_name) + " · " + String(card.overall), "gd:" + encodedGame + ":" + compactGameUuid(card.id)).row();
-          hasButtons = true;
-        }
+      message += "فقط " + (body.currentTurnName ?? "بازیکن نوبت") + " می‌تواند انتخاب کند.\n";
+      message += round === 1 ? "دروازه‌بان موردنظر را انتخاب کن:" : "یکی از بازیکنان زمین را انتخاب کن:";
+      if (!cards.length) message += "\nفهرست بازیکنان این مرحله خالی است؛ وضعیت بازی نیاز به بررسی دارد.";
+      for (const card of cards.slice(0,40)) {
+        if (typeof card.id !== "string") continue;
+        keyboard.text(String(card.full_name) + " · " + String(card.overall), "gd:" + encodedGame + ":" + compactGameUuid(card.id)).row();
+        hasButtons = true;
       }
     } else if (game.game_type === "quiz" || game.game_type === "survival") {
       const question = state.currentQuestion;
@@ -407,9 +404,13 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
         const activeCount = Number(state.activeCount ?? participants.filter((p) => p.status === "active").length);
         message += "پاسخ‌ها: " + Number(state.answeredCount ?? 0) + " از " + activeCount + " بازیکن فعال\n";
       }
-      if (state.myAnswerSubmitted) {
-        message += "✅ پاسخ تو ثبت شد؛ تا پاسخ سایر بازیکنان منتظر بمان.";
+      const answeredCount = Number(state.answeredCount ?? 0);
+      const requiredCount = Number(state.activeCount ?? participants.length);
+      message += "پاسخ‌های ثبت‌شده: " + answeredCount + " از " + requiredCount + "\n";
+      if (answeredCount >= requiredCount) {
+        message += "همه پاسخ‌ها ثبت شد؛ در حال آماده‌سازی مرحله بعد.";
       } else {
+        message += "هر بازیکن فقط یک پاسخ ثبت می‌کند:";
         const options = Array.isArray(question?.options) ? question.options : [];
         options.slice(0,4).forEach((option: unknown,index: number) => {
           keyboard.text((index+1) + ". " + String(option).slice(0,42), "ga:" + encodedGame + ":q:" + index).row();
@@ -428,10 +429,11 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
         message += result.round + ". " + shooterName + " ← " + direction(result.shooterChoice) + " | " + keeperName + " ← " + direction(result.keeperChoice) + " | " + (result.goal ? "🥅 گل" : "🧤 مهار") + "\n";
       }
       message += "نتیجه فعلی: " + participants.map((p) => p.first_name + " " + Number(p.score ?? 0)).join(" · ") + "\n";
-      if (state.myActionSubmitted) {
-        message += "✅ انتخابت ثبت شد؛ منتظر انتخاب بازیکن مقابل بمان.";
+      const actionCount = Number(state.actionCount ?? 0);
+      if (actionCount >= 2) {
+        message += "هر دو انتخاب ثبت شد؛ نتیجه در حال محاسبه است.";
       } else {
-        message += "جهت ضربه یا مهار را انتخاب کن:";
+        message += "انتخاب‌ها: " + actionCount + " از 2\nجهت ضربه یا مهار را انتخاب کن:";
         keyboard.text("⬅️ چپ", "ga:" + encodedGame + ":p:left")
           .text("⬆️ وسط", "ga:" + encodedGame + ":p:center")
           .text("➡️ راست", "ga:" + encodedGame + ":p:right");
