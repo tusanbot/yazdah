@@ -353,7 +353,7 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
   const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
   const body = await response.json().catch(() => ({})) as {
     error?: string;
-    game?: { id: string; game_type: string; title: string | null; status: string; current_round: number; state: Record<string, any>; settings?: Record<string, any> };
+    game?: { id: string; game_type: string; title: string | null; status: string; current_round: number; max_participants: number; state: Record<string, any>; settings?: Record<string, any> };
     participants?: { user_id?: string; first_name: string; score: number; status?: string }[];
     isCreator?: boolean;
     isParticipant?: boolean;
@@ -662,7 +662,7 @@ bot.callbackQuery(/^gh:([0-9a-z]+)$/i, async (ctx) => {
 });
 
 bot.hears(/^حدس\s+(.+)$/u, async (ctx) => {
-  if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") || !apiUrl || !botInternalSecret) return;
+  if (!ctx.chat || !ctx.from || !ctx.message || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") || !apiUrl || !botInternalSecret) return;
   try {
     const url = new URL(apiUrl.replace(/\/$/, "") + "/internal/telegram-groups/games");
     url.searchParams.set("chatId", String(ctx.chat.id));
