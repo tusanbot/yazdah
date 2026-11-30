@@ -620,7 +620,7 @@ bot.hears(/^چالش\s+(درفت|پنالتی|کارت|بقا)$/u, async (ctx) =
   await createGroupGameForChat(ctx, type);
 });
 
-bot.callbackQuery(/^challenge_create:(draft|penalty|cards|survival)$/, async (ctx) => {
+bot.callbackQuery(/^challenge_create:(draft|penalty|cards|survival|quiz|guess)$/, async (ctx) => {
   await ctx.answerCallbackQuery({ text: "در حال ساخت چالش…" });
   const gameType = ctx.match[1] ?? "draft";
   await createGroupGameForChat(ctx, gameType);
