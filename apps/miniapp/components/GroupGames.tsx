@@ -130,10 +130,9 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
     Authorization: `Bearer ${accessToken}`,
   }), [accessToken]);
 
-  const loadOverview = useCallback(async (selectedChatId = chatId) => {
+  const loadOverview = useCallback(async (selectedChatId = chatId, silent = false) => {
     if (!selectedChatId || !accessToken || !API_URL) return;
-    setBusy(true);
-    setStatus("");
+    if (!silent) { setBusy(true); setStatus(""); }
     const failures: string[] = [];
     try {
       const requestJson = async (url: string) => {
@@ -175,29 +174,29 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         failures.push("لیگ محلی");
       }
 
-      setStatus(failures.length
+      if (!silent) setStatus(failures.length
         ? `بارگذاری این بخش‌ها ناموفق بود: ${failures.join("، ")}. سایر بخش‌های بارگذاری‌شده در دسترس‌اند.`
         : "");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "ارتباط با گروه برقرار نشد.");
+      if (!silent) setStatus(error instanceof Error ? error.message : "ارتباط با گروه برقرار نشد.");
     } finally {
-      setBusy(false);
+      if (!silent) setBusy(false);
     }
   }, [accessToken, chatId, headers]);
 
-  const openGame = useCallback(async (gameId: string) => {
+  const openGame = useCallback(async (gameId: string, silent = false) => {
     if (!chatId) return;
-    setBusy(true);
+    if (!silent) setBusy(true);
     try {
       const response = await fetch(`${API_URL}/groups/${encodeURIComponent(chatId)}/games/${gameId}`, { headers });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "بارگذاری جزئیات چالش ناموفق بود.");
       setDetail(body as GameDetail);
-      setStatus("");
+      if (!silent) setStatus("");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "بارگذاری چالش ناموفق بود.");
+      if (!silent) setStatus(error instanceof Error ? error.message : "بارگذاری چالش ناموفق بود.");
     } finally {
-      setBusy(false);
+      if (!silent) setBusy(false);
     }
   }, [chatId, headers]);
 
@@ -218,13 +217,17 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   }, [chatId, openGame]);
 
   useEffect(() => {
-    if (!detail || detail.game.status !== "active") return;
+    if (!chatId) return;
     const timer = window.setInterval(() => {
-      void openGame(detail.game.id);
-      void loadOverview();
+      // Keep local-league registrations and waiting-room participants fresh,
+      // not only games that have already started.
+      void loadOverview(chatId, true);
+      if (detail && (detail.game.status === "open" || detail.game.status === "active")) {
+        void openGame(detail.game.id, true);
+      }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [detail?.game.id, detail?.game.status, openGame, loadOverview]);
+  }, [chatId, detail?.game.id, detail?.game.status, openGame, loadOverview]);
 
   async function post(path: string, body: Record<string, unknown>) {
     const response = await fetch(`${API_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
