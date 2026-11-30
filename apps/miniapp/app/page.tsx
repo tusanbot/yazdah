@@ -1343,27 +1343,6 @@ export default function HomePage() {
               {shopStatus && <p className="notice" role="status">{shopStatus}</p>}
               </div>
             </section>
-            <section hidden={activeTab !== "market" || marketSubTab !== "staff"} className="academy" aria-labelledby="staff-heading">
-              <h2 id="staff-heading">مدیریت کادر فنی</h2>
-              <p className="muted">استخدام و فسخ قرارداد اعضای کادر. هزینهٔ اولیهٔ قرارداد برابر دو هفته حقوق است.</p>
-              {staff.length === 0 ? <p className="muted">کادر فنی هنوز عضوی ندارد.</p> : <div className="prospects">
-                {staff.slice(0, 4).map((member) => <article className="prospect" key={member.id}>
-                  <div><strong>{member.full_name}</strong><p>{({head_coach:"سرمربی",coach:"مربی",technical:"مدیر فنی",medical:"پزشک",fitness:"مربی بدنساز",transfer_director:"مدیر نقل‌وانتقالات"} as Record<string,string>)[member.staff_role] ?? member.staff_role} · {({ordinary:"معمولی",professional:"حرفه‌ای",legendary:"افسانه‌ای"} as Record<string,string>)[member.staff_tier]} · مهارت {member.skill}</p><small>هزینه جذب {Number(member.signing_fee).toLocaleString("fa-IR")} سکه · حقوق هفتگی: {Number(member.weekly_wage).toLocaleString("fa-IR")} · {member.released_at ? "فسخ‌شده" : `قرارداد تا ${member.contract_until ?? "نامشخص"}`}</small></div>
-                  {!member.released_at && <button type="button" disabled={staffBusy} onClick={() => releaseStaff(member.id)}>فسخ قرارداد</button>}
-                </article>)}
-              </div>}
-              <form className="recruit-form" onSubmit={hireStaff}>
-                <h3>استخدام عضو جدید</h3>
-                <label>نام<input required minLength={2} maxLength={80} value={staffName} onChange={(event) => setStaffName(event.target.value)} /></label>
-                <label>سمت<select value={staffRole} onChange={(event) => setStaffRole(event.target.value)}><option value="head_coach">سرمربی</option><option value="coach">مربی</option><option value="technical">مدیر فنی</option><option value="medical">پزشک</option><option value="fitness">مربی بدنساز</option><option value="transfer_director">مدیر نقل‌وانتقالات</option></select></label>
-                <label>سطح<select value={staffTier} onChange={(event) => setStaffTier(event.target.value)}><option value="ordinary">معمولی</option><option value="professional">حرفه‌ای</option><option value="legendary">افسانه‌ای</option></select></label>
-                <label>مهارت<input required type="number" min={1} max={100} value={staffSkill} onChange={(event) => setStaffSkill(Number(event.target.value))} /></label>
-                <label>حقوق هفتگی (سکه)<input required type="number" min={0} max={100000000} value={staffWage} onChange={(event) => setStaffWage(Number(event.target.value))} /></label>
-                <label>پایان قرارداد<input required type="date" value={staffContract} onChange={(event) => setStaffContract(event.target.value)} /></label>
-                <button type="submit" disabled={staffBusy}>{staffBusy ? "در حال ثبت…" : "استخدام و ثبت قرارداد"}</button>
-              </form>
-              {staffStatus && <p className="notice" role="status">{staffStatus}</p>}
-            </section>
             <section hidden={activeTab !== "club" || clubSubTab !== "academy"} className="academy" aria-labelledby="academy-heading">
               <h2 id="academy-heading">🎓 آکادمی باشگاه</h2>
               {!academy.enabled ? <>
