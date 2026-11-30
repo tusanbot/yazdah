@@ -313,7 +313,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
-    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join",
+    "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join",
     "GET /internal/telegram-groups/shop", "POST /internal/telegram-groups/shop/purchase", "POST /internal/telegram-groups/shop/open-pack",
   ]);
   if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/")) return null;
@@ -506,6 +506,72 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       return addCors(json({ error: "group_game_join_failed" }, 500), request, allowedOrigins);
     }
     return addCors(json({ joined: true, result: data }), request, allowedOrigins);
+  }
+
+  if (method === "POST" && (path === "/internal/telegram-groups/league/create" || path === "/internal/telegram-groups/league/join")) {
+    const supplied = request.headers.get("x-bot-internal-secret") ?? "";
+    if (!internalSecret || !sameSecret(supplied, internalSecret)) return addCors(json({ error: "bot_auth_invalid" }, 401), request, allowedOrigins);
+    let payload: unknown;
+    try { payload = await request.json(); } catch { return addCors(json({ error: "local_league_input_invalid" }, 400), request, allowedOrigins); }
+    if (!isRecord(payload) || !Number.isSafeInteger(payload.telegramChatId) || !Number.isSafeInteger(payload.telegramUserId)) {
+      return addCors(json({ error: "local_league_input_invalid" }, 400), request, allowedOrigins);
+    }
+    const chatId = payload.telegramChatId as number;
+    const telegramUserId = payload.telegramUserId as number;
+    if (!botToken) return addCors(json({ error: "telegram_membership_check_unavailable" }, 503), request, allowedOrigins);
+    const memberResponse = await fetch(`https://api.telegram.org/bot${botToken}/getChatMember`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, user_id: telegramUserId }),
+    });
+    const memberBody = await memberResponse.json().catch(() => ({})) as { ok?: boolean; result?: { status?: string } };
+    const memberStatus = memberBody.result?.status ?? "";
+    if (!memberResponse.ok || !memberBody.ok || !["creator","administrator","member"].includes(memberStatus)) {
+      return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
+    }
+    if (path.endsWith("/create") && !["creator","administrator"].includes(memberStatus)) {
+      return addCors(json({ error: "telegram_group_admin_required" }, 403), request, allowedOrigins);
+    }
+    const { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
+    if (userError) { logSupabaseError("telegram_group.local_league.user", userError); return addCors(json({ error: "telegram_user_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!user) return addCors(json({ error: "telegram_user_not_registered" }, 404), request, allowedOrigins);
+    const { data: group, error: groupError } = await supabase.from("telegram_game_groups").select("telegram_chat_id").eq("telegram_chat_id", chatId).maybeSingle();
+    if (groupError) { logSupabaseError("telegram_group.local_league.group", groupError); return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!group) return addCors(json({ error: "telegram_group_not_linked" }, 404), request, allowedOrigins);
+
+    if (path.endsWith("/create")) {
+      const format = payload.format === "knockout" ? "knockout" : payload.format === "round_robin" ? "round_robin" : null;
+      if (!format) return addCors(json({ error: "local_league_format_invalid" }, 400), request, allowedOrigins);
+      const { data: existing, error: existingError } = await supabase.from("group_local_leagues")
+        .select("telegram_chat_id,status").eq("telegram_chat_id", chatId).maybeSingle();
+      if (existingError) { logSupabaseError("telegram_group.local_league.existing", existingError); return addCors(json({ error: "local_league_lookup_failed" }, 500), request, allowedOrigins); }
+      if (existing?.status === "registration" || existing?.status === "running") return addCors(json({ error: "local_league_already_configured" }, 409), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("activate_group_local_league", {
+        p_chat_id: chatId, p_actor_user_id: user.id, p_format: format,
+      });
+      if (error) {
+        logSupabaseError("telegram_group.local_league.create", error);
+        if (error.code === "23505") return addCors(json({ error: "local_league_already_configured" }, 409), request, allowedOrigins);
+        return addCors(json({ error: "local_league_create_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ league: data, format }), request, allowedOrigins);
+    }
+
+    const { data: membership, error: clubError } = await supabase.from("club_memberships")
+      .select("club_id").eq("user_id", user.id).eq("role", "owner").maybeSingle();
+    if (clubError) { logSupabaseError("telegram_group.local_league.club", clubError); return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!membership) return addCors(json({ error: "club_required_before_local_league" }, 409), request, allowedOrigins);
+    const { data, error } = await supabase.rpc("join_group_local_league", {
+      p_chat_id: chatId, p_user_id: user.id, p_club_id: membership.club_id,
+    });
+    if (error) {
+      logSupabaseError("telegram_group.local_league.join", error);
+      if (error.code === "P0002") return addCors(json({ error: "local_league_not_configured" }, 404), request, allowedOrigins);
+      if (error.code === "42501") return addCors(json({ error: "local_league_club_not_owned" }, 403), request, allowedOrigins);
+      if (error.code === "23505") return addCors(json({ error: error.message.includes("club_already_joined") ? "local_league_club_already_joined" : "local_league_already_joined" }, 409), request, allowedOrigins);
+      if (error.code === "22023") return addCors(json({ error: error.message.includes("registration_closed") ? "local_league_registration_closed" : "local_league_join_invalid" }, 409), request, allowedOrigins);
+      return addCors(json({ error: "local_league_join_failed" }, 500), request, allowedOrigins);
+    }
+    return addCors(json({ result: data }), request, allowedOrigins);
   }
 
   if (method === "GET" && path === "/internal/telegram-groups/league") {
