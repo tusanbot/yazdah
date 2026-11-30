@@ -1162,7 +1162,7 @@ export default function HomePage() {
                     {leagueData.standings.slice(0,4).map((entry,index)=><div className="league-table-row" key={entry.clubId}><b>{(index+1).toLocaleString("fa-IR")}</b><span>{entry.clubName}</span><strong>{entry.points.toLocaleString("fa-IR")} امتیاز</strong></div>)}
                     <button type="button" className="secondary-button" onClick={()=>setLeagueSubTab("table")}>مشاهده جدول کامل</button>
                   </div>}
-                  <p className="muted league-promotion-note">صعود: دو تیم اول هر لیگ · سقوط: دو تیم پایین · در سطح پایه و قهرمانان صعود یا سقوط انجام نمی‌شود.</p>
+                  <p className="muted league-promotion-note">سطح پایه: دو تیم اول صعود می‌کنند و هیچ تیمی سقوط نمی‌کند · سطح قهرمانان: هیچ تیمی صعود نمی‌کند و دو تیم آخر سقوط می‌کنند · سطوح میانی: دو تیم اول صعود و دو تیم آخر سقوط می‌کنند.</p>
                 </>}
               </>}
               {leagueSubTab === "table" && <div className="league-table">
