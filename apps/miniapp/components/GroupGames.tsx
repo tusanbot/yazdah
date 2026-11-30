@@ -59,10 +59,20 @@ type Mission = {
 };
 type LocalLeagueEntry = { user_id: string; club_id: string; joined_at: string; club: { name: string; slug: string } | null };
 type LocalLeagueStanding = { club_id: string; points: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; club: { name: string; slug: string } | null };
+type LocalLeagueMatch = { id: string; competition_round: number; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; home_club_id: string; away_club_id: string; home?: { name: string } | null; away?: { name: string } | null };
+type LocalLeaguePlayer = { player_id: string; club_id: string; appearances: number; goals: number; rating_total: number; player_of_match_count: number; player: { full_name: string; position: string } | null; club: { name: string; slug: string } | null };
+type LocalLeagueReward = { id: string; reward_type: string; group_currency: number; coins: number; player?: { full_name: string } | null; club?: { name: string } | null };
+type LocalLeagueBracketSlot = { round_no: number; match_no: number; home_club_id: string | null; away_club_id: string | null; winner_club_id: string | null; resolved: boolean; kickoff_at: string; home?: { name: string } | null; away?: { name: string } | null; winner?: { name: string } | null };
 type LocalLeagueOverview = {
-  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null } | null;
+  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null; started_at?: string | null; cancelled_at?: string | null } | null;
   entries: LocalLeagueEntry[];
   standings: LocalLeagueStanding[];
+  upcomingMatches: LocalLeagueMatch[];
+  recentResults: LocalLeagueMatch[];
+  bracket: LocalLeagueBracketSlot[];
+  topPlayers: LocalLeaguePlayer[];
+  rewards: LocalLeagueReward[];
+  treasury: { balance: number; total_earned: number } | null;
   isAdmin: boolean;
   currentUserId: string;
   groupLinked: boolean;
@@ -109,6 +119,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   const [formation, setFormation] = useState("1-2-1");
   const [groupPanel, setGroupPanel] = useState("games");
   const [localLeagueFormat, setLocalLeagueFormat] = useState("round_robin");
+  const [localLeagueView, setLocalLeagueView] = useState<"overview" | "schedule" | "table" | "bracket" | "players" | "rewards">("overview");
   const [guess, setGuess] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -221,17 +232,16 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
     return result;
   }
 
-  async function localLeagueAction(action: "activate" | "join" | "start" | "disable") {
+  async function localLeagueAction(action: "activate" | "join" | "disable") {
     if (!chatId) return;
     setBusy(true);
     try {
       await post(`/groups/${encodeURIComponent(chatId)}/local-league/${action}`, action === "activate" ? { format: localLeagueFormat } : {});
       await loadOverview();
       const messages = {
-        activate: "لیگ محلی فعال شد؛ اعضای گروه می‌توانند ثبت‌نام کنند.",
+        activate: "لیگ محلی ایجاد شد؛ ۲۴ ساعت برای ثبت‌نام فرصت دارید.",
         join: "باشگاه شما در لیگ محلی ثبت‌نام شد.",
-        start: "لیگ محلی آغاز شد و برنامه مسابقات ساخته شد.",
-        disable: "ثبت‌نام لیگ محلی غیرفعال شد.",
+        disable: "ثبت‌نام لیگ محلی لغو شد.",
       };
       setStatus(messages[action]);
     } catch (error) {
@@ -241,10 +251,10 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         telegram_group_not_linked: "گروه با اضافه‌شدن ربات یا اجرای /start در گروه به‌صورت خودکار ثبت می‌شود.",
         local_league_already_joined: "باشگاه شما قبلاً در لیگ محلی ثبت‌نام کرده است.",
         local_league_registration_closed: "ثبت‌نام لیگ محلی بسته شده یا لیگ آغاز شده است.",
-        local_league_needs_two_clubs: "برای آغاز لیگ، دست‌کم چهار باشگاه باید ثبت‌نام کنند.",
+        local_league_needs_four_clubs: "برای آغاز لیگ، دست‌کم چهار باشگاه باید ثبت‌نام کنند.",
         local_league_already_started: "لیگ محلی قبلاً آغاز شده است.",
         local_league_club_not_owned: "فقط مالک باشگاه می‌تواند آن را در لیگ ثبت‌نام کند.",
-        local_league_full: "ظرفیت لیگ محلی به ۳۲ باشگاه رسیده است.",
+        local_league_full: "ظرفیت لیگ محلی به ۶۴ باشگاه رسیده است.",
         club_required_before_local_league: "ابتدا باشگاهت را بساز و سپس در لیگ محلی ثبت‌نام کن.",
       };
       setStatus((messages[code] ?? code) || "عملیات لیگ محلی ناموفق بود.");
@@ -530,23 +540,99 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           </div>
           <div hidden={groupPanel !== "league"}>
           <section className="local-league">
-            <h3>لیگ محلی گروه</h3>
-            <p>لیگ اختیاری گروه؛ مدیر گروه ثبت‌نام را فعال می‌کند، اعضا با باشگاه خود وارد می‌شوند و مدیر پس از ثبت‌نام حداقل دو باشگاه لیگ را آغاز می‌کند.</p>
-            {!localLeague ? <p className="muted">وضعیت لیگ محلی بارگذاری نشده است.</p> : !localLeague.groupLinked ? <p className="muted">ابتدا مدیر گروه باید با دستور /group گروه را به یازده متصل کند.</p> : (
+            <div className="local-league-head">
+              <div><h3>لیگ محلی گروه</h3><small>مسابقات ساعت ۲۳:۰۰ به وقت تهران</small></div>
+              {localLeague?.treasury && <strong>خزانه گروه: {Number(localLeague.treasury.balance).toLocaleString("fa-IR")}</strong>}
+            </div>
+            <nav className="local-league-tabs" aria-label="نمای لیگ محلی">
+              <button className={localLeagueView==="overview"?"active":""} onClick={()=>setLocalLeagueView("overview")}>وضعیت</button>
+              <button className={localLeagueView==="schedule"?"active":""} onClick={()=>setLocalLeagueView("schedule")}>برنامه</button>
+              <button className={localLeagueView==="table"?"active":""} onClick={()=>setLocalLeagueView("table")}>جدول</button>
+              <button className={localLeagueView==="bracket"?"active":""} onClick={()=>setLocalLeagueView("bracket")}>حذفی</button>
+              <button className={localLeagueView==="players"?"active":""} onClick={()=>setLocalLeagueView("players")}>بازیکنان</button>
+              <button className={localLeagueView==="rewards"?"active":""} onClick={()=>setLocalLeagueView("rewards")}>جوایز</button>
+            </nav>
+            {!localLeague ? <p className="muted">وضعیت لیگ محلی بارگذاری نشده است.</p> : !localLeague.groupLinked ? <p className="muted">ابتدا مدیر گروه باید گروه را به یازده متصل کند.</p> : (
               <>
-                <p className="league-status">{!localLeague.league ? "لیگ هنوز فعال نشده" : localLeague.league.competition_id ? "لیگ آغاز شده" : localLeague.league.enabled ? "ثبت‌نام فعال است" : "ثبت‌نام غیرفعال است"} · {localLeague.entries.length} باشگاه ثبت‌نام کرده‌اند</p>
-                {!localLeague.league && localLeague.isAdmin && <><label htmlFor="local-league-format">نوع لیگ</label><select id="local-league-format" value={localLeagueFormat} onChange={(event) => setLocalLeagueFormat(event.target.value)}><option value="round_robin">دوره‌ای</option><option value="knockout">حذفی</option></select><button type="button" disabled={busy} onClick={() => void localLeagueAction("activate")}>🏆 ایجاد لیگ محلی و شروع ثبت‌نام</button></>}
-                {localLeague.league?.enabled && !localLeague.league.competition_id && !localLeague.entries.some((entry) => entry.user_id === localLeague.currentUserId) && <button type="button" disabled={busy} onClick={() => void localLeagueAction("join")}>ثبت‌نام باشگاه من</button>}
-                
-                {localLeague.isAdmin && localLeague.league?.enabled && !localLeague.league.competition_id && <button type="button" className="cancel" disabled={busy} onClick={() => void localLeagueAction("disable")}>غیرفعال‌کردن ثبت‌نام</button>}
-                {localLeague.entries.length > 0 && <div className="league-entries">{localLeague.entries.slice(0, 6).map((entry) => <div className="wallet-row" key={entry.club_id}><span>{entry.club?.name ?? entry.club_id}</span><small>{entry.club?.slug ?? ""}</small></div>)}</div>}
-                {localLeague.standings.length > 0 && <div className="league-standings">
-                  <h4>جدول لیگ</h4>
-                  {localLeague.standings.slice(0, 6).map((row, index) => <div className="wallet-row" key={row.club_id}>
-                    <span>{index + 1}. {row.club?.name ?? row.club_id}</span>
-                    <strong>{row.points} امتیاز · {row.played} بازی · تفاضل {row.goals_for - row.goals_against}</strong>
+                {localLeagueView==="overview" && <>
+                  <p className="league-status">
+                    {!localLeague.league ? "لیگ هنوز ایجاد نشده" :
+                      localLeague.league.status==="cancelled" ? "ثبت‌نام قبلی لغو شده" :
+                      localLeague.league.status==="completed" ? "لیگ پایان یافته" :
+                      localLeague.league.competition_id ? "لیگ در حال برگزاری است" :
+                      localLeague.league.enabled ? "مهلت ثبت‌نام فعال است" : "ثبت‌نام غیرفعال است"}
+                    {" · "}{localLeague.entries.length} باشگاه · حداقل ۴ باشگاه
+                  </p>
+                  {localLeague.league?.format && <small>نوع مسابقات: {localLeague.league.format==="knockout"?"حذفی":"دوره‌ای"}</small>}
+                  {localLeague.league?.registration_deadline_at && !localLeague.league.competition_id && localLeague.league.status==="registration" &&
+                    <p>پایان مهلت: {new Date(localLeague.league.registration_deadline_at).toLocaleString("fa-IR")}</p>}
+                  {(!localLeague.league || ["cancelled","completed"].includes(localLeague.league.status ?? "")) && localLeague.isAdmin && <>
+                    <label htmlFor="local-league-format">نوع لیگ</label>
+                    <select id="local-league-format" value={localLeagueFormat} onChange={(event) => setLocalLeagueFormat(event.target.value)}>
+                      <option value="round_robin">دوره‌ای</option><option value="knockout">حذفی</option>
+                    </select>
+                    <button type="button" disabled={busy} onClick={() => void localLeagueAction("activate")}>🏆 ایجاد لیگ و شروع مهلت ۲۴ ساعته</button>
+                  </>}
+                  {localLeague.league?.status==="registration" && localLeague.league.enabled && !localLeague.league.competition_id &&
+                    new Date(localLeague.league.registration_deadline_at ?? 0).getTime()>Date.now() &&
+                    !localLeague.entries.some((entry) => entry.user_id === localLeague.currentUserId) &&
+                    <button type="button" disabled={busy} onClick={() => void localLeagueAction("join")}>⚽ ثبت‌نام باشگاه من</button>}
+                  {localLeague.isAdmin && localLeague.league?.status==="registration" && localLeague.league.enabled &&
+                    <button type="button" className="cancel" disabled={busy} onClick={() => void localLeagueAction("disable")}>لغو ثبت‌نام</button>}
+                  {localLeague.entries.length>0 && <div className="league-entries">
+                    {localLeague.entries.slice(0,4).map((entry,index)=><div className="wallet-row" key={entry.club_id}>
+                      <span>{index+1}. {entry.club?.name??entry.club_id.slice(0,8)}</span><small>{entry.club?.slug??""}</small>
+                    </div>)}
+                    {localLeague.entries.length>4 && <small>و {localLeague.entries.length-4} باشگاه دیگر</small>}
+                  </div>}
+                  {localLeague.league?.status==="registration" && <small>پس از ۲۴ ساعت، با حداقل ۴ باشگاه لیگ خودکار شروع می‌شود؛ در غیر این صورت لغو خواهد شد.</small>}
+                </>}
+                {localLeagueView==="schedule" && <>
+                  <h4>مسابقات پیش‌رو</h4>
+                  {localLeague.upcomingMatches?.slice(0,4).map(match=><div className="wallet-row" key={match.id}>
+                    <span>{match.home?.name??"میزبان"} – {match.away?.name??"میهمان"}</span>
+                    <small>{new Date(match.kickoff_at).toLocaleString("fa-IR",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}</small>
                   </div>)}
-                </div>}
+                  {!localLeague.upcomingMatches?.length && <small>مسابقه برنامه‌ریزی‌شده‌ای باقی نمانده است.</small>}
+                  <h4>آخرین نتایج</h4>
+                  {localLeague.recentResults?.slice(0,3).map(match=><div className="wallet-row" key={match.id}>
+                    <span>{match.home?.name??"میزبان"} – {match.away?.name??"میهمان"}</span>
+                    <strong>{match.home_score} : {match.away_score}</strong>
+                  </div>)}
+                </>}
+                {localLeagueView==="table" && <>
+                  <h4>جدول رده‌بندی</h4>
+                  {localLeague.standings.slice(0,8).map((row,index)=><div className="wallet-row" key={row.club_id}>
+                    <span>{index+1}. {row.club?.name??row.club_id.slice(0,8)}</span>
+                    <strong>{row.points} امتیاز · {row.played} بازی · {row.goals_for-row.goals_against}+</strong>
+                  </div>)}
+                  {!localLeague.standings.length && <small>جدول پس از شروع مسابقات نمایش داده می‌شود.</small>}
+                </>}
+                {localLeagueView==="bracket" && <>
+                  <h4>جدول حذفی</h4>
+                  {localLeague.league?.format!=="knockout" ? <small>این لیگ به‌صورت دوره‌ای برگزار می‌شود.</small> :
+                    localLeague.bracket?.slice(0,8).map(slot=><div className="wallet-row" key={slot.round_no+"-"+slot.match_no}>
+                      <span>مرحله {slot.round_no} · {slot.home?.name??"—"} / {slot.away?.name??"—"}</span>
+                      <small>{slot.winner?.name??(slot.resolved?"پایان":"در انتظار")}</small>
+                    </div>)}
+                </>}
+                {localLeagueView==="players" && <>
+                  <h4>بازیکنان برتر</h4>
+                  {localLeague.topPlayers?.slice(0,5).map((player,index)=><div className="wallet-row" key={player.player_id}>
+                    <span>{index+1}. {player.player?.full_name??"بازیکن"} · {player.club?.name??""}</span>
+                    <strong>{player.goals} گل · {(player.rating_total/Math.max(1,player.appearances)).toFixed(1)}</strong>
+                  </div>)}
+                  {!localLeague.topPlayers?.length && <small>آمار بازیکنان پس از انجام مسابقات ثبت می‌شود.</small>}
+                </>}
+                {localLeagueView==="rewards" && <>
+                  <h4>جوایز ثبت‌شده</h4>
+                  {localLeague.rewards?.slice(0,6).map(reward=><div className="wallet-row" key={reward.id}>
+                    <span>{reward.reward_type==="champion"?"قهرمان":reward.reward_type==="runner_up"?"نایب‌قهرمان":reward.reward_type==="top_four"?"چهار تیم برتر":reward.reward_type==="top_scorer"?"آقای گل":reward.reward_type==="best_player"?"بهترین بازیکن":"پاداش حضور"} · {reward.player?.full_name??reward.club?.name??""}</span>
+                    <strong>{Number(reward.group_currency).toLocaleString("fa-IR")} ارز · {Number(reward.coins).toLocaleString("fa-IR")} سکه</strong>
+                  </div>)}
+                  {!localLeague.rewards?.length && <small>جوایز پس از پایان لیگ به‌صورت خودکار پرداخت می‌شوند.</small>}
+                  <small>خزانه میزبان: {Number(localLeague.treasury?.balance??0).toLocaleString("fa-IR")} ارز گروهی · مجموع دریافتی {Number(localLeague.treasury?.total_earned??0).toLocaleString("fa-IR")}</small>
+                </>}
               </>
             )}
           </section>
@@ -596,7 +682,20 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         .group-games { margin-top:4px; padding:9px; }
         .group-connect[hidden] { display:none; }
         .group-subnav + div { min-height:0; }
-        .local-league { margin:14px 0 18px; padding:14px; border:1px solid #435a78; border-radius:12px; background:#142238; }
+        .local-league { margin:8px 0; padding:10px; border:1px solid #435a78; border-radius:12px; background:#142238; }
+        .local-league-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+        .local-league-head strong { font-size:11px; color:#9be0b2; }
+        .local-league-tabs { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px; margin:8px 0; }
+        .local-league-tabs button { padding:6px 2px; font-size:10px; background:#1a2a40; color:#c8d7e8; }
+        .local-league-tabs button.active { background:#28517b; color:#fff; }
+        .local-league .wallet-row { padding:6px 8px; font-size:11px; gap:6px; }
+        .local-league .wallet-row small,.local-league small { font-size:10px; color:#aebbd0; }
+        .local-league h4 { margin:8px 0 5px; font-size:12px; }
+        .local-league label { display:block; font-size:11px; margin:6px 0 3px; }
+        .local-league select { width:100%; padding:7px; margin-bottom:6px; }
+        .local-league > button { margin:4px; }
+        .league-entries { display:grid; gap:4px; margin-top:8px; }
+        .league-status { color:#d7e5f8; font-weight:bold; font-size:12px; }
         .local-league > button { margin:4px; }
         .league-entries,.league-standings { display:grid; gap:8px; margin-top:12px; }
         .league-status { color:#d7e5f8; font-weight:bold; }
