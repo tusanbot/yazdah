@@ -1098,10 +1098,11 @@ bot.hears(/^فروشگاه$/u, async (ctx) => replyGroupShop(ctx));
 
 bot.callbackQuery(/^group_shop_buy:([a-z0-9_]{2,60})$/, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
-  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
+  const itemKey = ctx.match[1];
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret || !itemKey) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: "در حال ثبت خرید…" });
   try {
-    const result = await requestGroupShopPurchase(chatId, ctx.from.id, ctx.match[1], "tg-group-shop-" + ctx.callbackQuery.id);
+    const result = await requestGroupShopPurchase(chatId, ctx.from.id, itemKey, "tg-group-shop-" + ctx.callbackQuery.id);
     if (!result.response.ok) { await ctx.reply(groupShopPurchaseError(result.body.error)); return; }
     const purchase = result.body.purchase ?? {};
     const cardLine = purchase.awarded_card_name
@@ -1117,14 +1118,15 @@ bot.callbackQuery(/^group_shop_buy:([a-z0-9_]{2,60})$/, async (ctx) => {
 
 bot.callbackQuery(/^group_shop_pack:(epic|legendary|iconic)$/, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
-  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
-  if (ctx.match[1] === "iconic") {
+  const packKey = ctx.match[1];
+  if (!chatId || !ctx.from || !apiUrl || !botInternalSecret || !packKey) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
+  if (packKey === "iconic") {
     await ctx.answerCallbackQuery({ text: "بسته آیکونیک با ارز ویژه خریداری می‌شود.", show_alert: true });
     return;
   }
   await ctx.answerCallbackQuery({ text: "در حال بازکردن بسته…" });
   try {
-    const itemKey = ctx.match[1] === "epic" ? "group_epic_player_pack" : "group_legendary_player_pack";
+    const itemKey = packKey === "epic" ? "group_epic_player_pack" : "group_legendary_player_pack";
     const result = await requestGroupShopPurchase(chatId, ctx.from.id, itemKey, "tg-group-shop-" + ctx.callbackQuery.id);
     if (!result.response.ok) { await ctx.reply(groupShopPurchaseError(result.body.error)); return; }
     const purchase = result.body.purchase ?? {};
