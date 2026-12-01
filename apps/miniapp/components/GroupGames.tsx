@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import MatchSimulation from "./MatchSimulation";
 
 type GameCard = {
   id: string;
@@ -123,6 +124,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   const [localLeagueView, setLocalLeagueView] = useState<"overview" | "schedule" | "table" | "bracket" | "players" | "rewards">("overview");
   const [guess, setGuess] = useState("");
   const [selectedPenaltyChoice, setSelectedPenaltyChoice] = useState<"left" | "center" | "right" | "">("");
+  const [localLeagueSimulationId, setLocalLeagueSimulationId] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -650,7 +652,9 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                   {localLeague.recentResults?.slice(0,2).map(match=><div className="wallet-row" key={match.id}>
                     <span>{match.home?.name??"میزبان"} – {match.away?.name??"میهمان"}</span>
                     <strong>{match.home_score} : {match.away_score}</strong>
+                    <button type="button" className="secondary-button" onClick={()=>setLocalLeagueSimulationId(match.id)}>🎬 بازپخش مسابقه</button>
                   </div>)}
+                  {localLeagueSimulationId && <MatchSimulation matchId={localLeagueSimulationId} accessToken={accessToken} onClose={()=>setLocalLeagueSimulationId("")} />}
                 </>}
                 {localLeagueView==="table" && <>
                   <h4>جدول رده‌بندی</h4>
