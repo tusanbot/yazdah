@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Application, Container, Graphics } from "pixi.js";
+import type { Application, Graphics } from "pixi.js";
 
 type Props = {
   homeName: string;
@@ -17,27 +17,9 @@ const HOME = 0x37a7ff;
 const AWAY = 0xff6b62;
 const FIELD = 0x176b45;
 
-function makePlayer(x: number, y: number, color: number, number: number): Graphics {
-  const player = new (requireGraphics())();
-  player.circle(0, 0, 15).fill({ color: 0x071b16, alpha: 0.35 });
-  player.circle(0, -3, 13).fill({ color, alpha: 1 }).stroke({ color: 0xffffff, width: 2, alpha: 0.9 });
-  player.circle(0, -3, 4).fill({ color: 0xffffff, alpha: 0.9 });
-  player.position.set(x, y);
-  player.label = String(number);
-  return player;
-}
-
-// Kept as a tiny factory so the component can be loaded without eagerly
-// evaluating PixiJS during server-side rendering.
-function requireGraphics(): typeof import("pixi.js").Graphics {
-  return GraphicsClass;
-}
-
-let GraphicsClass: typeof import("pixi.js").Graphics;
-
 export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<{ app: Application; ball: Graphics; players: Graphics[] } | null>(null);
+  const sceneRef = useRef<{ app: Application; ball: Graphics; players: Graphics[]; targetX: number; targetY: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -47,7 +29,6 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
 
     void import("pixi.js").then(async (PIXI) => {
       if (disposed || !hostRef.current) return;
-      GraphicsClass = PIXI.Graphics;
       app = new PIXI.Application();
       await app.init({
         width: WIDTH,
@@ -118,18 +99,23 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       app.canvas.style.height = "100%";
       app.canvas.style.display = "block";
       app.canvas.style.borderRadius = "18px";
-      sceneRef.current = { app, ball, players };
+      const initialSide = eventIndex % 2 === 0 ? 1 : -1;
+      const initialAttack = ["attack", "shot", "goal", "save"].includes(eventType);
+      sceneRef.current = {
+        app, ball, players,
+        targetX: initialAttack ? (initialSide > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 145,
+        targetY: 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 150),
+      };
       setReady(true);
 
       let elapsed = 0;
       app.ticker.add((ticker) => {
         elapsed += ticker.deltaMS / 1000;
-        const side = eventIndex % 2 === 0 ? 1 : -1;
-        const attacking = ["attack", "shot", "goal", "save"].includes(eventType);
-        const targetX = attacking ? (side > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 145;
-        const targetY = 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 150);
-        ball.x += (targetX - ball.x) * Math.min(1, ticker.deltaMS / 420);
-        ball.y += (targetY - ball.y) * Math.min(1, ticker.deltaMS / 420);
+        const currentScene = sceneRef.current;
+        if (currentScene) {
+          ball.x += (currentScene.targetX - ball.x) * Math.min(1, ticker.deltaMS / 420);
+          ball.y += (currentScene.targetY - ball.y) * Math.min(1, ticker.deltaMS / 420);
+        }
         ball.scale.set(1 + Math.sin(elapsed * 8) * 0.045);
         players.forEach((player, index) => {
           player.y += Math.sin(elapsed * 1.7 + index * 0.9) * 0.045;
@@ -153,8 +139,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     const attacking = ["attack", "shot", "goal", "save"].includes(eventType);
     const targetX = attacking ? (side > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 145;
     const targetY = 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 150);
-    scene.ball.x = targetX;
-    scene.ball.y = targetY;
+    scene.targetX = targetX;
+    scene.targetY = targetY;
   }, [eventIndex, eventType]);
 
   return (
