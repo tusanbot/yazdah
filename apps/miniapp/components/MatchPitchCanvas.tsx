@@ -23,6 +23,7 @@ type PlayerActor = {
   baseY: number;
   targetX: number;
   targetY: number;
+  targetRotation: number;
 };
 
 type Scene = {
@@ -38,6 +39,8 @@ type Scene = {
   ballDuration: number;
   ballArc: number;
   eventType: string;
+  celebration: Graphics;
+  celebrationProgress: number;
 };
 
 const WIDTH = 900;
@@ -78,6 +81,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetY: number) 
   for (const player of scene.players) {
     player.targetX = player.baseX;
     player.targetY = player.baseY;
+    player.targetRotation = 0;
     if (side === 0 || type === "kickoff" || type === "halftime" || type === "fulltime") continue;
     const isAttacking = (player.home && side === 1) || (!player.home && side === -1);
     const direction = player.home ? 1 : -1;
@@ -105,6 +109,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetY: number) 
       if (player.home === keeperDefendsHome) {
         player.targetY = Math.max(205, Math.min(301, targetY));
         player.targetX = player.home ? 48 : WIDTH - 48;
+        player.targetRotation = targetY < HEIGHT / 2 ? -0.78 : 0.78;
       }
     }
     player.targetX = Math.max(38, Math.min(WIDTH - 38, player.targetX));
@@ -199,7 +204,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
           const root = createPlayer(PIXI, home, index + 1, x, baseY, role);
           stage.addChild(root);
-          players.push({ root, home, role, baseX: x, baseY, targetX: x, targetY: baseY });
+          players.push({ root, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0 });
         });
       }
 
@@ -208,6 +213,12 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       ball.circle(-2, -2, 3).fill({ color: 0x17221c });
       ball.position.set(WIDTH / 2, HEIGHT / 2);
       stage.addChild(ball);
+
+      const celebration = new PIXI.Graphics();
+      celebration.circle(0, 0, 34).stroke({ color: 0xffe28a, width: 5, alpha: 0.95 });
+      celebration.circle(0, 0, 52).stroke({ color: 0xffffff, width: 2, alpha: 0.7 });
+      celebration.alpha = 0;
+      stage.addChild(celebration);
 
       hostRef.current.replaceChildren(app.canvas);
       app.canvas.setAttribute("aria-hidden", "true");
@@ -226,6 +237,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         ballWaypoints: [{ x: target.x, y: target.y }],
         ballProgress: 1, ballDuration: target.duration, ballArc: target.arc,
         eventType: latest.eventType,
+        celebration,
+        celebrationProgress: 1,
       };
       movePlayers(scene, latest.eventType, side, target.y);
       sceneRef.current = scene;
@@ -241,6 +254,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         current.players.forEach((player) => {
           player.root.x += (player.targetX - player.root.x) * step;
           player.root.y += (player.targetY - player.root.y) * step;
+          player.root.rotation += (player.targetRotation - player.root.rotation) * step;
         });
         if (current.ballProgress < 1) {
           current.ballProgress = Math.min(1, current.ballProgress + ticker.deltaMS / current.ballDuration);
@@ -258,6 +272,12 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         }
         const pulse = current.eventType === "goal" ? 0.11 : 0.035;
         current.ball.scale.set(1 + Math.sin(elapsed * (current.eventType === "goal" ? 12 : 7)) * pulse);
+        if (current.celebrationProgress < 1) {
+          current.celebrationProgress = Math.min(1, current.celebrationProgress + ticker.deltaMS / 1350);
+          current.celebration.alpha = 1 - current.celebrationProgress;
+          const spread = 0.65 + current.celebrationProgress * 1.55;
+          current.celebration.scale.set(spread);
+        }
       });
     }).catch(() => {
       if (!disposed) setFailed(true);
@@ -290,6 +310,14 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.ballDuration = target.duration;
     scene.ballArc = target.arc;
     scene.eventType = eventType;
+    scene.celebration.alpha = 0;
+    scene.celebrationProgress = 1;
+    if (eventType === "goal") {
+      scene.celebration.position.set(side > 0 ? WIDTH - 70 : 70, target.y);
+      scene.celebration.scale.set(0.65);
+      scene.celebration.alpha = 1;
+      scene.celebrationProgress = 0;
+    }
     movePlayers(scene, eventType, side, target.y);
   }, [eventIndex, eventType, eventTeamName, eventX, eventY, ballPath, homeName, awayName]);
 
