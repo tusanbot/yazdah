@@ -135,7 +135,8 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
 function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number) {
   const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
   const isShot = type === "shot" || type === "save" || type === "goal";
-  const isProgression = type === "attack" || type === "carry" || type === "pass";
+  const isRecovery = type === "recover";
+  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass";
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayer = defending
     .filter((player) => player.role !== "keeper")
@@ -155,17 +156,17 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
 
     if (isAttacking) {
       if (player.role === "attacker") {
-        const runDepth = isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
+        const runDepth = isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
         player.targetX += direction * runDepth;
         // Off-ball forwards attack separate channels to stretch the back line.
         const supportLane = laneOffset * (isShot ? 30 : 48);
         player.targetY = ballLane + supportLane;
       } else if (player.role === "midfielder") {
-        player.targetX += direction * (isProgression ? 30 : 16);
+        player.targetX += direction * (isRecovery ? 34 : isProgression ? 30 : 16);
         player.targetY += (ballLane - player.baseY) * (isShot ? 0.2 : 0.32);
       } else if (player.role === "defender") {
         const isWideDefender = player.baseY < 150 || player.baseY > HEIGHT - 150;
-        player.targetX += direction * (isWideDefender && isProgression ? 24 : 5);
+        player.targetX += direction * (isWideDefender && isProgression ? (isRecovery ? 30 : 24) : isRecovery ? 12 : 5);
         player.targetY += (ballLane - player.baseY) * (isWideDefender ? 0.12 : 0.04);
       }
 
@@ -194,7 +195,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetY += (HEIGHT / 2 - player.baseY) * 0.08;
       }
       if (player === pressingPlayer) {
-        player.targetX = targetX - direction * (type === "recover" ? 12 : 24);
+        player.targetX = targetX - direction * (isRecovery ? 8 : 24);
         player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
       } else {
         player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
