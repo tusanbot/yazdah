@@ -135,7 +135,9 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       sceneRef.current = null;
       if (app) app.destroy();
     };
-  }, [eventIndex, eventType, eventTeamName, homeName, awayName]);
+  // Pixi application is mounted once; the following effect updates its event target.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const scene = sceneRef.current;
