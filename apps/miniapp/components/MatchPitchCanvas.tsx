@@ -68,11 +68,40 @@ function getPlayerRole(position: string): PlayerActor["role"] {
   return "attacker";
 }
 
-function getPlayerFormationPoint(position: string, index: number, count: number) {
+function getPlayerFormationPoint(position: string, index: number, count: number, formation?: string) {
   const role = getPlayerRole(position);
-  const x = role === "keeper" ? 78 : role === "defender" ? 205 : role === "midfielder" ? 365 : 565;
-  if (role === "keeper") return { x, y: HEIGHT / 2 };
-  const spread = role === "defender" ? 112 : 110;
+  if (role === "keeper") return { x: 78, y: HEIGHT / 2 };
+
+  const parsed = (formation ?? "4-3-3").split("-").map(Number);
+  const parts = parsed.length >= 3 && parsed.every((part) => Number.isInteger(part) && part > 0) && parsed.reduce((sum, part) => sum + part, 0) === 10
+    ? parsed
+    : [4, 3, 3];
+  const midfieldLines = parts.slice(1, -1);
+  let x = role === "defender" ? 205 : 565;
+
+  if (role === "midfielder") {
+    let lineIndex = 0;
+    if (midfieldLines.length > 1) {
+      if (position === "DM") {
+        lineIndex = 0;
+      } else if (position === "AM") {
+        lineIndex = midfieldLines.length - 1;
+      } else {
+        let remaining = index;
+        for (let line = 0; line < midfieldLines.length; line += 1) {
+          if (remaining < midfieldLines[line]) {
+            lineIndex = line;
+            break;
+          }
+          remaining -= midfieldLines[line];
+          lineIndex = Math.min(line + 1, midfieldLines.length - 1);
+        }
+      }
+    }
+    x = 205 + ((lineIndex + 1) / (midfieldLines.length + 1)) * 360;
+  }
+
+  const spread = role === "defender" ? 112 : role === "midfielder" ? 104 : 110;
   const y = HEIGHT / 2 + (index - (count - 1) / 2) * spread;
   return { x, y: Math.max(70, Math.min(HEIGHT - 70, y)) };
 }
@@ -235,12 +264,15 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             return counts;
           }, { keeper: 0, defender: 0, midfielder: 0, attacker: 0 });
           const roleIndexes: Record<PlayerActor["role"], number> = { keeper: 0, defender: 0, midfielder: 0, attacker: 0 };
+          const formation = home
+            ? latestEventRef.current.lineups?.homeFormation
+            : latestEventRef.current.lineups?.awayFormation;
           ordered.forEach((player, index) => {
             const role = getPlayerRole(player.position);
-            const point = getPlayerFormationPoint(player.position, roleIndexes[role], roleCounts[role]);
+            const point = getPlayerFormationPoint(player.position, roleIndexes[role], roleCounts[role], formation);
             roleIndexes[role] += 1;
             const x = home ? point.x : WIDTH - point.x;
-            const created = createPlayer(PIXI, home, player.slotNo || index + 1, x, point.y, role);
+            const created = createPlayer(PIXI, home, index + 1, x, point.y, role);
             stage.addChild(created.root);
             players.push({ id: player.id, root: created.root, highlight: created.highlight, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0 });
           });
