@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import GroupGames from "../components/GroupGames";
 import AdminSpecialPlayerTools from "../components/AdminSpecialPlayerTools";
+import MatchSimulation from "../components/MatchSimulation";
 
 declare global {
   interface Window {
@@ -154,6 +155,7 @@ export default function HomePage() {
   const [leagueStatus, setLeagueStatus] = useState("");
   const [leagueSubTab, setLeagueSubTab] = useState("overview");
   const [leagueRound, setLeagueRound] = useState(1);
+  const [selectedMatchSimulationId, setSelectedMatchSimulationId] = useState("");
   const [marketListings, setMarketListings] = useState<MarketListing[]>([]);
   const [ownListings, setOwnListings] = useState<OwnListing[]>([]);
   const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
@@ -1319,7 +1321,9 @@ export default function HomePage() {
                   {leagueData.matches.filter((match)=>match.round===leagueRound).map((match)=><article className="prospect league-fixture" key={match.id}>
                     <small>{new Date(match.kickoffAt).toLocaleDateString("fa-IR",{dateStyle:"medium",timeZone:"Asia/Tehran"})}</small>
                     <strong>{match.homeClubName}</strong><b>{match.status==="completed" ? String(match.homeScore)+" - "+String(match.awayScore) : "- : -"}</b><strong>{match.awayClubName}</strong>
+                    {match.status==="completed" && <button type="button" className="secondary-button" onClick={()=>setSelectedMatchSimulationId(match.id)}>🎬 تماشای شبیه‌سازی مسابقه</button>}
                   </article>)}
+                  {selectedMatchSimulationId && <MatchSimulation matchId={selectedMatchSimulationId} accessToken={session?.accessToken ?? ""} onClose={()=>setSelectedMatchSimulationId("")} />}
                 </> : <p className="muted">با تشکیل لیگ، برنامه کامل ۱۴ هفته‌ای در این بخش قرار می‌گیرد.</p>}
               </div>}
               {leagueSubTab === "scorers" && <div className="league-table">
