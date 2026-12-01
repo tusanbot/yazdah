@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import MatchPitchCanvas from "./MatchPitchCanvas";
 
 type SimulationEvent = {
   id: string;
@@ -106,14 +107,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <div className="simulation-pitch-view">
-            <div className="simulation-pitch-lines"><span /><i /><b /></div>
-            <div className="simulation-pitch-goal home" />
-            <div className="simulation-pitch-goal away" />
-            <div className="simulation-pitch-ball" style={{ left: `${12 + progress * 76}%`, top: `${75 - progress * 50}%` }}>⚽</div>
-            <div className="simulation-pitch-label home">{simulation.homeName}</div>
-            <div className="simulation-pitch-label away">{simulation.awayName}</div>
-          </div>
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
