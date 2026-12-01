@@ -48,7 +48,7 @@ type MatchPayload = {
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const eventIcons: Record<string, string> = {
-  kickoff: "🏁", recover: "🛡️", attack: "⚡", pass: "↗️", carry: "🏃", shot: "🎯", save: "🧤", wide: "↗️",
+  kickoff: "🏁", recover: "🛡️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", shot: "🎯", save: "🧤", wide: "↗️",
   goal: "⚽", foul: "🟨", corner: "🚩", halftime: "⏸️", fulltime: "🏆",
 };
 
@@ -105,6 +105,11 @@ export default function MatchSimulation({
   }, [playing, activeIndex, events.length]);
 
   const activeEvent = events[activeIndex];
+  const receiverEvent = activeEvent?.type === "pass" && events[activeIndex + 1]?.type === "carry"
+    ? events[activeIndex + 1]
+    : activeEvent?.type === "cross" && events[activeIndex + 1]?.type === "shot"
+      ? events[activeIndex + 1]
+      : undefined;
 
   return (
     <section className="match-simulation" aria-label="شبیه‌سازی مسابقه">
@@ -120,7 +125,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={activeEvent?.type === "pass" && events[activeIndex + 1]?.type === "carry" && events[activeIndex + 1]?.teamId === activeEvent.teamId && events[activeIndex + 1]?.playerId !== activeEvent.playerId ? events[activeIndex + 1]?.playerId : undefined} receiverX={activeEvent?.type === "pass" && events[activeIndex + 1]?.type === "carry" && events[activeIndex + 1]?.teamId === activeEvent.teamId && events[activeIndex + 1]?.playerId !== activeEvent.playerId ? events[activeIndex + 1]?.x : undefined} receiverY={activeEvent?.type === "pass" && events[activeIndex + 1]?.type === "carry" && events[activeIndex + 1]?.teamId === activeEvent.teamId && events[activeIndex + 1]?.playerId !== activeEvent.playerId ? events[activeIndex + 1]?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.playerId : undefined} receiverX={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.x : undefined} receiverY={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
