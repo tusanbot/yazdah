@@ -33,6 +33,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Pixi application is mounted once; the following effect updates its event target.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     let disposed = false;
     let app: Application | null = null;
@@ -135,8 +137,6 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       sceneRef.current = null;
       if (app) app.destroy();
     };
-  // Pixi application is mounted once; the following effect updates its event target.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
