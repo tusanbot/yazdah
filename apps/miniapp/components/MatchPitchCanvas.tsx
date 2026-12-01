@@ -67,14 +67,13 @@ function getEventTarget(index: number, type: string, side: number) {
   return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 500 };
 }
 
-function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number) {
+function movePlayers(scene: Scene, type: string, side: number, targetY: number) {
   for (const player of scene.players) {
     player.targetX = player.baseX;
     player.targetY = player.baseY;
     if (side === 0 || type === "kickoff" || type === "halftime" || type === "fulltime") continue;
     const isAttacking = (player.home && side === 1) || (!player.home && side === -1);
     const direction = player.home ? 1 : -1;
-    const distance = Math.abs(player.baseX - targetX);
     if (isAttacking) {
       if (player.role === "attacker") {
         player.targetX += direction * (type === "goal" ? 72 : type === "shot" || type === "save" ? 48 : 34);
@@ -95,15 +94,14 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       }
     }
     if (player.role === "keeper" && (type === "shot" || type === "save" || type === "goal")) {
-      const defendingSide = isAttacking ? !player.home : player.home;
-      if (defendingSide) {
+      const keeperDefendsHome = side < 0;
+      if (player.home === keeperDefendsHome) {
         player.targetY = Math.max(205, Math.min(301, targetY));
         player.targetX = player.home ? 48 : WIDTH - 48;
       }
     }
     player.targetX = Math.max(38, Math.min(WIDTH - 38, player.targetX));
     player.targetY = Math.max(45, Math.min(HEIGHT - 45, player.targetY));
-    if (distance < 1) continue;
   }
 }
 
@@ -221,7 +219,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         ballProgress: 1, ballDuration: target.duration, ballArc: target.arc,
         eventType: latest.eventType,
       };
-      movePlayers(scene, latest.eventType, side, target.x, target.y);
+      movePlayers(scene, latest.eventType, side, target.y);
       sceneRef.current = scene;
       setReady(true);
 
@@ -271,7 +269,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.ballDuration = target.duration;
     scene.ballArc = target.arc;
     scene.eventType = eventType;
-    movePlayers(scene, eventType, side, target.x, target.y);
+    movePlayers(scene, eventType, side, target.y);
   }, [eventIndex, eventType, eventTeamName, homeName, awayName]);
 
   return (
