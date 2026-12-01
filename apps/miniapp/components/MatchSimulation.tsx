@@ -13,6 +13,8 @@ type SimulationEvent = {
   teamName?: string;
   playerId?: string | null;
   playerName?: string | null;
+  receiverId?: string | null;
+  receiverName?: string | null;
   sequence?: number;
   x?: number;
   y?: number;
@@ -111,6 +113,10 @@ export default function MatchSimulation({
     : activeEvent?.type === "cross" && events[activeIndex + 1]?.type === "shot"
       ? events[activeIndex + 1]
       : undefined;
+  const receiverPlayerId = receiverEvent?.teamId === activeEvent?.teamId
+    ? activeEvent?.type === "cross" ? activeEvent.receiverId : receiverEvent?.playerId
+    : undefined;
+  const hasReceiver = Boolean(receiverPlayerId && receiverPlayerId !== activeEvent?.playerId);
 
   return (
     <section className="match-simulation" aria-label="شبیه‌سازی مسابقه">
@@ -126,7 +132,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.shotType === "header" ? "header" : activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.playerId : undefined} receiverX={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.x : undefined} receiverY={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.shotType === "header" ? "header" : activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
