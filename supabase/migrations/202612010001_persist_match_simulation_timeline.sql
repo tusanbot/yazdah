@@ -114,7 +114,8 @@ end;
 $$;
 
 drop trigger if exists matches_attach_match_simulation on public.matches;
-create trigger matches_attach_match_simulation
+drop trigger if exists zz_matches_attach_match_simulation on public.matches;
+create trigger zz_matches_attach_match_simulation
 after update of status on public.matches
 for each row execute function public.attach_match_simulation();
 
