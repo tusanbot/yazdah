@@ -22,6 +22,7 @@ type SimulationEvent = {
   outcome?: string;
   shotType?: string;
   keeperName?: string | null;
+  keeperId?: string | null;
 };
 type SimulationData = {
   engine: string;
@@ -51,7 +52,7 @@ type MatchPayload = {
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const eventIcons: Record<string, string> = {
-  kickoff: "🏁", recover: "🛡️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", shot: "🎯", save: "🧤", wide: "↗️",
+  kickoff: "🏁", recover: "🛡️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", header_clearance: "🧱", shot: "🎯", save: "🧤", wide: "↗️",
   goal: "⚽", foul: "🟨", corner: "🚩", halftime: "⏸️", fulltime: "🏆",
 };
 
@@ -117,6 +118,12 @@ export default function MatchSimulation({
     ? activeEvent?.type === "cross" ? activeEvent.receiverId : receiverEvent?.playerId
     : undefined;
   const hasReceiver = Boolean(receiverPlayerId && receiverPlayerId !== activeEvent?.playerId);
+  const isHeaderEvent = activeEvent?.shotType === "header";
+  const canvasEventType = isHeaderEvent && activeEvent?.type === "save"
+    ? "header_save"
+    : isHeaderEvent && activeEvent?.type === "goal"
+      ? "header_goal"
+      : activeEvent?.type === "shot" && isHeaderEvent ? "header" : activeEvent?.type ?? "kickoff";
 
   return (
     <section className="match-simulation" aria-label="شبیه‌سازی مسابقه">
@@ -132,7 +139,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.shotType === "header" ? "header" : activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} keeperPlayerId={activeEvent?.keeperId} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
@@ -147,7 +154,7 @@ export default function MatchSimulation({
           </div>
           <div className="simulation-event-list">
             {events.map((event, index) => <button type="button" key={event.id} className={index === activeIndex ? "active" : ""} onClick={() => { setPlaying(false); setActiveIndex(index); }}>
-              <b>{event.minute.toLocaleString("fa-IR")}′</b><span>{event.shotType === "header" ? "🧠" : eventIcons[event.type] ?? "⚽"}</span><span><strong>{event.title}</strong><small>{event.teamName ?? event.description}</small></span>
+              <b>{event.minute.toLocaleString("fa-IR")}′</b><span>{event.type === "header_clearance" ? "🧱" : event.shotType === "header" ? "🧠" : eventIcons[event.type] ?? "⚽"}</span><span><strong>{event.title}</strong><small>{event.teamName ?? event.description}</small></span>
             </button>)}
           </div>
           <p className="simulation-disclaimer">این بازپخش از رویدادهای ذخیره‌شده همان تراکنش تعیین نتیجه ساخته شده است؛ تعداد گل‌ها و نتیجه نهایی با نتیجه قطعی سرور یکسان است.</p>

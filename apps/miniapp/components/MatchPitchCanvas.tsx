@@ -13,6 +13,7 @@ type Props = {
   eventTeamName?: string;
   eventPlayerId?: string | null;
   receiverPlayerId?: string | null;
+  keeperPlayerId?: string | null;
   receiverX?: number;
   receiverY?: number;
   lineups?: MatchLineups;
@@ -136,10 +137,12 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 500 };
 }
 
-function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number) {
+function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number, keeperPlayerId?: string | null) {
   const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
   const isHeader = type === "header";
-  const isShot = type === "shot" || type === "save" || type === "goal" || isHeader;
+  const isClearance = type === "header_clearance";
+  const isKeeperAerialReaction = type === "header_save" || type === "header_goal";
+  const isShot = type === "shot" || type === "save" || type === "goal" || isHeader || isKeeperAerialReaction;
   const isCross = type === "cross";
   const isRecovery = type === "recover";
   const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || isCross;
@@ -164,8 +167,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     const ballLane = Math.max(66, Math.min(HEIGHT - 66, targetY));
     const laneOffset = Math.max(-1, Math.min(1, (player.baseY - HEIGHT / 2) / 170));
     const isCarrier = Boolean(eventPlayerId && player.id === eventPlayerId);
-    if (isHeader && isAttacking && isCarrier) player.aerialHeight = 32;
-    else if (isHeader && !isAttacking && player === pressingPlayer) player.aerialHeight = 20;
+    if ((isHeader && isAttacking && isCarrier) || (isClearance && isCarrier)) player.aerialHeight = 32;
+    else if ((isHeader || isClearance) && !isAttacking && player === pressingPlayer) player.aerialHeight = 22;
 
     if (isAttacking) {
       if (player.role === "attacker") {
@@ -229,11 +232,15 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     if (player.role === "keeper" && (isShot || isCross || type === "attack")) {
       const keeperDefendsHome = side < 0;
       if (player.home === keeperDefendsHome) {
+        const isTargetKeeper = Boolean(keeperPlayerId && player.id === keeperPlayerId);
+        if (isKeeperAerialReaction && isTargetKeeper) player.aerialHeight = 18;
         player.targetY = Math.max(205, Math.min(301, ballLane));
         // Step off the line to attack an aerial delivery, otherwise hold the goal line.
         player.targetX = isCross
           ? (player.home ? 104 : WIDTH - 104)
-          : (player.home ? 48 : WIDTH - 48);
+          : isKeeperAerialReaction && isTargetKeeper
+            ? (player.home ? 64 : WIDTH - 64)
+            : (player.home ? 48 : WIDTH - 48);
         player.targetRotation = ballLane < HEIGHT / 2 ? -0.78 : 0.78;
       }
     }
@@ -268,10 +275,10 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   return { root, highlight, shadow };
 }
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath });
-  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath };
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath };
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -393,7 +400,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         celebration,
         celebrationProgress: 1,
       };
-      movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId, latest.receiverPlayerId, latest.receiverX, latest.receiverY);
+      movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId, latest.receiverPlayerId, latest.receiverX, latest.receiverY, latest.keeperPlayerId);
       players.forEach((player) => { player.highlight.visible = Boolean(latest.eventPlayerId && player.id === latest.eventPlayerId); });
       sceneRef.current = scene;
       setReady(true);
@@ -407,10 +414,10 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         const step = reducedMotion ? 1 : Math.min(1, ticker.deltaMS / 300);
         current.players.forEach((player) => {
           player.root.x += (player.targetX - player.root.x) * step;
-          const aerialProgress = player.aerialHeight > 0
+          const aerialProgress = player.aerialHeight > 0 && !reducedMotion
             ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
             : 1;
-          const aerialLift = player.aerialHeight > 0 ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
+          const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
           player.root.y += (player.targetY - aerialLift - player.root.y) * step;
           player.root.rotation += (player.targetRotation - player.root.rotation) * step;
           player.root.scale.set(1 + aerialLift / 180);
@@ -480,9 +487,9 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       scene.celebration.alpha = 1;
       scene.celebrationProgress = 0;
     }
-    movePlayers(scene, eventType, side, target.x, target.y, eventPlayerId, receiverPlayerId, receiverX, receiverY);
+    movePlayers(scene, eventType, side, target.x, target.y, eventPlayerId, receiverPlayerId, receiverX, receiverY, keeperPlayerId);
     scene.players.forEach((player) => { player.highlight.visible = Boolean(eventPlayerId && player.id === eventPlayerId); });
-  }, [eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, eventX, eventY, ballPath, homeName, awayName]);
+  }, [eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, eventX, eventY, ballPath, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
