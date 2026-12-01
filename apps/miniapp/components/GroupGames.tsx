@@ -562,7 +562,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 <div className="penalty-final-score">{detail.participants.slice(0, 2).map((participant) => <span key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><b>{participant.score.toLocaleString("fa-IR")}</b></span>)}</div>
               </div>}
 {detail.game.game_type === "penalty" && (detail.game.state.roundResults?.length ?? 0) > 0 && <GroupPenaltyReplay rounds={detail.game.state.roundResults ?? []} participants={detail.participants} currentUserId={detail.currentUserId} />}
-                            {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <DraftLineupReplay lineups={detail.game.state.resolvedLineups} participants={detail.participants} currentUserId={detail.currentUserId} winnerUserId={detail.game.winner_user_id} />}
+                            {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <DraftLineupReplay lineups={detail.game.state.resolvedLineups} participants={detail.participants} winnerUserId={detail.game.winner_user_id} />}
               {detail.game.game_type === "draft" && <div className="final-lineups">
                 <strong>ترکیب منتخب دو تیم</strong>
                 {detail.participants.slice(0,2).map((participant,index)=><div className="final-team" key={participant.user_id}>
