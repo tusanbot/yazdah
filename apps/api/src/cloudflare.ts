@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { verifyTelegramInitData } from "./telegram-auth.js";
-import { app } from "./server.js";
+import { safeGroupDraftPools } from "./group-game-state.js";
 
 type TelegramSectionBody = { telegramUserId?: number; section?: string };
 type TelegramCreateBody = {
@@ -298,18 +298,28 @@ function safeWorkerGroupGameState(game: Record<string, any>, userId: string): Re
     state.myRole = (users[0] === userId) === (round % 2 === 1) ? "shooter" : "keeper";
     delete state.actions;
   } else if (type === "draft") {
-    const used = new Set(Array.isArray(state.used) ? state.used : []);
-    const pools = state.pools ?? {
-      goalkeeper: state.goalkeeper ?? [],
-      defender: state.defender ?? [],
-      midfielder: state.midfielder ?? [],
-      attacker: state.attacker ?? [],
-    };
-    state.availablePools = Object.fromEntries(Object.entries(pools).map(([key, cards]) => [key, (cards as any[]).filter((card) => !used.has(card.id))]));
+    state.availablePools = safeGroupDraftPools(state);
     delete state.pools;
     delete state.goalkeeper; delete state.defender; delete state.midfielder; delete state.attacker;
   }
   return state;
+}
+
+async function updateGroupGameTelegramDeliveryState(
+  supabase: any,
+  gameId: string,
+  chatId: number,
+  options: { messageId?: number; renderedAt?: string; ephemeralMessages?: unknown[]; resetNotice?: boolean } = {},
+): Promise<void> {
+  const { error } = await supabase.rpc("update_group_game_telegram_delivery_state", {
+    p_game_id: gameId,
+    p_chat_id: chatId,
+    p_message_id: options.messageId ?? null,
+    p_rendered_at: options.renderedAt ?? null,
+    p_ephemeral_messages: options.ephemeralMessages ?? null,
+    p_reset_notice: options.resetNotice ?? false,
+  });
+  if (error) logSupabaseError("group_game.telegram_delivery_state", error);
 }
 
 async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[], internalSecret?: string, botToken?: string): Promise<Response | null> {
@@ -321,14 +331,17 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
     "GET /market/free-agents", "POST /market/free-agents/sign", "GET /market/staff", "POST /market/staff/sign",
     "GET /clubs/me/transfer-offers", "POST /market/offers", "POST /clubs/me/transfer-offers/respond", "POST /market/offers/accept-counter",
-    "GET /clubs/me/matches", "GET /clubs/me/league", "POST /clubs/me/league/join", "GET /clubs/me/missions", "GET /clubs/me/academy",
-    "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote",
+    "GET /clubs/me/matches", "GET /clubs/me/finance", "GET /clubs/me/league", "POST /clubs/me/league/join", "GET /clubs/me/missions", "POST /clubs/me/missions/claim", "GET /clubs/me/academy",
+    "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote", "POST /clubs/me/academy/offers", "POST /clubs/me/academy/loans/return",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "POST /clubs/me/shop/use", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
-    "GET /clubs/me/staff", "POST /clubs/me/staff/upgrade", "GET /clubs/me/training-plan", "GET /clubs/me/group-challenges",
+    "GET /clubs/me/staff", "POST /clubs/me/staff/upgrade", "POST /clubs/me/staff/release", "GET /clubs/me/training-plan", "POST /clubs/me/training-plan",
+    "POST /clubs/me/tactics", "POST /clubs/me/lineup", "POST /clubs/me/players/renew-contract", "GET /clubs/me/group-challenges",
+    "GET /unions", "POST /clubs/me/unions", "POST /clubs/me/unions/join", "POST /market/academy/buy", "POST /market/academy/loan",
     "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join", "POST /internal/telegram-groups/games/manage", "GET /internal/telegram-groups/games/state", "POST /internal/telegram-groups/games/action", "POST /internal/telegram-groups/games/message",
     "GET /internal/telegram-groups/shop", "POST /internal/telegram-groups/shop/purchase", "POST /internal/telegram-groups/shop/open-pack",
   ]);
-  if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/")) return null;
+  const dynamicNativePath = /^\/clubs\/me\/matches\/[0-9a-f-]{36}\/resolve$/i.test(path);
+  if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/") && !dynamicNativePath) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
     if (!supabase) return addCors(json({ status: "unavailable", service: "yazdah-api", database: "not_configured" }, 503), request, allowedOrigins);
     const { error } = await supabase.from("game_users").select("id").limit(1);
@@ -664,12 +677,13 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       .eq("id", payload.gameId).eq("telegram_chat_id", chatId).maybeSingle();
     if (gameError) { logSupabaseError("telegram_group.games.manage.game", gameError); return addCors(json({ error: "group_game_lookup_failed" }, 500), request, allowedOrigins); }
     if (!game) return addCors(json({ error: "group_game_not_found" }, 404), request, allowedOrigins);
-    if (game.created_by_user_id !== user.id) return addCors(json({ error: "group_game_creator_required" }, 403), request, allowedOrigins);
+    if (payload.action === "cancel" && game.created_by_user_id !== user.id) return addCors(json({ error: "group_game_creator_required" }, 403), request, allowedOrigins);
     const rpc = payload.action === "start" ? "start_group_game" : "cancel_group_game";
     const { data, error } = await supabase.rpc(rpc, { p_game_id: payload.gameId, p_actor_user_id: user.id });
     if (error) {
       logSupabaseError("telegram_group.games.manage.rpc", error);
-      return addCors(json({ error: payload.action === "start" ? "group_game_not_ready" : error.message }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
+      const errorKey = error.message === "group_game_needs_two_players" ? "group_game_not_ready" : error.message || "group_game_manage_failed";
+      return addCors(json({ error: errorKey }, error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 409), request, allowedOrigins);
     }
     return addCors(json({ managed: true, action: payload.action, result: data ?? null }), request, allowedOrigins);
   }
@@ -861,6 +875,17 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       : await supabase.from("telegram_game_groups").insert({ telegram_chat_id: chatId, title: payload.title.trim(), linked_by_user_id: null });
     if (write.error) { logSupabaseError("telegram_group.register.write", write.error); return addCors(json({ error: "telegram_group_register_failed" }, 500), request, allowedOrigins); }
     return addCors(json({ registered: true, alreadyRegistered: Boolean(existing), telegramChatId: chatId }), request, allowedOrigins);
+  }
+
+  if (method === "GET" && path === "/unions") {
+    const { data, error } = await supabase.from("club_unions")
+      .select("id,name,tag,leader_club_id,created_at,members:club_union_members(count)")
+      .order("created_at", { ascending: false }).limit(100);
+    if (error) {
+      logSupabaseError("miniapp.unions", error);
+      return addCors(json({ error: "unions_load_failed" }, 500), request, allowedOrigins);
+    }
+    return addCors(json({ unions: data ?? [] }), request, allowedOrigins);
   }
 
   const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
@@ -1169,6 +1194,19 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       return addCors(json({ matches: data ?? [] }), request, allowedOrigins);
     }
 
+    if (method === "GET" && path === "/clubs/me/finance") {
+      const [economy, ledger] = await Promise.all([
+        supabase.from("club_economy").select("balance, updated_at").eq("club_id", clubId).single(),
+        supabase.from("ledger_transactions").select("id, reason, created_at, entries:ledger_entries(amount, memo)")
+          .eq("club_id", clubId).order("created_at", { ascending: false }).limit(50),
+      ]);
+      if (economy.error || ledger.error) {
+        logSupabaseError("miniapp.club_finance", economy.error ?? ledger.error);
+        return addCors(json({ error: "club_finance_load_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ balance: economy.data.balance, updatedAt: economy.data.updated_at, transactions: ledger.data ?? [] }), request, allowedOrigins);
+    }
+
     if (method === "GET" && path === "/clubs/me/missions") {
       const { data, error } = await supabase.from("mission_definitions")
         .select("id,title,description,mission_type,target_count,reward_coins,progress:club_mission_progress(progress,claimed_at)")
@@ -1309,6 +1347,132 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     if (!isRecord(body)) return addCors(json({ error: "request_body_invalid" }, 400), request, allowedOrigins);
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+    if (method === "POST" && path === "/clubs/me/tactics") {
+      const { formation, mentality, tempo, pressing } = body;
+      if (formation !== undefined && (typeof formation !== "string" || !/^(4-4-2|4-3-3|4-2-3-1|3-5-2|5-3-2)$/.test(formation))) return addCors(json({ error: "formation_invalid" }, 400), request, allowedOrigins);
+      if (mentality !== undefined && (typeof mentality !== "string" || !["very_defensive","defensive","balanced","attacking","very_attacking"].includes(mentality))) return addCors(json({ error: "mentality_invalid" }, 400), request, allowedOrigins);
+      if (tempo !== undefined && (typeof tempo !== "string" || !["slow","normal","fast"].includes(tempo))) return addCors(json({ error: "tempo_invalid" }, 400), request, allowedOrigins);
+      if (pressing !== undefined && (typeof pressing !== "string" || !["low","standard","high"].includes(pressing))) return addCors(json({ error: "pressing_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.from("club_tactics").upsert({
+        club_id: clubId,
+        ...(formation !== undefined ? { formation } : {}),
+        ...(mentality !== undefined ? { mentality } : {}),
+        ...(tempo !== undefined ? { tempo } : {}),
+        ...(pressing !== undefined ? { pressing } : {}),
+        updated_at: new Date().toISOString(),
+      }).select("formation, mentality, tempo, pressing").single();
+      if (error) { logSupabaseError("miniapp.tactics.update", error); return addCors(json({ error: "tactics_update_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ tactics: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/training-plan") {
+      const plan = body.plan;
+      if (typeof plan !== "string" || !["balanced","development","recovery"].includes(plan)) return addCors(json({ error: "training_plan_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("set_club_training_plan", { p_club_id: clubId, p_plan: plan });
+      if (error) { logSupabaseError("miniapp.training_plan.update", error); return addCors(json({ error: "training_plan_update_failed" }, 500), request, allowedOrigins); }
+      return addCors(json({ plan }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/lineup") {
+      const playerIds = body.playerIds;
+      if (!Array.isArray(playerIds) || playerIds.length !== 11 ||
+          playerIds.some((id) => typeof id !== "string" || !uuid.test(id)) || new Set(playerIds).size !== 11) {
+        return addCors(json({ error: "lineup_requires_11_unique_player_ids" }, 400), request, allowedOrigins);
+      }
+      const { error } = await supabase.rpc("set_club_lineup", { p_club_id: clubId, p_player_ids: playerIds });
+      if (error) {
+        if (error.code === "22023") return addCors(json({ error: "lineup_players_invalid_or_not_owned" }, 400), request, allowedOrigins);
+        logSupabaseError("miniapp.lineup.update", error);
+        return addCors(json({ error: "lineup_update_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ success: true }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/missions/claim") {
+      const missionId = body.missionId;
+      if (typeof missionId !== "string" || !/^[a-z0-9_]{2,80}$/.test(missionId)) return addCors(json({ error: "mission_id_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("claim_club_mission", { p_club_id: clubId, p_mission_id: missionId });
+      if (error) {
+        if (error.code === "22023") return addCors(json({ error: "mission_incomplete" }, 409), request, allowedOrigins);
+        if (error.code === "23505") return addCors(json({ error: "mission_already_claimed" }, 409), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "mission_unavailable" }, 404), request, allowedOrigins);
+        logSupabaseError("miniapp.missions.claim", error);
+        return addCors(json({ error: "mission_claim_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ claimed: true, reward: data }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/unions") {
+      const { name, tag } = body;
+      if (typeof name !== "string" || name.trim().length < 3 || name.trim().length > 60 ||
+          typeof tag !== "string" || !/^[a-z0-9]{2,6}$/i.test(tag)) return addCors(json({ error: "union_input_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("create_club_union", { p_club_id: clubId, p_name: name.trim(), p_tag: tag.toUpperCase() });
+      if (error) {
+        if (error.code === "23505") return addCors(json({ error: "union_name_tag_or_membership_conflict" }, 409), request, allowedOrigins);
+        logSupabaseError("miniapp.unions.create", error);
+        return addCors(json({ error: "union_create_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ unionId: data }, 201), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/unions/join") {
+      const unionId = body.unionId;
+      if (typeof unionId !== "string" || !/^[0-9a-f-]{36}$/i.test(unionId)) return addCors(json({ error: "union_id_invalid" }, 400), request, allowedOrigins);
+      const { error } = await supabase.rpc("join_club_union", { p_club_id: clubId, p_union_id: unionId });
+      if (error) {
+        if (error.code === "23505") return addCors(json({ error: "club_already_in_union" }, 409), request, allowedOrigins);
+        if (error.code === "22023") return addCors(json({ error: "union_full" }, 409), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "union_not_found" }, 404), request, allowedOrigins);
+        logSupabaseError("miniapp.unions.join", error);
+        return addCors(json({ error: "union_join_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ joined: true }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/players/renew-contract") {
+      const { playerId, contractUntil, weeklyWage } = body;
+      if (typeof playerId !== "string" || !uuid.test(playerId) ||
+          typeof contractUntil !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(contractUntil) ||
+          typeof weeklyWage !== "number" || !Number.isSafeInteger(weeklyWage) || weeklyWage < 0 || weeklyWage > 100000000) {
+        return addCors(json({ error: "player_contract_input_invalid" }, 400), request, allowedOrigins);
+      }
+      const { error } = await supabase.rpc("renew_player_contract", { p_club_id: clubId, p_player_id: playerId, p_contract_until: contractUntil, p_weekly_wage: weeklyWage });
+      if (error) {
+        if (error.code === "22023") return addCors(json({ error: "player_contract_input_invalid" }, 400), request, allowedOrigins);
+        if (error.code === "P0002") return addCors(json({ error: "player_not_owned" }, 404), request, allowedOrigins);
+        logSupabaseError("miniapp.player_contract.renew", error);
+        return addCors(json({ error: "player_contract_renewal_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ renewed: true }), request, allowedOrigins);
+    }
+
+    if (method === "POST" && path === "/clubs/me/staff/release") {
+      const staffId = body.staffId;
+      if (typeof staffId !== "string" || !uuid.test(staffId)) return addCors(json({ error: "staff_id_invalid" }, 400), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("release_club_staff", { p_club_id: clubId, p_staff_id: staffId });
+      if (error) { logSupabaseError("miniapp.staff.release", error); return addCors(json({ error: "staff_release_failed" }, 500), request, allowedOrigins); }
+      if (!data) return addCors(json({ error: "active_staff_not_found" }, 404), request, allowedOrigins);
+      return addCors(json({ released: true }), request, allowedOrigins);
+    }
+
+    const resolveMatchId = path.match(/^\/clubs\/me\/matches\/([0-9a-f-]{36})\/resolve$/i)?.[1];
+    if (method === "POST" && resolveMatchId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(resolveMatchId)) return addCors(json({ error: "match_id_invalid" }, 400), request, allowedOrigins);
+      const { data: match, error: matchError } = await supabase.from("matches")
+        .select("id, home_club_id, away_club_id, kickoff_at, status").eq("id", resolveMatchId).maybeSingle();
+      if (matchError) { logSupabaseError("miniapp.match.resolve.lookup", matchError); return addCors(json({ error: "match_lookup_failed" }, 500), request, allowedOrigins); }
+      if (!match) return addCors(json({ error: "match_not_found" }, 404), request, allowedOrigins);
+      if (match.home_club_id !== clubId && match.away_club_id !== clubId) return addCors(json({ error: "match_not_owned" }, 403), request, allowedOrigins);
+      if (new Date(match.kickoff_at).getTime() > Date.now()) return addCors(json({ error: "match_not_started" }, 409), request, allowedOrigins);
+      const { data, error } = await supabase.rpc("resolve_match", { p_match_id: resolveMatchId });
+      if (error) {
+        if (error.message.includes("match_not_started")) return addCors(json({ error: "match_not_started" }, 409), request, allowedOrigins);
+        if (error.message.includes("match_not_resolvable")) return addCors(json({ error: "match_not_resolvable" }, 409), request, allowedOrigins);
+        logSupabaseError("miniapp.match.resolve", error);
+        return addCors(json({ error: "match_resolution_failed" }, 500), request, allowedOrigins);
+      }
+      return addCors(json({ match: data }), request, allowedOrigins);
+    }
 
     if (method === "POST" && path === "/clubs/me/shop/purchase") {
       const { itemKey, idempotencyKey } = body;
@@ -1676,9 +1840,7 @@ async function runLeagueScheduler(): Promise<void> {
           }).catch(() => null);
         } else if (!due) keep.push(item);
       }
-      await supabase.from("group_games").update({
-        settings: { ...settings, telegramEphemeralMessages: keep },
-      }).eq("id", game.id);
+      await updateGroupGameTelegramDeliveryState(supabase, game.id, game.telegram_chat_id, { ephemeralMessages: keep });
     }
   }
   // Bridge Mini App mutations and automatic timeout resolution back to Telegram.
@@ -1696,7 +1858,7 @@ async function runLeagueScheduler(): Promise<void> {
       ids.length ? supabase.from("group_games").select("id,settings,state,updated_at").in("id", ids) : { data: [], error: null },
     ]);
     if (participants.error || metadata.error) {
-      for (const row of rows) await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+      for (const row of rows) await updateGroupGameTelegramDeliveryState(supabase, row.game_id, row.telegram_chat_id, { resetNotice: true });
       throw new Error("group_game_notice_details_failed");
     }
     const participantRows = participants.data ?? [];
@@ -1705,7 +1867,7 @@ async function runLeagueScheduler(): Promise<void> {
       ? await supabase.from("game_users").select("id,first_name").in("id", userIds)
       : { data: [], error: null };
     if (users.error) {
-      for (const row of rows) await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+      for (const row of rows) await updateGroupGameTelegramDeliveryState(supabase, row.game_id, row.telegram_chat_id, { resetNotice: true });
       throw new Error("group_game_notice_users_failed");
     }
     const names = new Map((users.data ?? []).map((item: any) => [item.id, item.first_name]));
@@ -1768,16 +1930,17 @@ async function runLeagueScheduler(): Promise<void> {
           const unchangedAfterEdit = String(result.description ?? "").toLowerCase().includes("message is not modified");
           if ((!response.ok || !result.ok) && !unchangedAfterEdit) {
             console.error("[group-game-notice] Telegram delivery failed", { gameId: row.game_id, status: response.status, description: result.description });
-            await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+            await updateGroupGameTelegramDeliveryState(supabase, row.game_id, row.telegram_chat_id, { resetNotice: true });
           } else if (result.result?.message_id && result.result.message_id !== messageId) {
-            await supabase.from("group_games").update({
-              settings: { ...settings, telegramMessageId: result.result.message_id, telegramMessageUpdatedAt: new Date().toISOString() },
-            }).eq("id", row.game_id);
+            await updateGroupGameTelegramDeliveryState(supabase, row.game_id, row.telegram_chat_id, {
+              messageId: result.result.message_id,
+              renderedAt: new Date().toISOString(),
+            });
           }
         }
       } catch (error) {
         console.error("[group-game-notice] Telegram delivery threw", { gameId: row.game_id, error });
-        await supabase.from("group_games").update({ last_telegram_notice_at: null }).eq("id", row.game_id);
+        await updateGroupGameTelegramDeliveryState(supabase, row.game_id, row.telegram_chat_id, { resetNotice: true });
       }
       if (row.status === "completed" || row.status === "cancelled") {
         const ephemeral = Array.isArray(settings.telegramEphemeralMessages) ? settings.telegramEphemeralMessages : [];
@@ -1789,9 +1952,7 @@ async function runLeagueScheduler(): Promise<void> {
             body: JSON.stringify({ chat_id: row.telegram_chat_id, message_id: id }),
           }).catch(() => null);
         }
-        await supabase.from("group_games").update({
-          settings: { ...settings, telegramEphemeralMessages: [] },
-        }).eq("id", row.game_id);
+        await updateGroupGameTelegramDeliveryState(supabase, row.game_id, row.telegram_chat_id, { ephemeralMessages: [] });
       }
     }
 
@@ -1847,8 +2008,7 @@ export default {
     const sessionSecret = process.env.SESSION_SECRET;
     const allowedOrigins = (process.env.CORS_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
 
-    // Handle browser CORS preflights natively. Fastify's app.inject() path is
-    // not safe for OPTIONS requests in the Cloudflare Workers runtime.
+    // Handle browser CORS preflights natively before dispatching Worker API routes.
     if (request.method === "OPTIONS") {
       const origin = request.headers.get("origin");
       const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
@@ -1934,19 +2094,7 @@ export default {
       if (nativeResponse) return nativeResponse;
     }
 
-    const payload = request.method === "GET" || request.method === "HEAD"
-      ? undefined
-      : await request.text();
-    const response = await app.inject({
-      method: request.method,
-      url: `${url.pathname}${url.search}`,
-      headers: Object.fromEntries(request.headers.entries()),
-      payload,
-    });
-    return new Response(response.body, {
-      status: response.statusCode,
-      headers: response.headers as HeadersInit,
-    });
+    return addCors(json({ error: "worker_route_not_implemented", method: request.method, path: url.pathname }, 404), request, allowedOrigins);
   },
 };
 

@@ -1,4 +1,5 @@
 import { Bot, InlineKeyboard, type Context } from "grammy";
+import { decodeGroupCardId, encodeGroupCardId } from "./group-game-callbacks.js";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const miniAppUrl = process.env.TELEGRAM_MINI_APP_URL;
@@ -398,7 +399,7 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
       if (!cards.length) message += "\nفهرست بازیکنان این مرحله خالی است؛ وضعیت بازی نیاز به بررسی دارد.";
       for (const card of cards.slice(0,40)) {
         if (typeof card.id !== "string") continue;
-        keyboard.text(String(card.full_name) + " · " + String(card.overall), "gd:" + encodedGame + ":" + compactGameUuid(card.id)).row();
+        keyboard.text(String(card.full_name) + " · " + String(card.overall), "gd:" + encodedGame + ":" + encodeGroupCardId(card.id)).row();
         hasButtons = true;
       }
     } else if (game.game_type === "quiz" || game.game_type === "survival") {
@@ -448,7 +449,7 @@ async function sendGroupGameState(ctx: Context, chatId: number, gameId: string, 
       const hand = Array.isArray(state.myHand) ? state.myHand : [];
       for (const card of hand.slice(0,10)) {
         if (typeof card.id !== "string") continue;
-        keyboard.text(String(card.full_name) + " · " + String(card.overall), "gc:" + encodedGame + ":" + compactGameUuid(card.id)).row();
+        keyboard.text(String(card.full_name) + " · " + String(card.overall), "gc:" + encodedGame + ":" + encodeGroupCardId(card.id)).row();
         hasButtons = true;
       }
     } else if (game.game_type === "guess") {
@@ -628,10 +629,10 @@ bot.callbackQuery(/^challenge_continue:([0-9a-f-]{36})$/, async (ctx) => {
   }
 });
 
-bot.callbackQuery(/^gd:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
+bot.callbackQuery(/^gd:([0-9a-z]+):([a-z0-9_-]{1,32})$/i, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
   const gameId = expandGameUuid(ctx.match[1] ?? "");
-  const cardId = expandGameUuid(ctx.match[2] ?? "");
+  const cardId = decodeGroupCardId(ctx.match[2] ?? "");
   if (!chatId || !ctx.from || !gameId || !cardId) { await ctx.answerCallbackQuery({ text: "شناسه انتخاب معتبر نیست.", show_alert: true }); return; }
   const result = await submitGroupGameAction(chatId, ctx.from.id, gameId, "draft_pick", undefined, cardId);
   if (!result.ok) {
@@ -647,10 +648,10 @@ bot.callbackQuery(/^gd:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
   await sendGroupGameState(ctx, chatId, gameId, ctx.callbackQuery.message?.message_id);
 });
 
-bot.callbackQuery(/^gc:([0-9a-z]+):([0-9a-z]+)$/i, async (ctx) => {
+bot.callbackQuery(/^gc:([0-9a-z]+):([a-z0-9_-]{1,32})$/i, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
   const gameId = expandGameUuid(ctx.match[1] ?? "");
-  const cardId = expandGameUuid(ctx.match[2] ?? "");
+  const cardId = decodeGroupCardId(ctx.match[2] ?? "");
   if (!chatId || !ctx.from || !gameId || !cardId) { await ctx.answerCallbackQuery({ text: "شناسه کارت معتبر نیست.", show_alert: true }); return; }
   const result = await submitGroupGameAction(chatId, ctx.from.id, gameId, "submit", { cardId });
   if (!result.ok) { await ctx.answerCallbackQuery({ text: "این کارت دیگر قابل انتخاب نیست.", show_alert: true }); return; }
@@ -727,6 +728,9 @@ bot.callbackQuery(/^challenge_manage:(start|cancel):([0-9a-f-]{36})$/, async (ct
         group_game_not_found: "این چالش دیگر در دسترس نیست.",
         group_game_creator_required: "فقط سازنده چالش می‌تواند آن را مدیریت کند.",
         group_game_not_ready: "برای شروع، ابتدا دو بازیکن باید وارد چالش شوند.",
+        group_game_needs_two_players: "برای شروع، ابتدا دو بازیکن باید وارد چالش شوند.",
+        group_game_participant_required: "برای شروع باید ابتدا وارد همین چالش شده باشی.",
+        group_game_not_open: "این چالش دیگر در وضعیت انتظار شروع نیست؛ وضعیت فعلی را دوباره دریافت کن.",
       };
       await ctx.answerCallbackQuery({ text: errors[body.error ?? ""] ?? "مدیریت چالش انجام نشد.", show_alert: true });
       return;

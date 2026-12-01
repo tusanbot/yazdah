@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { safeGroupDraftPools } from "./group-game-state.js";
 
 type Dependencies = {
   supabase: SupabaseClient | null;
@@ -39,8 +40,6 @@ async function telegramMember(botToken: string | undefined, chatId: number, user
 }
 
 type JsonRecord = Record<string, unknown>;
-type CardRecord = { id: string };
-
 function safeGameState(game: JsonRecord, userId: string): JsonRecord {
   const state = structuredClone((game.state as JsonRecord | null) ?? {});
   const gameType = String(game.game_type ?? "");
@@ -96,14 +95,7 @@ function safeGameState(game: JsonRecord, userId: string): JsonRecord {
     state.myRole = first === (round % 2 === 1) ? "shooter" : "keeper";
     delete state.actions;
   } else if (gameType === "draft") {
-    const used = new Set(Array.isArray(state.used) ? state.used as string[] : []);
-    const pools = state.pools as Record<string, CardRecord[]> | undefined;
-    state.availablePools = Object.fromEntries(
-      Object.entries(pools ?? {}).map(([key, cards]) => [
-        key,
-        cards.filter((card) => !used.has(card.id)),
-      ]),
-    );
+    state.availablePools = safeGroupDraftPools(state);
     delete state.pools;
   }
   return state;
