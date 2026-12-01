@@ -129,39 +129,74 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 500 };
 }
 
-function movePlayers(scene: Scene, type: string, side: number, targetY: number) {
+function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null) {
+  const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
+  const isShot = type === "shot" || type === "save" || type === "goal";
+  const isProgression = type === "attack" || type === "carry" || type === "pass";
+  const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
+  const pressingPlayer = defending
+    .filter((player) => player.role !== "keeper")
+    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))[0];
+
   for (const player of scene.players) {
     player.targetX = player.baseX;
     player.targetY = player.baseY;
     player.targetRotation = 0;
-    if (side === 0 || type === "kickoff" || type === "halftime" || type === "fulltime") continue;
-    const isAttacking = (player.home && side === 1) || (!player.home && side === -1);
+    if (side === 0 || isRestart) continue;
+
+    const isAttacking = (player.home && side > 0) || (!player.home && side < 0);
     const direction = player.home ? 1 : -1;
+    const ballLane = Math.max(66, Math.min(HEIGHT - 66, targetY));
+    const laneOffset = Math.max(-1, Math.min(1, (player.baseY - HEIGHT / 2) / 170));
+    const isCarrier = Boolean(eventPlayerId && player.id === eventPlayerId);
+
     if (isAttacking) {
       if (player.role === "attacker") {
-        player.targetX += direction * (type === "goal" ? 72 : type === "shot" || type === "save" ? 48 : 34);
-        player.targetY += (targetY - player.baseY) * 0.28;
+        const runDepth = isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
+        player.targetX += direction * runDepth;
+        // Attackers split into nearby and far-side lanes instead of following the ball in a single pack.
+        const supportLane = laneOffset * (isShot ? 30 : 48);
+        player.targetY = ballLane + supportLane;
       } else if (player.role === "midfielder") {
-        player.targetX += direction * 24;
-        player.targetY += (targetY - player.baseY) * 0.16;
+        player.targetX += direction * (isProgression ? 30 : 16);
+        player.targetY += (ballLane - player.baseY) * (isShot ? 0.2 : 0.32);
       } else if (player.role === "defender") {
-        player.targetX += direction * 8;
+        // Full-backs support the attack, while the central line stays deeper as rest defence.
+        const isWideDefender = player.baseY < 150 || player.baseY > HEIGHT - 150;
+        player.targetX += direction * (isWideDefender && isProgression ? 24 : 5);
+        player.targetY += (ballLane - player.baseY) * (isWideDefender ? 0.12 : 0.04);
+      }
+      if (isCarrier) {
+        player.targetX = targetX - direction * (isShot ? 5 : 15);
+        player.targetY = ballLane;
       }
     } else {
+      const compacting = Math.max(0, Math.min(1, 1 - Math.abs(player.baseY - ballLane) / 260));
       if (player.role === "defender") {
-        player.targetX += direction * (type === "shot" || type === "goal" ? 22 : 12);
-        player.targetY += (targetY - player.baseY) * 0.12;
+        player.targetX += direction * (isShot ? 30 : 18);
+        player.targetY += (ballLane - player.baseY) * 0.2;
       } else if (player.role === "midfielder") {
-        player.targetX += direction * 8;
-        player.targetY += (targetY - player.baseY) * 0.08;
+        player.targetX += direction * 13;
+        player.targetY += (ballLane - player.baseY) * 0.18;
+      } else if (player.role === "attacker") {
+        // Forwards recover toward the passing lanes instead of remaining pinned to the attacking line.
+        player.targetX -= direction * 12;
+        player.targetY += (HEIGHT / 2 - player.baseY) * 0.08;
+      }
+      if (player === pressingPlayer) {
+        player.targetX = targetX - direction * 24;
+        player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
+      } else {
+        player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
       }
     }
-    if (player.role === "keeper" && (type === "shot" || type === "save" || type === "goal")) {
+
+    if (player.role === "keeper" && (isShot || type === "attack")) {
       const keeperDefendsHome = side < 0;
       if (player.home === keeperDefendsHome) {
-        player.targetY = Math.max(205, Math.min(301, targetY));
+        player.targetY = Math.max(205, Math.min(301, ballLane));
         player.targetX = player.home ? 48 : WIDTH - 48;
-        player.targetRotation = targetY < HEIGHT / 2 ? -0.78 : 0.78;
+        player.targetRotation = ballLane < HEIGHT / 2 ? -0.78 : 0.78;
       }
     }
     player.targetX = Math.max(38, Math.min(WIDTH - 38, player.targetX));
@@ -320,7 +355,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         celebration,
         celebrationProgress: 1,
       };
-      movePlayers(scene, latest.eventType, side, target.y);
+      movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId);
       players.forEach((player) => { player.highlight.visible = Boolean(latest.eventPlayerId && player.id === latest.eventPlayerId); });
       sceneRef.current = scene;
       setReady(true);
@@ -400,7 +435,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       scene.celebration.alpha = 1;
       scene.celebrationProgress = 0;
     }
-    movePlayers(scene, eventType, side, target.y);
+    movePlayers(scene, eventType, side, target.x, target.y, eventPlayerId);
     scene.players.forEach((player) => { player.highlight.visible = Boolean(eventPlayerId && player.id === eventPlayerId); });
   }, [eventIndex, eventType, eventTeamName, eventPlayerId, eventX, eventY, ballPath, homeName, awayName]);
 
