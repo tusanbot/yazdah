@@ -122,6 +122,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   const [localLeagueFormat, setLocalLeagueFormat] = useState("round_robin");
   const [localLeagueView, setLocalLeagueView] = useState<"overview" | "schedule" | "table" | "bracket" | "players" | "rewards">("overview");
   const [guess, setGuess] = useState("");
+  const [selectedPenaltyChoice, setSelectedPenaltyChoice] = useState<"left" | "center" | "right" | "">("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -366,6 +367,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   }
 
   const myTurn = detail?.game.game_type === "draft" && detail.game.state.currentTurn === detail.currentUserId;
+
+  useEffect(() => { setSelectedPenaltyChoice(""); }, [detail?.game.id, detail?.game.current_round]);
   const deadlineSeconds = detail?.game.deadline_at
     ? Math.max(0, Math.ceil((new Date(detail.game.deadline_at).getTime() - Date.now()) / 1000))
     : null;
@@ -483,15 +486,15 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 <div className="stadium-crowd"><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span><b>ضربه سرنوشت‌ساز</b><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span></div>
                 <div className="penalty-goal">
                   <div className="goal-net" />
-                  <div className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""}`}><i /><b /><span /></div>
-                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted ? "ball-shot" : ""}`}>⚽</div>
+                  <div className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""} ${selectedPenaltyChoice ? `dive-${selectedPenaltyChoice}` : ""}`}><i /><b /><span /></div>
+                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted ? "ball-shot" : ""} ${selectedPenaltyChoice ? `shot-${selectedPenaltyChoice}` : ""}`}>⚽</div>
                   <div className="goal-label">🥅 دروازه</div>
                 </div>
                 <div className="penalty-grass"><span>نقطه پنالتی</span><i /></div>
                 <div className="penalty-controls">
                   <strong>{detail.game.state.myRole === "shooter" ? "جهت شوت را انتخاب کن" : "جهت شیرجه دروازه‌بان را انتخاب کن"}</strong>
                   <div className="choice-row">
-                    {["left", "center", "right"].map((value) => <button type="button" className={`shot-choice ${value}`} key={value} disabled={busy || detail.game.state.myActionSubmitted} onClick={() => void submitAction({ choice: value })}><span>{value === "left" ? "↖" : value === "center" ? "↑" : "↗"}</span>{value === "left" ? "چپ" : value === "center" ? "وسط" : "راست"}</button>)}
+                    {["left", "center", "right"].map((value) => <button type="button" className={`shot-choice ${value}`} key={value} disabled={busy || detail.game.state.myActionSubmitted} onClick={() => { setSelectedPenaltyChoice(value as "left" | "center" | "right"); void submitAction({ choice: value }); }}><span>{value === "left" ? "↖" : value === "center" ? "↑" : "↗"}</span>{value === "left" ? "چپ" : value === "center" ? "وسط" : "راست"}</button>)}
                   </div>
                 </div>
               </div>
@@ -799,8 +802,15 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         .keeper-figure b,.keeper-figure span { position:absolute; top:43px; width:42px; height:14px; border-radius:12px; background:#e9bd8d; }
         .keeper-figure b { left:-3px; transform:rotate(25deg); } .keeper-figure span { right:-3px; transform:rotate(-25deg); }
         .keeper-ready { animation:keeperAnticipate .7s ease-in-out infinite alternate; }
+        .keeper-figure.dive-left { transform:translateX(-50%) translateX(-65px) rotate(-38deg) scale(.82); transform-origin:bottom center; }
+        .keeper-figure.dive-right { transform:translateX(-50%) translateX(65px) rotate(38deg) scale(.82); transform-origin:bottom center; }
+        .keeper-figure.dive-center { transform:translateX(-50%) scale(1.08); transform-origin:bottom center; }
         .penalty-ball { position:absolute; z-index:4; bottom:8px; left:50%; font-size:25px; transform:translateX(-50%); filter:drop-shadow(0 4px 3px #0008); }
         .ball-shot { animation:ballKick .9s cubic-bezier(.2,.7,.3,1) forwards; }
+        .penalty-ball.shot-left { --shot-x:25%; }
+        .penalty-ball.shot-center { --shot-x:50%; }
+        .penalty-ball.shot-right { --shot-x:75%; }
+        @keyframes ballKick { 0% { left:50%; bottom:8px; transform:translateX(-50%) scale(1); } 65% { left:var(--shot-x,54%); bottom:100px; transform:translateX(-50%) scale(.75); } 100% { left:var(--shot-x,54%); bottom:112px; transform:translateX(-50%) scale(.55); } }
         .goal-label { position:absolute; right:8px; top:7px; color:#fff; font-size:9px; text-shadow:0 1px 4px #000; }
         .penalty-grass { position:relative; display:flex; justify-content:center; align-items:center; height:35px; color:#b5d6bf; font-size:9px; background:repeating-linear-gradient(90deg,#1d6247 0 30px,#20583f 30px 60px); }
         .penalty-grass i { position:absolute; left:50%; top:-4px; width:12px; height:5px; border-radius:50%; background:#fff; }
@@ -824,7 +834,6 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         .final-team > div > span { display:flex; align-items:center; gap:4px; padding:5px 7px; border-radius:7px; background:#1b3950; color:#dce9f2; font-size:9px; }
         .final-team i { color:#f2d17d; font-style:normal; } .final-team small { color:#ffe6a1; }
         @keyframes keeperAnticipate { from { transform:translateX(-50%) rotate(-2deg); } to { transform:translateX(-50%) rotate(2deg); } }
-        @keyframes ballKick { 0% { left:50%; bottom:8px; transform:translateX(-50%) scale(1); } 65% { left:54%; bottom:100px; transform:translateX(-50%) scale(.75); } 100% { left:54%; bottom:112px; transform:translateX(-50%) scale(.55); } }
         @media(max-width:520px) { .collectible-card { min-height:190px; } .penalty-goal { height:130px; } .keeper-figure { transform:translateX(-50%) scale(.85); transform-origin:bottom; } .result-scoreboard { gap:6px; } }
         @media(prefers-reduced-motion:reduce) { .keeper-figure,.penalty-ball { animation:none!important; transition:none!important; } }
 
