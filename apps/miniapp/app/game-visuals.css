@@ -534,3 +534,160 @@
   .academy[aria-labelledby="squad-heading"] *,
   .training-plan[aria-labelledby="tactics-heading"] * { scroll-behavior:auto; }
 }
+
+
+/* Transfer market and technical staff: scouting floor and club operations */
+.academy[aria-labelledby="market-heading"],
+.academy[aria-labelledby="staff-heading"] { position:relative; isolation:isolate; }
+.academy[aria-labelledby="market-heading"] > h2,
+.academy[aria-labelledby="staff-heading"] > h2 {
+  color:#ffe8a6; font:28px/1.35 "Lalezar","Vazirmatn",sans-serif;
+  text-shadow:0 3px 13px #000b,0 0 22px #d5b45b40;
+}
+.academy[aria-labelledby="market-heading"] > .muted,
+.academy[aria-labelledby="staff-heading"] > .muted {
+  padding:11px 13px; border-right:3px solid #d7b65f; border-radius:9px;
+  background:linear-gradient(100deg,#0a2118,#17402d); color:#c8dfcc;
+  font-size:11px; line-height:2;
+}
+.academy[aria-labelledby="market-heading"] > h3,
+.academy[aria-labelledby="staff-heading"] > h3 {
+  margin:17px 2px 10px; color:#ffe7a3;
+  font:21px "Lalezar","Vazirmatn",sans-serif; text-shadow:0 2px 9px #0009;
+}
+.panel .success .section-subnav[aria-label="بخش‌های بازار"] {
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px;
+  margin:12px 0 15px; padding:6px; border:1px solid #73987966;
+  border-radius:16px; background:linear-gradient(110deg,#071a13,#153b2a,#071a13);
+  box-shadow:inset 0 1px #ffffff15,0 7px 16px #0005;
+}
+.panel .success .section-subnav[aria-label="بخش‌های بازار"] button {
+  min-height:42px; padding:6px 4px; border:1px solid #668b6d88;
+  border-radius:10px; background:linear-gradient(180deg,#194632,#0b261c);
+  color:#cce2ce; font-size:10px; font-weight:900;
+  box-shadow:inset 0 1px #ffffff19,0 4px 8px #0004;
+  transition:transform .18s ease,filter .18s ease,border-color .18s ease;
+}
+.panel .success .section-subnav[aria-label="بخش‌های بازار"] button.active {
+  border-color:#f1d27b; color:#fff1bd;
+  background:linear-gradient(145deg,#d0a94e,#806027 72%,#533d1c);
+  box-shadow:0 5px 13px #0007,inset 0 1px #fff8,0 0 16px #d7b45b35;
+  transform:translateY(-1px);
+}
+.academy[aria-labelledby="market-heading"] > div[hidden] { display:none!important; }
+.academy[aria-labelledby="market-heading"] .market-filter {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin:10px 0 13px; padding:10px 12px; border:1px solid #789a795c;
+  border-radius:13px; background:linear-gradient(110deg,#0a2118,#153b2a);
+  color:#e2d6a9; font-size:11px; font-weight:900;
+}
+.academy[aria-labelledby="market-heading"] .market-filter select {
+  min-height:38px; max-width:58%; padding:6px 10px; border:1px solid #8aa27b;
+  border-radius:9px; background:#092219; color:#eff3df;
+}
+.academy[aria-labelledby="market-heading"] .prospects,
+.academy[aria-labelledby="staff-heading"] .prospects { gap:11px; }
+.academy[aria-labelledby="market-heading"] .prospect,
+.academy[aria-labelledby="staff-heading"] .prospect {
+  position:relative; isolation:isolate; overflow:hidden; align-items:center;
+  padding:13px; border:1px solid #b99a5680!important; border-radius:17px!important;
+  background:
+    radial-gradient(ellipse at 0% 50%,#d7b45b1b,transparent 45%),
+    linear-gradient(118deg,#194633,#102c22 60%,#0a2018)!important;
+  box-shadow:0 9px 20px #0007,inset 0 1px #ffffff20,inset 0 -12px 20px #0003!important;
+}
+.academy[aria-labelledby="market-heading"] .prospect:before,
+.academy[aria-labelledby="staff-heading"] .prospect:before {
+  content:""; position:absolute; z-index:-1; inset:0 auto 0 0; width:4px;
+  background:linear-gradient(180deg,#ffe9a8,#c39a40 55%,#6e5123);
+  box-shadow:0 0 13px #e6c46b66;
+}
+.academy[aria-labelledby="market-heading"] .prospect:after,
+.academy[aria-labelledby="staff-heading"] .prospect:after {
+  content:""; position:absolute; z-index:-1; width:104px; height:104px;
+  right:-54px; top:-57px; border:1px solid #f0d17b2b; border-radius:50%;
+  box-shadow:0 0 0 11px #f0d17b08,0 0 0 23px #f0d17b06;
+}
+.academy[aria-labelledby="market-heading"] .prospect > div > strong,
+.academy[aria-labelledby="staff-heading"] .prospect > div > strong {
+  color:#fff0bd; font:19px/1.45 "Lalezar","Vazirmatn",sans-serif;
+  text-shadow:0 2px 7px #0009;
+}
+.academy[aria-labelledby="market-heading"] .prospect p,
+.academy[aria-labelledby="staff-heading"] .prospect p {
+  color:#d0e0cc; font-size:11px; line-height:1.9;
+}
+.academy[aria-labelledby="market-heading"] .prospect small,
+.academy[aria-labelledby="staff-heading"] .prospect small {
+  display:block; margin-top:5px; color:#bdd7c2; font-size:10px; line-height:1.9;
+}
+.academy[aria-labelledby="market-heading"] .player-summary { gap:7px; }
+.academy[aria-labelledby="market-heading"] .player-summary > strong {
+  color:#fff0bd; font:19px/1.4 "Lalezar","Vazirmatn",sans-serif;
+}
+.academy[aria-labelledby="market-heading"] .player-stats { gap:6px; flex-wrap:wrap; }
+.academy[aria-labelledby="market-heading"] .player-stats b {
+  padding:5px 8px; border:1px solid #d5b45b66; border-radius:8px;
+  background:linear-gradient(145deg,#48391d,#211d12); color:#ffe9aa;
+  box-shadow:inset 0 1px #ffffff1b,0 3px 7px #0004; font-size:10px;
+}
+.academy[aria-labelledby="market-heading"] .player-actions,
+.academy[aria-labelledby="staff-heading"] .button-stack {
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:7px;
+}
+.academy[aria-labelledby="market-heading"] .prospect button,
+.academy[aria-labelledby="staff-heading"] .prospect button {
+  min-height:39px; padding:8px 13px; border:1px solid #f0d27c; border-radius:11px;
+  background:linear-gradient(145deg,#d0a84c,#8b672b 68%,#5b421d);
+  color:#fff2c5; font:15px "Lalezar","Vazirmatn",sans-serif;
+  box-shadow:0 6px 13px #0007,inset 0 1px #fff8,inset 0 -5px 9px #0003;
+  text-shadow:0 1px 3px #0006;
+}
+.academy[aria-labelledby="market-heading"] .prospect button.secondary-button {
+  border-color:#719b7c; background:linear-gradient(145deg,#286044,#123624);
+  color:#e0f2df;
+}
+.academy[aria-labelledby="market-heading"] .prospect button:disabled,
+.academy[aria-labelledby="staff-heading"] .prospect button:disabled {
+  border-color:#6c7d6d; background:linear-gradient(145deg,#465b4d,#26382d);
+  color:#aabdaf; box-shadow:none; opacity:.72;
+}
+.academy[aria-labelledby="market-heading"] label,
+.academy[aria-labelledby="staff-heading"] label {
+  display:flex; flex-direction:column; gap:6px; color:#e4d7a9;
+  font-size:10px; font-weight:800;
+}
+.academy[aria-labelledby="market-heading"] input,
+.academy[aria-labelledby="staff-heading"] input {
+  min-height:37px; min-width:90px; padding:7px 9px; border:1px solid #789879;
+  border-radius:9px; background:#071d14; color:#fff0bd;
+}
+.academy[aria-labelledby="market-heading"] details,
+.academy[aria-labelledby="staff-heading"] details {
+  margin-top:8px; padding:9px 11px; border:1px solid #71957855;
+  border-radius:10px; background:#061a12a8; color:#c4d9c8; font-size:10px;
+}
+.academy[aria-labelledby="market-heading"] details summary,
+.academy[aria-labelledby="staff-heading"] details summary {
+  color:#e4cc86; font-weight:900; cursor:pointer;
+}
+.academy[aria-labelledby="market-heading"] .notice,
+.academy[aria-labelledby="staff-heading"] .notice {
+  border:1px solid #d8b85d99; border-radius:12px;
+  background:linear-gradient(110deg,#3b321c,#1b2f22); color:#ffedb5;
+  box-shadow:inset 0 1px #ffffff18,0 5px 12px #0004;
+}
+@media(max-width:520px) {
+  .panel .success .section-subnav[aria-label="بخش‌های بازار"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .panel .success .section-subnav[aria-label="بخش‌های بازار"] button { min-height:39px; font-size:10px; }
+  .academy[aria-labelledby="market-heading"] .prospect,
+  .academy[aria-labelledby="staff-heading"] .prospect { gap:9px; padding:10px; }
+  .academy[aria-labelledby="market-heading"] .prospect > div > strong,
+  .academy[aria-labelledby="staff-heading"] .prospect > div > strong,
+  .academy[aria-labelledby="market-heading"] .player-summary > strong { font-size:16px; }
+  .academy[aria-labelledby="market-heading"] .prospect button,
+  .academy[aria-labelledby="staff-heading"] .prospect button { padding:7px 10px; font-size:14px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .panel .success .section-subnav[aria-label="بخش‌های بازار"] button { transition:none; }
+}
