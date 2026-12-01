@@ -8,6 +8,7 @@ type Props = {
   awayName: string;
   eventIndex: number;
   eventType: string;
+  eventTeamName?: string;
   minute: number;
 };
 
@@ -17,7 +18,16 @@ const HOME = 0x37a7ff;
 const AWAY = 0xff6b62;
 const FIELD = 0x176b45;
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, minute }: Props) {
+function eventTarget(eventIndex: number, eventType: string, eventTeamName: string | undefined, homeName: string, awayName: string) {
+  const attacking = ["attack", "shot", "goal", "save"].includes(eventType);
+  const side = eventTeamName === homeName ? 1 : eventTeamName === awayName ? -1 : 0;
+  return {
+    x: attacking && side !== 0 ? (side > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 55,
+    y: 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 70),
+  };
+}
+
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{ app: Application; ball: Graphics; players: Graphics[]; targetX: number; targetY: number } | null>(null);
   const [ready, setReady] = useState(false);
@@ -99,13 +109,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       app.canvas.style.height = "100%";
       app.canvas.style.display = "block";
       app.canvas.style.borderRadius = "18px";
-      const initialSide = eventIndex % 2 === 0 ? 1 : -1;
-      const initialAttack = ["attack", "shot", "goal", "save"].includes(eventType);
-      sceneRef.current = {
-        app, ball, players,
-        targetX: initialAttack ? (initialSide > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 145,
-        targetY: 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 150),
-      };
+      const initialTarget = eventTarget(eventIndex, eventType, eventTeamName, homeName, awayName);
+      sceneRef.current = { app, ball, players, targetX: initialTarget.x, targetY: initialTarget.y };
       setReady(true);
 
       let elapsed = 0;
@@ -130,18 +135,15 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       sceneRef.current = null;
       if (app) app.destroy();
     };
-  }, []);
+  }, [eventIndex, eventType, eventTeamName, homeName, awayName]);
 
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const side = eventIndex % 2 === 0 ? 1 : -1;
-    const attacking = ["attack", "shot", "goal", "save"].includes(eventType);
-    const targetX = attacking ? (side > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 145;
-    const targetY = 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 150);
-    scene.targetX = targetX;
-    scene.targetY = targetY;
-  }, [eventIndex, eventType]);
+    const target = eventTarget(eventIndex, eventType, eventTeamName, homeName, awayName);
+    scene.targetX = target.x;
+    scene.targetY = target.y;
+  }, [eventIndex, eventType, eventTeamName, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
