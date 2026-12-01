@@ -123,7 +123,7 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   const direction = side > 0 ? 1 : -1;
   const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
   if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
-    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
+    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "header" ? 680 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
   }
   if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 760 };
   if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
@@ -135,7 +135,8 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
 
 function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number) {
   const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
-  const isShot = type === "shot" || type === "save" || type === "goal";
+  const isHeader = type === "header";
+  const isShot = type === "shot" || type === "save" || type === "goal" || isHeader;
   const isCross = type === "cross";
   const isRecovery = type === "recover";
   const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || isCross;
@@ -161,7 +162,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
 
     if (isAttacking) {
       if (player.role === "attacker") {
-        const runDepth = isCross ? 178 : isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
+        const runDepth = isCross ? 178 : isHeader ? 94 : isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
         player.targetX += direction * runDepth;
         // During a cross, forwards attack near-post, central and far-post channels.
         const supportLane = isCross
@@ -185,7 +186,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetX = receiveX - direction * 8;
         player.targetY = receiveY;
       } else if (isCarrier) {
-        player.targetX = targetX - direction * (type === "shot" ? 5 : 15);
+        player.targetX = targetX - direction * (isHeader ? 28 : type === "shot" ? 5 : 15);
         player.targetY = ballLane;
       } else if (type === "carry" && player.role === "attacker") {
         // One forward attacks the space behind the defence while the other stays available for a return pass.
