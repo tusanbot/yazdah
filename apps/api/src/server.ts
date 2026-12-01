@@ -1064,6 +1064,62 @@ app.get("/clubs/me/matches", async (request, reply) => {
   return { matches: data ?? [] };
 });
 
+app.get<{ Params: { matchId: string } }>("/clubs/me/matches/:matchId/simulation", async (request, reply) => {
+  if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
+  const userId = readSession(request.headers.authorization);
+  if (!userId) return reply.code(401).send({ error: "session_invalid_or_expired" });
+  const matchId = request.params.matchId;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(matchId)) {
+    return reply.code(400).send({ error: "match_id_invalid" });
+  }
+  let clubId: string | null;
+  try { clubId = await ownedClubId(userId); }
+  catch (error) {
+    request.log.error({ err: error }, "club ownership lookup failed");
+    return reply.code(500).send({ error: "club_lookup_failed" });
+  }
+  if (!clubId) return reply.code(404).send({ error: "club_not_found" });
+
+  const { data: match, error: matchError } = await supabase.from("matches")
+    .select("id,competition_id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,match_data")
+    .eq("id", matchId).maybeSingle();
+  if (matchError) {
+    request.log.error({ err: matchError }, "match simulation lookup failed");
+    return reply.code(500).send({ error: "match_simulation_load_failed" });
+  }
+  if (!match) return reply.code(404).send({ error: "match_not_found" });
+  if (match.home_club_id !== clubId && match.away_club_id !== clubId) {
+    return reply.code(403).send({ error: "match_not_owned" });
+  }
+  if (match.status !== "completed") return reply.code(409).send({ error: "match_not_completed" });
+
+  const [home, away, competition] = await Promise.all([
+    supabase.from("clubs").select("name").eq("id", match.home_club_id).maybeSingle(),
+    supabase.from("clubs").select("name").eq("id", match.away_club_id).maybeSingle(),
+    match.competition_id
+      ? supabase.from("competitions").select("name,competition_type,season").eq("id", match.competition_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (home.error || away.error || competition.error) {
+    request.log.error({ home: home.error, away: away.error, competition: competition.error }, "match simulation metadata lookup failed");
+    return reply.code(500).send({ error: "match_simulation_metadata_failed" });
+  }
+  const matchData = (match.match_data ?? {}) as Record<string, unknown>;
+  return {
+    match: {
+      id: match.id,
+      status: match.status,
+      kickoffAt: match.kickoff_at,
+      homeScore: match.home_score,
+      awayScore: match.away_score,
+      homeName: home.data?.name ?? "میزبان",
+      awayName: away.data?.name ?? "میهمان",
+      competition: competition.data,
+      simulation: (matchData.simulation as Record<string, unknown> | undefined) ?? null,
+    },
+  };
+});
+
 app.post<{ Params: { matchId: string } }>("/clubs/me/matches/:matchId/resolve", async (request, reply) => {
   if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
   const userId = readSession(request.headers.authorization);
