@@ -735,3 +735,228 @@
 .simulation-disclaimer { margin:0!important; color:#9fb9b6!important; font-size:9px!important; line-height:1.8!important; }
 @media(max-width:520px) { .match-simulation { padding:10px; } .simulation-pitch-view { height:180px; } .match-simulation-score > b { font-size:24px; } }
 @media(prefers-reduced-motion:reduce) { .simulation-pitch-ball { transition:none; } }
+
+
+
+/* Group challenge presentation: collectible draft cards and animated penalty arena */
+.group-games .draft-panel {
+  position:relative; overflow:hidden; margin-top:16px; padding:16px;
+  border:1px solid #d7b75f88; border-radius:20px;
+  background:
+    radial-gradient(ellipse at 50% -15%,#d8b65c2b,transparent 52%),
+    linear-gradient(155deg,#153d2c,#071c14 78%);
+  box-shadow:0 14px 30px #0008,inset 0 1px #ffffff20;
+}
+.group-games .draft-stage-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding-bottom:12px; border-bottom:1px solid #d6b45b38;
+}
+.group-games .draft-stage-heading h4 {
+  margin:5px 0 0; color:#fff0bc; font:22px "Lalezar","Vazirmatn",sans-serif;
+}
+.group-games .draft-kicker {
+  color:#d9bd70; font:800 9px/1 "Vazirmatn",sans-serif; letter-spacing:2px; direction:ltr; display:block;
+}
+.group-games .draft-progress {
+  flex:0 0 62px; width:62px; height:62px; display:grid; place-content:center; text-align:center;
+  border:1px solid #e1c573; border-radius:50%;
+  background:radial-gradient(circle at 35% 25%,#a77e37,#392b18 72%);
+  box-shadow:0 0 0 5px #d4ad4b15,0 5px 14px #0007,inset 0 1px #fff6;
+}
+.group-games .draft-progress strong { color:#fff0b8; font:23px "Lalezar","Vazirmatn",sans-serif; line-height:1; }
+.group-games .draft-progress strong small { color:#d8c48c; font-size:11px; }
+.group-games .draft-progress > span { color:#e7d6a8; font-size:9px; }
+.group-games .draft-panel > p { color:#bdd5c2; font-size:11px; line-height:1.9; }
+.group-games .card-pool { margin-top:17px; }
+.group-games .card-pool h5 {
+  display:flex; align-items:center; gap:8px; color:#f4d98c;
+  font:18px "Lalezar","Vazirmatn",sans-serif;
+}
+.group-games .card-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(138px,1fr)); gap:11px;
+}
+.group-games .player-card.collectible-card {
+  position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column;
+  align-items:stretch; min-height:224px; padding:10px; text-align:center;
+  border:1px solid #c9a34f; border-radius:16px;
+  background:
+    radial-gradient(ellipse at 50% 28%,#f5d88725,transparent 48%),
+    linear-gradient(155deg,#315e43 0%,#173a2b 48%,#091e16 100%);
+  color:#fff0bd; box-shadow:0 9px 18px #0008,inset 0 1px #fff4,inset 0 -15px 20px #0005;
+  transition:transform .2s ease,filter .2s ease,box-shadow .2s ease;
+  animation:collectibleReveal .42s ease both;
+}
+.group-games .player-card.collectible-card:before {
+  content:""; position:absolute; z-index:-1; inset:5px; border:1px solid #e8cf8a55;
+  border-radius:11px; pointer-events:none;
+}
+.group-games .player-card.collectible-card:after {
+  content:""; position:absolute; z-index:-1; width:120px; height:120px; left:calc(50% - 60px); top:54px;
+  border:1px solid #e9ce8250; border-radius:50%; box-shadow:0 0 0 9px #e9ce8210,0 0 0 19px #e9ce8209;
+}
+.group-games .player-card.collectible-card.mythic {
+  border-color:#d9a9ef;
+  background:
+    radial-gradient(ellipse at 50% 28%,#f2c6ff30,transparent 50%),
+    linear-gradient(155deg,#60417c,#302044 55%,#160f25);
+  box-shadow:0 9px 20px #0009,inset 0 1px #fff5,0 0 16px #c98df033;
+}
+.group-games .player-card.collectible-card:disabled { opacity:.72; filter:saturate(.7); }
+.group-games .player-card.collectible-card:not(:disabled):hover {
+  transform:translateY(-5px) scale(1.025); filter:brightness(1.14);
+  box-shadow:0 16px 26px #000a,0 0 20px #e2c16b45,inset 0 1px #fff7;
+}
+.group-games .card-topline { display:flex; justify-content:space-between; align-items:center; gap:5px; direction:ltr; }
+.group-games .card-topline b {
+  padding:3px 6px; border:1px solid #f1d68c88; border-radius:5px;
+  background:#c39a3d; color:#241b0d; font:900 8px "Vazirmatn",sans-serif; letter-spacing:1px;
+}
+.group-games .mythic .card-topline b { background:#d7a8ed; border-color:#f0d4ff; color:#2c163a; }
+.group-games .card-topline small { color:#e7d9b4; font:800 8px "Vazirmatn",sans-serif; }
+.group-games .card-art {
+  position:relative; display:grid; place-items:center; align-self:center;
+  width:108px; height:108px; margin:8px auto 5px;
+  border:1px solid #f0d58c99; border-radius:50%;
+  background:radial-gradient(circle,#e4c36b25 0 32%,#0a2118 70%);
+  box-shadow:0 0 0 5px #e6c67512,inset 0 0 20px #e7c66a30;
+}
+.group-games .card-orbit { position:absolute; inset:9px; border:1px dashed #f0d58c88; border-radius:50%; animation:cardOrbit 12s linear infinite; }
+.group-games .card-shirt {
+  display:grid; place-items:center; width:58px; height:66px;
+  clip-path:polygon(25% 0,40% 8%,60% 8%,75% 0,100% 23%,83% 40%,75% 31%,75% 100%,25% 100%,25% 31%,17% 40%,0 23%);
+  background:linear-gradient(145deg,#f2d78d,#98712d 55%,#44321a);
+  color:#fff2c4; font-size:25px; text-shadow:0 2px 5px #0008;
+  filter:drop-shadow(0 5px 5px #0008);
+}
+.group-games .mythic .card-shirt { background:linear-gradient(145deg,#f1d7ff,#a96ec6 55%,#4c2865); }
+.group-games .card-art > b {
+  position:absolute; right:-3px; bottom:1px; min-width:36px; padding:2px 5px;
+  border:1px solid #fff0b4; border-radius:8px; background:linear-gradient(145deg,#d7b65c,#72501e);
+  color:#fff7d8; font:24px "Lalezar","Vazirmatn",sans-serif; text-shadow:0 2px 5px #0008;
+}
+.group-games .card-art > em { position:absolute; right:3px; bottom:-11px; color:#e7d6a5; font:8px "Vazirmatn",sans-serif; }
+.group-games .player-card.collectible-card > strong {
+  display:block; margin-top:7px; color:#fff1c5; font:16px "Lalezar","Vazirmatn",sans-serif;
+  text-shadow:0 2px 6px #0009;
+}
+.group-games .card-position { color:#d7c48f; font-size:10px; }
+.group-games .card-rating-track { height:4px; margin:8px 8px 2px; overflow:hidden; border-radius:5px; background:#0008; }
+.group-games .card-rating-track i { display:block; height:100%; border-radius:5px; background:linear-gradient(90deg,#9c7835,#ffe49b); box-shadow:0 0 8px #f0d17b88; }
+.group-games .card-pick-hint { margin-top:auto; padding-top:6px; color:#c5d6b9; font-size:9px; }
+.group-games .penalty-live-score {
+  display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:12px 0;
+}
+.group-games .penalty-live-score > div {
+  display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 8px;
+  padding:9px 12px; border:1px solid #7ea47b77; border-radius:12px;
+  background:linear-gradient(135deg,#143d2a,#081c14); box-shadow:inset 0 1px #fff2,0 5px 12px #0005;
+}
+.group-games .penalty-live-score > div.mine { border-color:#e0c16d; background:linear-gradient(135deg,#4b3b1d,#1b2e20); }
+.group-games .penalty-live-score small { color:#d8c58f; font-size:10px; }
+.group-games .penalty-live-score strong { grid-column:2; grid-row:1/3; color:#fff0b9; font:25px "Lalezar","Vazirmatn",sans-serif; }
+.group-games .penalty-live-score span { color:#a9c8b0; font-size:8px; }
+.group-games .penalty-arena {
+  position:relative; isolation:isolate; overflow:hidden; min-height:320px; padding:12px 12px 14px;
+  border:1px solid #d5b65f88; border-radius:19px;
+  background:
+    radial-gradient(ellipse at 50% 15%,#f4dc9a1b,transparent 45%),
+    linear-gradient(180deg,#102b36 0%,#163d43 38%,#17472e 39%,#0b2c1c 100%);
+  box-shadow:0 14px 28px #0008,inset 0 1px #fff2;
+}
+.group-games .stadium-crowd {
+  display:flex; flex-direction:column; align-items:center; gap:5px; color:#d6c17e;
+  font-size:9px; letter-spacing:2px; text-shadow:0 2px 6px #000;
+}
+.group-games .stadium-crowd b { color:#fff0bd; font:18px "Lalezar","Vazirmatn",sans-serif; letter-spacing:0; }
+.group-games .penalty-goal {
+  position:relative; width:min(82%,350px); height:142px; margin:12px auto 0;
+  border:5px solid #e8e6d6; border-bottom:0; border-radius:8px 8px 0 0;
+  background:repeating-linear-gradient(90deg,#ffffff15 0 2px,transparent 2px 16px),repeating-linear-gradient(0deg,#ffffff18 0 2px,transparent 2px 16px);
+  box-shadow:0 0 0 2px #16221b,0 0 18px #fff5;
+}
+.group-games .goal-net { position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 19px,#ffffff38 20px),repeating-linear-gradient(0deg,transparent 0 19px,#ffffff38 20px); }
+.group-games .keeper-figure {
+  position:absolute; z-index:2; left:50%; bottom:0; width:48px; height:104px;
+  transform:translateX(-50%); transform-origin:50% 90%;
+  transition:transform .5s cubic-bezier(.2,.8,.2,1);
+}
+.group-games .keeper-figure i {
+  position:absolute; top:0; left:15px; width:19px; height:19px; border-radius:50%;
+  background:linear-gradient(145deg,#f3c99a,#a66c47); box-shadow:0 2px 5px #0008;
+}
+.group-games .keeper-figure b {
+  position:absolute; top:20px; left:8px; width:34px; height:47px; border-radius:10px 10px 5px 5px;
+  background:linear-gradient(90deg,#d9b34e,#f7df8b 48%,#99712b); border:1px solid #fff0b5;
+}
+.group-games .keeper-figure span:before,.group-games .keeper-figure span:after {
+  content:""; position:absolute; top:24px; width:13px; height:53px; border-radius:10px;
+  background:linear-gradient(90deg,#e8c76e,#a47c32); transform-origin:50% 8px;
+}
+.group-games .keeper-figure span:before { left:-2px; transform:rotate(38deg); }
+.group-games .keeper-figure span:after { right:-2px; transform:rotate(-38deg); }
+.group-games .keeper-figure.dive-left { transform:translateX(-90%) rotate(-48deg); }
+.group-games .keeper-figure.dive-right { transform:translateX(-10%) rotate(48deg); }
+.group-games .keeper-figure.dive-center { transform:translateX(-50%) scaleY(1.12); }
+.group-games .penalty-ball {
+  position:absolute; z-index:3; left:50%; bottom:-22px; font-size:27px;
+  transform:translate(-50%,0); filter:drop-shadow(0 4px 3px #0009);
+}
+.group-games .penalty-ball.ball-shot { animation:penaltyKick .78s cubic-bezier(.18,.72,.2,1) forwards; }
+.group-games .penalty-ball.shot-left { --shot-x:-105px; --shot-y:-118px; }
+.group-games .penalty-ball.shot-center { --shot-x:0px; --shot-y:-132px; }
+.group-games .penalty-ball.shot-right { --shot-x:105px; --shot-y:-118px; }
+.group-games .penalty-grass {
+  position:relative; display:flex; justify-content:center; align-items:center; gap:9px;
+  height:40px; margin:0 auto; color:#e3d6a4; font-size:9px;
+}
+.group-games .penalty-grass i { width:9px; height:9px; border:2px solid #f3e6bf; border-radius:50%; }
+.group-games .penalty-controls { margin-top:6px; text-align:center; }
+.group-games .penalty-controls > strong { color:#fff0bd; font:16px "Lalezar","Vazirmatn",sans-serif; }
+.group-games .choice-row { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; }
+.group-games .shot-choice {
+  display:flex; align-items:center; justify-content:center; gap:5px; min-width:82px; padding:8px 12px;
+  border:1px solid #d7b963; border-radius:10px; background:linear-gradient(145deg,#b18a3e,#4b391d);
+  color:#fff1c1; font-weight:900; box-shadow:0 5px 10px #0006,inset 0 1px #fff6;
+}
+.group-games .shot-choice span { font-size:19px; }
+.group-games .shot-choice:disabled { opacity:.55; }
+.group-games .penalty-arena.locked { filter:saturate(.9); }
+.group-games .penalty-arena.locked .keeper-figure.keeper-ready { filter:drop-shadow(0 0 8px #f4d88988); }
+.group-games .penalty-waiting { display:flex; align-items:center; justify-content:center; gap:8px; color:#f3d98d; font-size:11px; }
+.group-games .waiting-pulse { width:8px; height:8px; border-radius:50%; background:#e7c36a; box-shadow:0 0 0 0 #e7c36a88; animation:waitingPulse 1.3s infinite; }
+.group-games .penalty-final-scene {
+  position:relative; overflow:hidden; margin:14px 0; padding:22px 14px;
+  border:1px solid #d9ba68; border-radius:19px; text-align:center;
+  background:radial-gradient(ellipse at 50% 0%,#e0bd6430,transparent 52%),linear-gradient(145deg,#17462f,#081c14);
+  box-shadow:0 12px 26px #0008,inset 0 1px #fff3;
+  animation:finalReveal .6s ease both;
+}
+.group-games .penalty-final-whistle { color:#e2c878; font:900 9px "Vazirmatn",sans-serif; letter-spacing:2px; direction:ltr; }
+.group-games .penalty-final-ball { margin:8px auto; font-size:39px; animation:finalBall .7s ease both; }
+.group-games .penalty-final-scene > strong { display:block; color:#fff0b9; font:23px "Lalezar","Vazirmatn",sans-serif; }
+.group-games .penalty-final-scene > p { color:#bdd4c1; font-size:10px; }
+.group-games .penalty-final-score { display:flex; justify-content:center; gap:10px; margin-top:12px; }
+.group-games .penalty-final-score span { display:grid; min-width:100px; padding:8px; border:1px solid #d4b45f66; border-radius:11px; background:#071c14aa; }
+.group-games .penalty-final-score small { color:#c8d6b4; font-size:9px; }
+.group-games .penalty-final-score b { color:#ffe7a0; font:26px "Lalezar","Vazirmatn",sans-serif; }
+@keyframes penaltyKick { 0% { transform:translate(-50%,0) scale(1); } 65% { transform:translate(calc(-50% + var(--shot-x,0px)),var(--shot-y,-120px)) scale(.8); } 100% { transform:translate(calc(-50% + var(--shot-x,0px)),var(--shot-y,-120px)) scale(.62); } }
+@keyframes collectibleReveal { from { opacity:0; transform:translateY(13px) rotateX(8deg); } to { opacity:1; transform:translateY(0) rotateX(0); } }
+@keyframes cardOrbit { to { transform:rotate(360deg); } }
+@keyframes waitingPulse { 70% { box-shadow:0 0 0 8px #e7c36a00; } 100% { box-shadow:0 0 0 0 #e7c36a00; } }
+@keyframes finalReveal { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes finalBall { from { transform:translateY(18px) scale(.7) rotate(-40deg); } to { transform:translateY(0) scale(1) rotate(0); } }
+@media(max-width:430px) {
+  .group-games .draft-panel { padding:11px; }
+  .group-games .card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .group-games .player-card.collectible-card { min-height:210px; padding:8px; }
+  .group-games .card-art { width:92px; height:92px; }
+  .group-games .penalty-arena { min-height:300px; padding:10px 8px; }
+  .group-games .penalty-goal { height:124px; }
+  .group-games .shot-choice { min-width:74px; padding:7px 9px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .group-games .player-card.collectible-card,.group-games .card-orbit,
+  .group-games .penalty-ball.ball-shot,.group-games .waiting-pulse,
+  .group-games .penalty-final-scene,.group-games .penalty-final-ball { animation:none!important; }
+  .group-games .keeper-figure { transition:none; }
+}
