@@ -487,7 +487,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 <div className="penalty-goal">
                   <div className="goal-net" />
                   <div className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""} ${selectedPenaltyChoice ? `dive-${selectedPenaltyChoice}` : ""}`}><i /><b /><span /></div>
-                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted ? "ball-shot" : ""} ${selectedPenaltyChoice ? `shot-${selectedPenaltyChoice}` : ""}`}>⚽</div>
+                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted && detail.game.state.myRole === "shooter" ? "ball-shot" : ""} ${selectedPenaltyChoice ? `shot-${selectedPenaltyChoice}` : ""}`}>⚽</div>
                   <div className="goal-label">🥅 دروازه</div>
                 </div>
                 <div className="penalty-grass"><span>نقطه پنالتی</span><i /></div>
@@ -540,6 +540,18 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                   <em>امتیاز</em>
                 </div>)}
               </div>
+              {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <div className="draft-match-simulation">
+                <div className="simulation-heading"><span>⚽</span><div><b>گزارش فنی مسابقه</b><small>مقایسه ترکیب‌های نهایی بر اساس قدرت بازیکنان</small></div><span>🏟️</span></div>
+                <div className="simulation-pitch">
+                  <div className="pitch-half-line" /><div className="pitch-center-circle" />
+                  {(Object.entries(detail.game.state.resolvedLineups) as Array<[string, ResolvedLineup]>).map(([userId,lineup],index)=><div className={`pitch-team team-${index+1}`} key={userId}>
+                    <b>{userId===detail.currentUserId?"تیم شما":"تیم حریف"}</b>
+                    <div className="pitch-player keeper-marker"><span>🧤</span><small>{lineup.goalkeeper?.full_name??"دروازه‌بان"}</small><em>{lineup.goalkeeper?.overall??"—"}</em></div>
+                    {(lineup.fieldPlayers??[]).map((player)=> <div className="pitch-player" key={player.id}><span>{player.position_group==="attacker"?"⚡":player.position_group==="midfielder"?"🎯":"🛡️"}</span><small>{player.full_name}</small><em>{player.overall}</em></div>)}
+                  </div>)}
+                </div>
+                <p className="simulation-caption">ترکیب‌ها بر اساس آرایش انتخابی چیده شده‌اند؛ امتیاز نهایی از مجموع قدرت دروازه‌بان و چهار بازیکن خطی محاسبه شده است.</p>
+              </div>}
               {detail.game.game_type === "draft" && <div className="final-lineups">
                 <strong>ترکیب منتخب دو تیم</strong>
                 {detail.participants.slice(0,2).map((participant,index)=><div className="final-team" key={participant.user_id}>
@@ -826,6 +838,25 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         .result-scoreboard { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:12px 0; }
         .score-team { display:grid; justify-items:center; gap:3px; padding:13px 7px; border:1px solid #b89b5b88; border-radius:14px; background:linear-gradient(145deg,#1e3d52,#102437); }
         .score-crest { font-size:25px; } .score-team small { color:#b7cadd; font-size:9px; } .score-team strong { color:#ffe39a; font-size:28px; } .score-team em { color:#a9c1d3; font-size:9px; font-style:normal; }
+
+        .draft-match-simulation { margin:15px 0; padding:10px; border:1px solid #648d83; border-radius:15px; background:linear-gradient(145deg,#0b302c,#10243a); }
+        .simulation-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; color:#ffe4a1; }
+        .simulation-heading > span { font-size:22px; }
+        .simulation-heading > div { display:grid; gap:2px; text-align:center; }
+        .simulation-heading b { font-size:12px; }
+        .simulation-heading small { color:#afc8d1; font-size:9px; }
+        .simulation-pitch { position:relative; display:grid; grid-template-columns:1fr 1fr; gap:9px; overflow:hidden; margin-top:10px; padding:12px 8px; border:2px solid #d7e9d1aa; border-radius:10px; background:repeating-linear-gradient(90deg,#246b49 0 38px,#1e6041 38px 76px); }
+        .pitch-half-line { position:absolute; top:0; bottom:0; left:50%; border-left:1px solid #ffffff88; }
+        .pitch-center-circle { position:absolute; top:50%; left:50%; width:56px; height:56px; transform:translate(-50%,-50%); border:1px solid #ffffff88; border-radius:50%; }
+        .pitch-team { z-index:1; display:grid; justify-items:center; align-content:start; gap:7px; min-width:0; }
+        .pitch-team > b { color:#fff0bd; font-size:10px; text-shadow:0 2px 4px #000; }
+        .pitch-player { display:grid; justify-items:center; gap:1px; width:100%; max-width:130px; min-width:0; padding:5px 3px; border:1px solid #ffffff77; border-radius:8px; background:#092c25d9; box-shadow:0 3px 7px #0005; text-align:center; }
+        .pitch-player > span { font-size:14px; }
+        .pitch-player small { width:100%; overflow:hidden; color:#f0f6e8; font-size:8px; text-overflow:ellipsis; white-space:nowrap; }
+        .pitch-player em { color:#ffe08b; font-size:9px; font-style:normal; font-weight:900; }
+        .pitch-player.keeper-marker { border-color:#f2d07c; background:#59441fcf; }
+        .simulation-caption { margin:8px 2px 0!important; color:#b6cbd2!important; font-size:9px; line-height:1.7!important; }
+
         .final-lineups { display:grid; gap:9px; margin-top:15px; text-align:right; }
         .final-lineups > strong { color:#f5dda1; }
         .final-team { padding:9px; border:1px solid #47627a; border-radius:11px; background:#0d2032; }
