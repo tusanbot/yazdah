@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { Application, Container, Graphics } from "pixi.js";
 
+type MatchLineupPlayer = { id: string; name: string; position: string; overall: number; slotNo: number };
+type MatchLineups = { home: MatchLineupPlayer[]; away: MatchLineupPlayer[]; homeFormation?: string; awayFormation?: string };
 type Props = {
   homeName: string;
   awayName: string;
   eventIndex: number;
   eventType: string;
   eventTeamName?: string;
+  eventPlayerId?: string | null;
+  lineups?: MatchLineups;
   eventX?: number;
   eventY?: number;
   ballPath?: Array<{ x: number; y: number }>;
@@ -16,7 +20,9 @@ type Props = {
 };
 
 type PlayerActor = {
+  id: string;
   root: Container;
+  highlight: Graphics;
   home: boolean;
   role: "keeper" | "defender" | "midfielder" | "attacker";
   baseX: number;
@@ -54,6 +60,22 @@ const HOME_FORMATION = [
   [365, 143], [365, 253], [365, 363],
   [565, 143], [565, 253], [565, 363],
 ] as const;
+
+function getPlayerRole(position: string): PlayerActor["role"] {
+  if (position === "GK") return "keeper";
+  if (["LB", "CB", "RB"].includes(position)) return "defender";
+  if (["DM", "CM", "AM"].includes(position)) return "midfielder";
+  return "attacker";
+}
+
+function getPlayerFormationPoint(position: string, index: number, count: number) {
+  const role = getPlayerRole(position);
+  const x = role === "keeper" ? 78 : role === "defender" ? 205 : role === "midfielder" ? 365 : 565;
+  if (role === "keeper") return { x, y: HEIGHT / 2 };
+  const spread = role === "defender" ? 112 : 110;
+  const y = HEIGHT / 2 + (index - (count - 1) / 2) * spread;
+  return { x, y: Math.max(70, Math.min(HEIGHT - 70, y)) };
+}
 
 function getEventSide(teamName: string | undefined, homeName: string, awayName: string) {
   if (teamName && teamName === homeName) return 1;
@@ -119,6 +141,11 @@ function movePlayers(scene: Scene, type: string, side: number, targetY: number) 
 
 function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: number, x: number, y: number, role: PlayerActor["role"]) {
   const root = new PIXI.Container();
+  const highlight = new PIXI.Graphics();
+  highlight.circle(0, 0, 20).stroke({ color: 0xffe58a, width: 3, alpha: 0.98 });
+  highlight.circle(0, 0, 25).stroke({ color: 0xffffff, width: 1, alpha: 0.58 });
+  highlight.visible = false;
+  root.addChild(highlight);
   const color = role === "keeper" ? KEEPER : home ? HOME : AWAY;
   const shadow = new PIXI.Graphics();
   shadow.ellipse(0, 10, 15, 7).fill({ color: 0x06150f, alpha: 0.42 });
@@ -135,13 +162,13 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   numberText.position.set(0, -19);
   root.addChild(numberText);
   root.position.set(x, y);
-  return root;
+  return { root, highlight };
 }
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, ballPath, minute }: Props) {
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, lineups, eventX, eventY, ballPath, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, ballPath });
-  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, ballPath };
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, lineups, eventX, eventY, ballPath });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, lineups, eventX, eventY, ballPath };
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -199,13 +226,33 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
 
       const players: PlayerActor[] = [];
       for (const home of [true, false]) {
-        HOME_FORMATION.forEach(([baseX, baseY], index) => {
-          const x = home ? baseX : WIDTH - baseX;
-          const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
-          const root = createPlayer(PIXI, home, index + 1, x, baseY, role);
-          stage.addChild(root);
-          players.push({ root, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0 });
-        });
+        const lineup = (home ? latestEventRef.current.lineups?.home : latestEventRef.current.lineups?.away) ?? [];
+        if (lineup.length) {
+          const ordered = [...lineup].sort((a, b) => a.slotNo - b.slotNo);
+          const roleCounts = ordered.reduce<Record<PlayerActor["role"], number>>((counts, player) => {
+            const role = getPlayerRole(player.position);
+            counts[role] += 1;
+            return counts;
+          }, { keeper: 0, defender: 0, midfielder: 0, attacker: 0 });
+          const roleIndexes: Record<PlayerActor["role"], number> = { keeper: 0, defender: 0, midfielder: 0, attacker: 0 };
+          ordered.forEach((player, index) => {
+            const role = getPlayerRole(player.position);
+            const point = getPlayerFormationPoint(player.position, roleIndexes[role], roleCounts[role]);
+            roleIndexes[role] += 1;
+            const x = home ? point.x : WIDTH - point.x;
+            const created = createPlayer(PIXI, home, player.slotNo || index + 1, x, point.y, role);
+            stage.addChild(created.root);
+            players.push({ id: player.id, root: created.root, highlight: created.highlight, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0 });
+          });
+        } else {
+          HOME_FORMATION.forEach(([baseX, baseY], index) => {
+            const x = home ? baseX : WIDTH - baseX;
+            const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
+            const created = createPlayer(PIXI, home, index + 1, x, baseY, role);
+            stage.addChild(created.root);
+            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0 });
+          });
+        }
       }
 
       const ball = new PIXI.Graphics();
@@ -241,6 +288,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         celebrationProgress: 1,
       };
       movePlayers(scene, latest.eventType, side, target.y);
+      players.forEach((player) => { player.highlight.visible = Boolean(latest.eventPlayerId && player.id === latest.eventPlayerId); });
       sceneRef.current = scene;
       setReady(true);
 
@@ -255,6 +303,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           player.root.x += (player.targetX - player.root.x) * step;
           player.root.y += (player.targetY - player.root.y) * step;
           player.root.rotation += (player.targetRotation - player.root.rotation) * step;
+          if (player.highlight.visible) player.highlight.scale.set(1 + Math.sin(elapsed * 7) * 0.08);
         });
         if (current.ballProgress < 1) {
           current.ballProgress = Math.min(1, current.ballProgress + ticker.deltaMS / current.ballDuration);
@@ -319,7 +368,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       scene.celebrationProgress = 0;
     }
     movePlayers(scene, eventType, side, target.y);
-  }, [eventIndex, eventType, eventTeamName, eventX, eventY, ballPath, homeName, awayName]);
+    scene.players.forEach((player) => { player.highlight.visible = Boolean(eventPlayerId && player.id === eventPlayerId); });
+  }, [eventIndex, eventType, eventTeamName, eventPlayerId, eventX, eventY, ballPath, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
