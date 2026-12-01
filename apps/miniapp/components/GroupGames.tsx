@@ -430,8 +430,11 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
 
           {detail.game.status === "active" && detail.game.game_type === "draft" && (
             <div className="draft-panel">
-              <h4>{myTurn ? "نوبت انتخاب شماست" : "در انتظار انتخاب حریف"}</h4>
-              <p>در هر دور هر نفر یک بازیکن انتخاب می‌کند. دور اول فقط دروازه‌بان و چهار دور بعد بازیکن خطی انتخاب می‌شود. انتخاب پس از ۳۰ ثانیه به‌صورت خودکار انجام می‌شود.</p>
+              <div className="draft-stage-heading">
+                <div><span className="draft-kicker">LEGENDS DRAFT · ROUND {detail.game.current_round}/5</span><h4>{myTurn ? "نوبت انتخاب شماست" : "در انتظار انتخاب حریف"}</h4></div>
+                <div className="draft-progress" aria-label={`دور ${detail.game.current_round} از پنج`}><strong>{detail.game.current_round.toLocaleString("fa-IR")}<small>/۵</small></strong><span>انتخاب</span></div>
+              </div>
+              <p>در هر دور هر نفر یک بازیکن انتخاب می‌کند؛ ابتدا دروازه‌بان و سپس چهار بازیکن خطی. انتخاب پس از ۳۰ ثانیه به‌صورت خودکار انجام می‌شود.</p>
               {Object.entries(detail.game.state.availablePools ?? {}).filter(([position]) =>
                 detail.game.current_round === 1 ? position === "goalkeeper" : position !== "goalkeeper"
               ).map(([position, cards]) => (
@@ -441,10 +444,11 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                     {cards.map((card) => (
                       <button type="button" className={`player-card collectible-card ${card.rarity === "mythic" ? "mythic" : "legend"}`} key={card.id} disabled={busy || !myTurn} onClick={() => void draftPick(card.id)} aria-label={`انتخاب ${card.full_name} با قدرت ${card.overall}`}>
                         <span className="card-topline"><b>{card.rarity === "mythic" ? "MYTHIC" : "LEGEND"}</b><small>{card.nationality || "WORLD"}</small></span>
-                        <span className="card-art"><i className="card-orbit" /><i className="card-shirt">✦</i><b>{card.overall}</b></span>
+                        <span className="card-art"><i className="card-orbit" /><i className="card-shirt">✦</i><b>{card.overall}</b><em>OVR</em></span>
                         <strong>{card.full_name}</strong>
                         <span className="card-position">{positionLabels[card.position_group ?? ""] ?? card.position_group ?? "بازیکن"}</span>
-                        <small className="card-pick-hint">برای انتخاب لمس کن</small>
+                        <span className="card-rating-track"><i style={{ width: `${Math.max(0, Math.min(100, card.overall))}%` }} /></span>
+                        <small className="card-pick-hint">{myTurn ? "برای انتخاب لمس کن" : "منتظر نوبت انتخاب"}</small>
                       </button>
                     ))}
                   </div>
@@ -484,7 +488,10 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               <h4>ضربه پنالتی</h4>
               <p>در هر دور یکی پنالتی می‌زند و دیگری جهت شیرجه را انتخاب می‌کند. نقش‌ها در دور بعد جابه‌جا می‌شوند. انتخاب‌ها هم‌زمان ثبت می‌شوند.</p>
               <p>نقش شما در این دور: <strong>{detail.game.state.myRole === "shooter" ? "پنالتی‌زن" : "دروازه‌بان"}</strong></p>
-              <div className={`penalty-arena ${detail.game.state.myActionSubmitted ? "locked" : ""}`}>
+              <div className="penalty-live-score" aria-label="امتیاز فعلی">
+                {detail.participants.slice(0, 2).map((participant, index) => <div className={participant.isMe ? "mine" : ""} key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><strong>{participant.score.toLocaleString("fa-IR")}</strong><span>{index === 0 ? "بازیکن اول" : "بازیکن دوم"}</span></div>)}
+              </div>
+              <div className={`penalty-arena ${detail.game.state.myActionSubmitted ? "locked" : ""} ${detail.game.state.myRole === "shooter" ? "shooter-turn" : "keeper-turn"}`}>
                 <div className="stadium-crowd"><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span><b>ضربه سرنوشت‌ساز</b><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span></div>
                 <div className="penalty-goal">
                   <div className="goal-net" />
@@ -500,7 +507,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                   </div>
                 </div>
               </div>
-              {detail.game.state.myActionSubmitted && <p>انتخاب شما ثبت شد؛ منتظر حریف بمان.</p>}
+              {detail.game.state.myActionSubmitted && <p className="penalty-waiting" role="status"><span className="waiting-pulse" /> انتخاب شما ثبت شد؛ نتیجه پس از ثبت انتخاب حریف و تأیید سرور نمایش داده می‌شود.</p>}
             </div>
           )}
 
@@ -542,6 +549,13 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                   <em>امتیاز</em>
                 </div>)}
               </div>
+              {detail.game.game_type === "penalty" && <div className="penalty-final-scene">
+                <span className="penalty-final-whistle">FULL TIME · PENALTY</span>
+                <div className="penalty-final-ball">⚽</div>
+                <strong>{detail.game.winner_user_id ? (detail.game.winner_user_id === detail.currentUserId ? "پیروزی در ضربات پنالتی" : "حریف برنده شد") : "رقابت با تساوی به پایان رسید"}</strong>
+                <p>امتیاز نهایی هر دو شرکت‌کننده از نتیجه ثبت‌شده در سرور محاسبه شده است.</p>
+                <div className="penalty-final-score">{detail.participants.slice(0, 2).map((participant) => <span key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><b>{participant.score.toLocaleString("fa-IR")}</b></span>)}</div>
+              </div>}
               {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <div className="draft-match-simulation">
                 <div className="simulation-heading"><span>⚽</span><div><b>گزارش فنی مسابقه</b><small>مقایسه ترکیب‌های نهایی بر اساس قدرت بازیکنان</small></div><span>🏟️</span></div>
                 <div className="simulation-pitch">
