@@ -18,11 +18,10 @@ const stages = [
 const posLabel: Record<string, string> = { goalkeeper: "دروازه‌بان", defender: "مدافع", midfielder: "هافبک", attacker: "مهاجم" };
 
 export default function DraftLineupReplay({
-  lineups, participants, currentUserId, winnerUserId,
+  lineups, participants, winnerUserId,
 }: {
   lineups: Record<string, Lineup>;
   participants: Participant[];
-  currentUserId: string;
   winnerUserId: string | null;
 }) {
   const [stage, setStage] = useState(0);
