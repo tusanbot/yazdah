@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import MatchSimulation from "./MatchSimulation";
+import GroupPenaltyReplay from "./GroupPenaltyReplay";
+import DraftLineupReplay from "./DraftLineupReplay";
 
 type GameCard = {
   id: string;
@@ -16,11 +18,13 @@ type ResolvedLineup = {
   goalkeeper: GameCard | null;
   fieldPlayers: GameCard[];
 };
+type PenaltyRound = { round: number; shooterId: string; keeperId: string; shooterChoice: "left" | "center" | "right"; keeperChoice: "left" | "center" | "right"; goal: boolean; scores: Record<string, number> };
 type GameState = {
   round?: number;
   currentTurn?: string;
   availablePools?: Record<string, GameCard[]>;
   resolvedLineups?: Record<string, ResolvedLineup>;
+  roundResults?: PenaltyRound[];
   myHand?: GameCard[];
   myUsedCardIds?: string[];
   mySelectionSubmitted?: boolean;
@@ -508,6 +512,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 </div>
               </div>
               {detail.game.state.myActionSubmitted && <p className="penalty-waiting" role="status"><span className="waiting-pulse" /> انتخاب شما ثبت شد؛ نتیجه پس از ثبت انتخاب حریف و تأیید سرور نمایش داده می‌شود.</p>}
+              {(detail.game.state.roundResults?.length ?? 0) > 0 && <GroupPenaltyReplay rounds={detail.game.state.roundResults ?? []} participants={detail.participants} currentUserId={detail.currentUserId} />}
             </div>
           )}
 
@@ -556,18 +561,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 <p>امتیاز نهایی هر دو شرکت‌کننده از نتیجه ثبت‌شده در سرور محاسبه شده است.</p>
                 <div className="penalty-final-score">{detail.participants.slice(0, 2).map((participant) => <span key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><b>{participant.score.toLocaleString("fa-IR")}</b></span>)}</div>
               </div>}
-              {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <div className="draft-match-simulation">
-                <div className="simulation-heading"><span>⚽</span><div><b>گزارش فنی مسابقه</b><small>مقایسه ترکیب‌های نهایی بر اساس قدرت بازیکنان</small></div><span>🏟️</span></div>
-                <div className="simulation-pitch">
-                  <div className="pitch-half-line" /><div className="pitch-center-circle" />
-                  {(Object.entries(detail.game.state.resolvedLineups) as Array<[string, ResolvedLineup]>).map(([userId,lineup],index)=><div className={`pitch-team team-${index+1}`} key={userId}>
-                    <b>{userId===detail.currentUserId?"تیم شما":"تیم حریف"}</b>
-                    <div className="pitch-player keeper-marker"><span>🧤</span><small>{lineup.goalkeeper?.full_name??"دروازه‌بان"}</small><em>{lineup.goalkeeper?.overall??"—"}</em></div>
-                    {(lineup.fieldPlayers??[]).map((player)=> <div className="pitch-player" key={player.id}><span>{player.position_group==="attacker"?"⚡":player.position_group==="midfielder"?"🎯":"🛡️"}</span><small>{player.full_name}</small><em>{player.overall}</em></div>)}
-                  </div>)}
-                </div>
-                <p className="simulation-caption">ترکیب‌ها بر اساس آرایش انتخابی چیده شده‌اند؛ امتیاز نهایی از مجموع قدرت دروازه‌بان و چهار بازیکن خطی محاسبه شده است.</p>
-              </div>}
+{detail.game.game_type === "penalty" && (detail.game.state.roundResults?.length ?? 0) > 0 && <GroupPenaltyReplay rounds={detail.game.state.roundResults ?? []} participants={detail.participants} currentUserId={detail.currentUserId} />}
+                            {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <DraftLineupReplay lineups={detail.game.state.resolvedLineups} participants={detail.participants} currentUserId={detail.currentUserId} winnerUserId={detail.game.winner_user_id} />}
               {detail.game.game_type === "draft" && <div className="final-lineups">
                 <strong>ترکیب منتخب دو تیم</strong>
                 {detail.participants.slice(0,2).map((participant,index)=><div className="final-team" key={participant.user_id}>
