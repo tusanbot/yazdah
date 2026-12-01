@@ -1345,9 +1345,11 @@ export default function HomePage() {
                   return <article className="prospect compact-player" key={match.id}>
                     <span>{(match.competition?.name ?? "مسابقه دوستانه") + " · " + (home ? "میزبان" : "میهمان") + " · حریف " + opponent.slice(0,6) + " · " + new Date(match.kickoff_at).toLocaleDateString("fa-IR") + " · " + score}</span>
                     {canResolve && <button type="button" disabled={matchBusyId===match.id} onClick={()=>resolveMatch(match.id)}>ثبت نتیجه</button>}
+                    {match.status==="completed" && <button type="button" className="secondary-button" onClick={()=>setSelectedMatchSimulationId(match.id)}>🎬 بازپخش مسابقه</button>}
                   </article>;
                 })}
               </div>}
+              {selectedMatchSimulationId && <MatchSimulation matchId={selectedMatchSimulationId} accessToken={session?.accessToken ?? ""} onClose={()=>setSelectedMatchSimulationId("")} />}
             </section>
             <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
               <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => { setMarketSubTab("browse"); if (session) void loadMarket(session.accessToken); }}>📄 بازیکنان قراردادی</button>
