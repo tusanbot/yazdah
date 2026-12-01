@@ -10,6 +10,7 @@ type SimulationEvent = {
   title: string;
   description: string;
   teamId?: string;
+  teamId?: string;
   teamName?: string;
   playerId?: string | null;
   playerName?: string | null;
