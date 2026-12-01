@@ -127,7 +127,7 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   const direction = side > 0 ? 1 : -1;
   const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
   if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
-    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "header" ? 680 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
+    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "keeper_punch" ? 52 : type === "rebound" || type === "second_ball" ? 26 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "header" ? 680 : type === "keeper_claim" || type === "keeper_punch" ? 680 : type === "rebound" || type === "second_ball" ? 560 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
   }
   if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 760 };
   if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
@@ -141,7 +141,9 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
   const isHeader = type === "header";
   const isClearance = type === "header_clearance";
-  const isKeeperAerialReaction = type === "header_save" || type === "header_goal";
+  const isKeeperClaim = type === "keeper_claim";
+  const isKeeperPunch = type === "keeper_punch";
+  const isKeeperAerialReaction = type === "header_save" || type === "header_goal" || isKeeperClaim || isKeeperPunch || type === "rebound";
   const isShot = type === "shot" || type === "save" || type === "goal" || isHeader || isKeeperAerialReaction;
   const isCross = type === "cross";
   const isRecovery = type === "recover";
@@ -229,17 +231,17 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       }
     }
 
-    if (player.role === "keeper" && (isShot || isCross || type === "attack")) {
-      const keeperDefendsHome = side < 0;
+    if (player.role === "keeper" && (isShot || isCross || type === "attack" || isKeeperClaim || isKeeperPunch)) {
+      const keeperDefendsHome = isKeeperClaim || isKeeperPunch ? side > 0 : side < 0;
       if (player.home === keeperDefendsHome) {
         const isTargetKeeper = Boolean(keeperPlayerId && player.id === keeperPlayerId);
-        if (isKeeperAerialReaction && isTargetKeeper) player.aerialHeight = 18;
+        if (isKeeperAerialReaction && isTargetKeeper) player.aerialHeight = isKeeperClaim ? 22 : 18;
         player.targetY = Math.max(205, Math.min(301, ballLane));
         // Step off the line to attack an aerial delivery, otherwise hold the goal line.
         player.targetX = isCross
           ? (player.home ? 104 : WIDTH - 104)
           : isKeeperAerialReaction && isTargetKeeper
-            ? (player.home ? 64 : WIDTH - 64)
+            ? (player.home ? (isKeeperClaim || isKeeperPunch ? 112 : 64) : WIDTH - (isKeeperClaim || isKeeperPunch ? 112 : 64))
             : (player.home ? 48 : WIDTH - 48);
         player.targetRotation = ballLane < HEIGHT / 2 ? -0.78 : 0.78;
       }

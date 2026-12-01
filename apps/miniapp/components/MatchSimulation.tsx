@@ -52,7 +52,7 @@ type MatchPayload = {
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const eventIcons: Record<string, string> = {
-  kickoff: "🏁", recover: "🛡️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", header_clearance: "🧱", shot: "🎯", save: "🧤", wide: "↗️",
+  kickoff: "🏁", recover: "🛡️", keeper_claim: "🧤", keeper_punch: "🥊", second_ball: "⚔️", rebound: "↩️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", header_clearance: "🧱", shot: "🎯", save: "🧤", wide: "↗️",
   goal: "⚽", foul: "🟨", corner: "🚩", halftime: "⏸️", fulltime: "🏆",
 };
 
@@ -144,7 +144,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} keeperPlayerId={defendingKeeper?.id} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} keeperPlayerId={activeEvent?.keeperId ?? defendingKeeper?.id} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{isHeaderEvent && activeEvent?.type === "save" && defendingKeeper
