@@ -691,3 +691,47 @@
 @media(prefers-reduced-motion:reduce) {
   .panel .success .section-subnav[aria-label="بخش‌های بازار"] button { transition:none; }
 }
+
+/* Shared match replay engine UI — reused by pyramid, local and other competitions */
+.match-simulation { position:relative; z-index:30; display:grid; gap:12px; margin:14px 0; padding:13px; overflow:hidden; border:1px solid #c7a45f99; border-radius:19px; background:radial-gradient(ellipse at 50% 0%,#315b70,#14283a 55%,#091725); box-shadow:0 14px 28px #0009,inset 0 1px #ffffff20; color:#eff5e9; }
+.match-simulation-header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.match-simulation-header span { color:#d9bd75; font-size:8px; letter-spacing:2px; }
+.match-simulation-header h3 { margin:3px 0 0; color:#ffedb7; font:21px "Lalezar","Vazirmatn",sans-serif; }
+.match-simulation-header button { width:34px; height:34px; border:1px solid #829b9b; border-radius:10px; background:#0c1d2b; color:#eaf0e8; }
+.match-simulation-message,.match-simulation-error { padding:13px; border-radius:11px; background:#0a1d2c; color:#d6e4e3; font-size:12px; }
+.match-simulation-error { color:#ffc2a9; }
+.match-simulation-score { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; padding:12px 7px; border:1px solid #d0ad6566; border-radius:14px; background:linear-gradient(110deg,#172f43,#1d3e4d,#172f43); text-align:center; }
+.match-simulation-score > div { display:grid; justify-items:center; gap:5px; min-width:0; }
+.match-simulation-score strong { max-width:100%; overflow:hidden; color:#f0e5c6; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.match-simulation-score > b { color:#ffe29a; font-size:29px; font-variant-numeric:tabular-nums; }
+.match-simulation-score > b i { color:#a9c1c5; font-style:normal; font-size:18px; }
+.simulation-crest { display:grid; place-items:center; width:39px; height:39px; border:1px solid #d5b66e; border-radius:50%; background:linear-gradient(145deg,#375c67,#122a3a); font-size:19px; box-shadow:inset 0 1px #fff4,0 4px 9px #0006; }
+.simulation-pitch-view { position:relative; height:210px; overflow:hidden; border:2px solid #e0e9d5bb; border-radius:12px; background:repeating-linear-gradient(0deg,#236345 0 26px,#1d593d 26px 52px); box-shadow:inset 0 0 22px #001b12aa; }
+.simulation-pitch-lines { position:absolute; inset:9px; border:1px solid #ffffff99; }
+.simulation-pitch-lines > span { position:absolute; top:50%; left:0; right:0; border-top:1px solid #ffffff99; }
+.simulation-pitch-lines > i { position:absolute; top:50%; left:50%; width:65px; height:65px; transform:translate(-50%,-50%); border:1px solid #ffffff99; border-radius:50%; }
+.simulation-pitch-lines > b { position:absolute; top:0; bottom:0; left:50%; border-left:1px solid #ffffff99; }
+.simulation-pitch-goal { position:absolute; left:50%; width:68px; height:15px; transform:translateX(-50%); border:2px solid #f1f0d9; background:repeating-linear-gradient(90deg,#ffffff77 0 5px,transparent 5px 10px); }
+.simulation-pitch-goal.home { top:9px; border-top:0; } .simulation-pitch-goal.away { bottom:9px; border-bottom:0; }
+.simulation-pitch-ball { position:absolute; z-index:2; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:#fff; font-size:17px; box-shadow:0 3px 7px #0018; transition:left .5s ease,top .5s ease; }
+.simulation-pitch-label { position:absolute; color:#eff5d9; font-size:8px; font-weight:900; text-shadow:0 2px 5px #001; }
+.simulation-pitch-label.home { top:30px; left:12px; } .simulation-pitch-label.away { bottom:30px; right:12px; }
+.simulation-now { padding:11px; border:1px solid #d1b36d77; border-radius:12px; background:linear-gradient(110deg,#263d45,#142d3b); }
+.simulation-now strong { color:#ffe6a4; font-size:12px; }
+.simulation-now p { margin:5px 0 0; color:#d2e0df; font-size:10px; line-height:1.9; }
+.simulation-now small { display:block; margin-top:5px; color:#f1d38a; font-size:10px; }
+.simulation-controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:9px; }
+.simulation-controls button { padding:8px 11px; border:1px solid #e3c77f; border-radius:10px; background:linear-gradient(145deg,#c29a49,#765725); color:#fff2c5; font:14px "Lalezar","Vazirmatn",sans-serif; }
+.simulation-controls input { width:100%; accent-color:#d5b35e; }
+.simulation-controls > span { color:#cbd9d4; font-size:9px; direction:ltr; }
+.simulation-event-list { display:grid; gap:6px; max-height:245px; overflow:auto; padding-left:2px; }
+.simulation-event-list button { display:grid; grid-template-columns:35px 23px minmax(0,1fr); align-items:center; gap:7px; padding:8px; border:1px solid #77919a44; border-radius:10px; background:#0b1d2b99; color:#e7f0e9; text-align:right; }
+.simulation-event-list button.active { border-color:#e4c577; background:linear-gradient(100deg,#56432377,#183d43); box-shadow:inset 3px 0 #e3c16b; }
+.simulation-event-list button > b { color:#e5c97e; font-size:10px; }
+.simulation-event-list button > span:nth-child(2) { font-size:15px; }
+.simulation-event-list button > span:last-child { display:grid; gap:2px; min-width:0; }
+.simulation-event-list strong { color:#f0e6c8; font-size:10px; }
+.simulation-event-list small { overflow:hidden; color:#b8cfca; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+.simulation-disclaimer { margin:0!important; color:#9fb9b6!important; font-size:9px!important; line-height:1.8!important; }
+@media(max-width:520px) { .match-simulation { padding:10px; } .simulation-pitch-view { height:180px; } .match-simulation-score > b { font-size:24px; } }
+@media(prefers-reduced-motion:reduce) { .simulation-pitch-ball { transition:none; } }
