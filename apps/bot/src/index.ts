@@ -1004,37 +1004,92 @@ bot.hears(/^بازی‌های گروه$/u, async (ctx) => replyActiveGroupChalle
 bot.hears(/^چالش‌های گروه$/u, async (ctx) => replyActiveGroupChallenges(ctx));
 
 type GroupShopData = {
-  catalog: { item_key: string; category: "facility" | "equipment"; title: string; description: string; base_price: number; next_price: number; current_level: number; max_level: number }[];
-  packs: { pack_key: "epic" | "legendary" | "iconic"; title: string; price: number }[];
+  balance: number;
+  groupTitle?: string;
+  union?: { id: string; name: string; tag: string } | null;
+  catalog: {
+    item_key: string;
+    scope: "group" | "union";
+    category: string;
+    title: string;
+    description: string;
+    price: number;
+    item_type: "cosmetic" | "upgrade" | "player_pack";
+    max_level: number;
+    owned_level: number;
+    owned_quantity: number;
+  }[];
+  cards?: { card_id: string; quantity: number; card?: { full_name: string; rarity: string; position_group: string } | null }[];
 };
+
+type GroupShopPurchase = {
+  charged_amount?: number;
+  balance?: number;
+  inventory_level?: number;
+  inventory_quantity?: number;
+  awarded_card_name?: string | null;
+  awarded_card_rarity?: string | null;
+};
+
+function groupShopPurchaseError(error?: string) {
+  switch (error) {
+    case "telegram_user_not_registered": return "ابتدا در ربات /start را بزن و حساب بازی‌ات را بساز.";
+    case "telegram_group_not_linked": return "ابتدا گروه را به ربات یازده متصل کنید.";
+    case "group_shop_insufficient_funds": return "موجودی سکه گروهی کافی نیست.";
+    case "group_shop_max_level": return "این ارتقا به بالاترین سطح رسیده است.";
+    case "group_shop_already_owned": return "این آیتم را قبلاً خریداری کرده‌ای.";
+    case "group_shop_union_required": return "این آیتم فقط برای گروه‌های عضو اتحادیه فعال است.";
+    case "group_shop_card_pool_empty": return "در حال حاضر کارتی از این رده موجود نیست.";
+    case "group_shop_item_unavailable": return "این آیتم در فروشگاه فعال نیست.";
+    case "special_pack_requires_premium_currency": return "بسته آیکونیک با ارز ویژه خریداری می‌شود، نه سکه گروهی.";
+    default: return error ?? "خرید ناموفق بود.";
+  }
+}
+
+async function requestGroupShopPurchase(chatId: number, telegramUserId: number, itemKey: string, idempotencyKey: string) {
+  const response = await fetch(apiUrl!.replace(/\/$/, "") + "/internal/telegram-groups/shop/purchase", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret! },
+    body: JSON.stringify({ telegramChatId: chatId, telegramUserId, itemKey, idempotencyKey }),
+  });
+  const body = await response.json().catch(() => ({})) as { purchase?: GroupShopPurchase; error?: string };
+  return { response, body };
+}
 
 async function replyGroupShop(ctx: Context) {
   if (!ctx.chat || !ctx.from || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) {
-    await ctx.reply("🛒 فروشگاه باشگاه؛ برای خرید امکانات و تجهیزات، مینی‌اپ را باز کن.", {
+    await ctx.reply("🛒 فروشگاه باشگاه؛ برای خرید امکانات و تجهیزات باشگاه، مینی‌اپ را باز کن.", {
       reply_markup: await appEntryKeyboard(ctx.chat?.type ?? "private", "🏪 ورود به فروشگاه", "shop-heading"),
     });
     return;
   }
   if (!apiUrl || !botInternalSecret) { await ctx.reply("فروشگاه گروهی در دسترس نیست."); return; }
   try {
-    const url = new URL(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop`);
+    const url = new URL(apiUrl.replace(/\/$/, "") + "/internal/telegram-groups/shop");
     url.searchParams.set("chatId", String(ctx.chat.id));
     url.searchParams.set("telegramUserId", String(ctx.from.id));
     const response = await fetch(url, { headers: { "X-Bot-Internal-Secret": botInternalSecret } });
     const body = await response.json().catch(() => ({})) as GroupShopData & { error?: string };
-    if (!response.ok) throw new Error(body.error ?? "shop_load_failed");
+    if (!response.ok) throw new Error(groupShopPurchaseError(body.error));
     const keyboard = new InlineKeyboard();
     for (const item of body.catalog ?? []) {
-      keyboard.text(`${item.category === "facility" ? "🏟" : "🎒"} ${item.title} · ${Number(item.next_price ?? item.base_price).toLocaleString("fa-IR")}`, `group_shop_buy:${item.item_key}`).row();
+      const icon = item.item_type === "player_pack" ? "🎴" : item.scope === "union" ? "🤝" : item.category === "upgrade" ? "⚙️" : "🏅";
+      const level = item.item_type === "upgrade" ? " · سطح " + Number(item.owned_level ?? 0) + "/" + item.max_level : "";
+      keyboard.text(icon + " " + item.title + " · " + Number(item.price).toLocaleString("fa-IR") + level, "group_shop_buy:" + item.item_key).row();
     }
-    for (const pack of body.packs ?? []) {
-      keyboard.text(`🎁 ${pack.title} · ${Number(pack.price).toLocaleString("fa-IR")}`, `group_shop_pack:${pack.pack_key}`).row();
-    }
-    keyboard.url("📲 مشاهده همه امکانات در مینی‌اپ", await groupStartUrl(ctx.chat.id));
-    await ctx.reply(`🛒 فروشگاه گروهی یازده\nامکانات باشگاه، تجهیزات و بسته‌های بازیکن را مستقیماً از همین پیام بخر.\nقیمت‌ها به سکه باشگاه هستند.`, { reply_markup: keyboard });
+    keyboard.url("📲 امکانات بیشتر در مینی‌اپ", await groupStartUrl(ctx.chat.id));
+    const unionLine = body.union ? "\n🤝 اتحادیه: " + body.union.name + " (" + body.union.tag + ")" : "";
+    const cardsLine = body.cards?.length
+      ? "\n🎴 کارت‌های گروهی شما: " + body.cards.slice(0, 4).map((entry) => (entry.card?.full_name ?? entry.card_id) + " ×" + entry.quantity).join("، ")
+      : "";
+    const shopTitle = body.union ? "فروشگاه گروه و اتحادیه " + body.union.tag : "فروشگاه اختصاصی گروه";
+    const message = "🛒 " + shopTitle + "\nگروه: " + (body.groupTitle ?? ctx.chat.title ?? "گروه") +
+      "\nموجودی شما: " + Number(body.balance ?? 0).toLocaleString("fa-IR") + " سکه گروهی" + unionLine + cardsLine +
+      "\n\nخریدهای این فروشگاه از سکه گروهی کم می‌شوند؛ سکه باشگاه در اینجا استفاده نمی‌شود.";
+    await ctx.reply(message, { reply_markup: keyboard });
   } catch (error) {
     console.error("Group shop list failed", error);
-    await ctx.reply("بارگذاری فروشگاه انجام نشد؛ کمی بعد دوباره تلاش کن.");
+    await ctx.reply(error instanceof Error ? error.message : "بارگذاری فروشگاه انجام نشد؛ کمی بعد دوباره تلاش کن.");
   }
 }
 
@@ -1046,44 +1101,40 @@ bot.callbackQuery(/^group_shop_buy:([a-z0-9_]{2,60})$/, async (ctx) => {
   if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
   await ctx.answerCallbackQuery({ text: "در حال ثبت خرید…" });
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop/purchase`, {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
-      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, itemKey: ctx.match[1], idempotencyKey: `tg-shop-${ctx.from.id}-${Date.now()}` }),
-    });
-    const body = await response.json().catch(() => ({})) as { purchase?: { level?: number; quantity?: number; charged?: number }; error?: string };
-    if (!response.ok) {
-      const message = body.error === "telegram_user_not_registered" ? "ابتدا در ربات /start را بزن و باشگاهت را بساز."
-        : body.error === "club_required_before_shop_purchase" ? "برای خرید باید باشگاه داشته باشی."
-        : body.error === "shop_insufficient_funds" ? "موجودی سکه باشگاه کافی نیست."
-        : body.error === "shop_facility_max_level" ? "این امکان به بالاترین سطح رسیده است."
-        : body.error ?? "خرید ناموفق بود.";
-      await ctx.reply(message);
-      return;
-    }
-    await ctx.reply(`✅ خرید انجام شد.\nهزینه: ${Number(body.purchase?.charged ?? 0).toLocaleString("fa-IR")} سکه${body.purchase?.level ? `\nسطح جدید: ${body.purchase.level}` : body.purchase?.quantity ? `\nموجودی قلم: ${body.purchase.quantity}` : ""}`);
-  } catch (error) { console.error("Group shop purchase failed", error); await ctx.reply("ارتباط با فروشگاه برقرار نشد."); }
+    const result = await requestGroupShopPurchase(chatId, ctx.from.id, ctx.match[1], "tg-group-shop-" + ctx.callbackQuery.id);
+    if (!result.response.ok) { await ctx.reply(groupShopPurchaseError(result.body.error)); return; }
+    const purchase = result.body.purchase ?? {};
+    const cardLine = purchase.awarded_card_name
+      ? "\n🎴 کارت جدید: " + purchase.awarded_card_name + " · " + (purchase.awarded_card_rarity === "mythic" ? "افسانه‌ای" : "حماسی")
+      : purchase.inventory_level ? "\nسطح جدید: " + purchase.inventory_level : "";
+    await ctx.reply("✅ خرید از فروشگاه گروه انجام شد.\nهزینه: " + Number(purchase.charged_amount ?? 0).toLocaleString("fa-IR") +
+      " سکه گروهی\nموجودی باقی‌مانده: " + Number(purchase.balance ?? 0).toLocaleString("fa-IR") + " سکه گروهی" + cardLine);
+  } catch (error) {
+    console.error("Group shop purchase failed", error);
+    await ctx.reply("ارتباط با فروشگاه گروه برقرار نشد؛ دوباره تلاش کن.");
+  }
 });
 
 bot.callbackQuery(/^group_shop_pack:(epic|legendary|iconic)$/, async (ctx) => {
   const chatId = ctx.callbackQuery.message?.chat.id;
   if (!chatId || !ctx.from || !apiUrl || !botInternalSecret) { await ctx.answerCallbackQuery({ text: "سرویس فروشگاه در دسترس نیست.", show_alert: true }); return; }
+  if (ctx.match[1] === "iconic") {
+    await ctx.answerCallbackQuery({ text: "بسته آیکونیک با ارز ویژه خریداری می‌شود.", show_alert: true });
+    return;
+  }
   await ctx.answerCallbackQuery({ text: "در حال بازکردن بسته…" });
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/internal/telegram-groups/shop/open-pack`, {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Bot-Internal-Secret": botInternalSecret },
-      body: JSON.stringify({ telegramChatId: chatId, telegramUserId: ctx.from.id, packKey: ctx.match[1], idempotencyKey: `tg-pack-${ctx.from.id}-${Date.now()}` }),
-    });
-    const body = await response.json().catch(() => ({})) as { opening?: { player_id?: string; charged_amount?: number }; error?: string };
-    if (!response.ok) {
-      const message = body.error === "special_pack_pool_empty" ? "بازیکن ویژه‌ای در این بسته موجود نیست."
-        : body.error === "special_pack_unavailable" ? "این بسته در حال حاضر فعال نیست."
-        : body.error === "shop_insufficient_funds" ? "موجودی باشگاه کافی نیست."
-        : body.error ?? "بازکردن بسته ناموفق بود.";
-      await ctx.reply(message);
-      return;
-    }
-    await ctx.reply(`🎉 بسته با موفقیت باز شد!\nهزینه: ${Number(body.opening?.charged_amount ?? 0).toLocaleString("fa-IR")} سکه\nبازیکن جدید به باشگاه اضافه شد.`);
-  } catch (error) { console.error("Group player pack open failed", error); await ctx.reply("ارتباط با فروشگاه برقرار نشد."); }
+    const itemKey = ctx.match[1] === "epic" ? "group_epic_player_pack" : "group_legendary_player_pack";
+    const result = await requestGroupShopPurchase(chatId, ctx.from.id, itemKey, "tg-group-shop-" + ctx.callbackQuery.id);
+    if (!result.response.ok) { await ctx.reply(groupShopPurchaseError(result.body.error)); return; }
+    const purchase = result.body.purchase ?? {};
+    await ctx.reply("🎉 بسته با موفقیت باز شد!\nبازیکن: " + (purchase.awarded_card_name ?? "بازیکن جدید") +
+      "\nهزینه: " + Number(purchase.charged_amount ?? 0).toLocaleString("fa-IR") +
+      " سکه گروهی\nموجودی: " + Number(purchase.balance ?? 0).toLocaleString("fa-IR") + " سکه گروهی");
+  } catch (error) {
+    console.error("Group player pack open failed", error);
+    await ctx.reply("ارتباط با فروشگاه برقرار نشد؛ دوباره تلاش کن.");
+  }
 });
 
 bot.command("market", async (ctx) => {

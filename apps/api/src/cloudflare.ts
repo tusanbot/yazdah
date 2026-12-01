@@ -360,24 +360,63 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     const chatId = Number(searchParams.get("chatId"));
     const telegramUserId = Number(searchParams.get("telegramUserId"));
     if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(telegramUserId)) return addCors(json({ error: "telegram_group_input_invalid" }, 400), request, allowedOrigins);
+    if (!botToken) return addCors(json({ error: "telegram_membership_check_unavailable" }, 503), request, allowedOrigins);
+    const permission = await workerTelegramMember(botToken, chatId, telegramUserId);
+    if (!permission.ok) return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
     const { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
     if (userError) { logSupabaseError("telegram_group.shop.user", userError); return addCors(json({ error: "game_user_lookup_failed" }, 500), request, allowedOrigins); }
     if (!user) return addCors(json({ error: "telegram_user_not_registered" }, 404), request, allowedOrigins);
-    const { data: membership, error: membershipError } = await supabase.from("club_memberships").select("club_id").eq("user_id", user.id).eq("role", "owner").maybeSingle();
-    if (membershipError) { logSupabaseError("telegram_group.shop.club", membershipError); return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins); }
-    if (!membership) return addCors(json({ error: "club_required_before_shop_purchase" }, 409), request, allowedOrigins);
-    const [catalog, packs, facilities] = await Promise.all([
-      supabase.from("shop_catalog").select("item_key,category,title,description,base_price,max_level").eq("active", true).order("category").order("base_price"),
-      supabase.from("special_player_packs").select("pack_key,title,price").eq("active", true).order("price"),
-      supabase.from("club_facilities").select("facility_key,level").eq("club_id", membership.club_id),
+    const { data: group, error: groupError } = await supabase.from("telegram_game_groups")
+      .select("title,linked_by_user_id").eq("telegram_chat_id", chatId).maybeSingle();
+    if (groupError) { logSupabaseError("telegram_group.shop.group", groupError); return addCors(json({ error: "telegram_group_lookup_failed" }, 500), request, allowedOrigins); }
+    if (!group) return addCors(json({ error: "telegram_group_not_linked" }, 404), request, allowedOrigins);
+    const { data: walletBalance, error: walletError } = await supabase.rpc("ensure_group_wallet", { p_chat_id: chatId, p_user_id: user.id });
+    if (walletError) { logSupabaseError("telegram_group.shop.wallet", walletError); return addCors(json({ error: "group_wallet_load_failed" }, 500), request, allowedOrigins); }
+
+    let union: { id: string; name: string; tag: string } | null = null;
+    if (group.linked_by_user_id) {
+      const { data: linkedClub, error: linkedClubError } = await supabase.from("club_memberships")
+        .select("club_id").eq("user_id", group.linked_by_user_id).eq("role", "owner").maybeSingle();
+      if (linkedClubError) { logSupabaseError("telegram_group.shop.union.club", linkedClubError); return addCors(json({ error: "group_union_lookup_failed" }, 500), request, allowedOrigins); }
+      if (linkedClub) {
+        const { data: unionMembership, error: unionMembershipError } = await supabase.from("club_union_members")
+          .select("union_id").eq("club_id", linkedClub.club_id).maybeSingle();
+        if (unionMembershipError) { logSupabaseError("telegram_group.shop.union.membership", unionMembershipError); return addCors(json({ error: "group_union_lookup_failed" }, 500), request, allowedOrigins); }
+        if (unionMembership) {
+          const { data: unionData, error: unionError } = await supabase.from("club_unions")
+            .select("id,name,tag").eq("id", unionMembership.union_id).maybeSingle();
+          if (unionError) { logSupabaseError("telegram_group.shop.union", unionError); return addCors(json({ error: "group_union_lookup_failed" }, 500), request, allowedOrigins); }
+          union = unionData;
+        }
+      }
+    }
+
+    const [catalog, inventory, cards] = await Promise.all([
+      supabase.from("group_shop_catalog").select("item_key,scope,category,title,description,price,item_type,effect,max_level,sort_order")
+        .eq("active", true).order("sort_order").order("price"),
+      supabase.from("group_shop_inventory").select("item_key,level,quantity")
+        .eq("telegram_chat_id", chatId).eq("user_id", user.id),
+      supabase.from("group_card_inventory").select("card_id,quantity,card:group_legend_cards(full_name,rarity,position_group)")
+        .eq("telegram_chat_id", chatId).eq("user_id", user.id).order("acquired_at", { ascending: false }).limit(5),
     ]);
-    if (catalog.error || packs.error || facilities.error) { logSupabaseError("telegram_group.shop", catalog.error ?? packs.error ?? facilities.error); return addCors(json({ error: "shop_load_failed" }, 500), request, allowedOrigins); }
-    const levels = new Map((facilities.data ?? []).map((item: any) => [item.facility_key, item.level]));
-    const items = (catalog.data ?? []).map((item: any) => {
-      const currentLevel = item.category === "facility" ? Number(levels.get(item.item_key) ?? 0) : 0;
-      return { ...item, current_level: currentLevel, next_price: item.category === "facility" ? item.base_price * (currentLevel + 1) : item.base_price };
-    });
-    return addCors(json({ catalog: items, packs: packs.data ?? [] }), request, allowedOrigins);
+    if (catalog.error || inventory.error || cards.error) {
+      logSupabaseError("telegram_group.shop", catalog.error ?? inventory.error ?? cards.error);
+      return addCors(json({ error: "group_shop_load_failed" }, 500), request, allowedOrigins);
+    }
+    const inventoryMap = new Map((inventory.data ?? []).map((item: any) => [item.item_key, item]));
+    const visibleCatalog = (catalog.data ?? [])
+      .filter((item: any) => item.scope === "group" || (item.scope === "union" && Boolean(union)))
+      .map((item: any) => {
+        const owned = inventoryMap.get(item.item_key) as any;
+        return { ...item, owned_level: Number(owned?.level ?? 0), owned_quantity: Number(owned?.quantity ?? 0) };
+      });
+    return addCors(json({
+      balance: Number(walletBalance ?? 0),
+      groupTitle: group.title,
+      union,
+      catalog: visibleCatalog,
+      cards: cards.data ?? [],
+    }), request, allowedOrigins);
   }
 
   if (method === "POST" && (path === "/internal/telegram-groups/shop/purchase" || path === "/internal/telegram-groups/shop/open-pack")) {
@@ -391,41 +430,43 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     const chatId = payload.telegramChatId as number;
     const telegramUserId = payload.telegramUserId as number;
     if (!botToken) return addCors(json({ error: "telegram_membership_check_unavailable" }, 503), request, allowedOrigins);
-    const memberResponse = await fetch(`https://api.telegram.org/bot${botToken}/getChatMember`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, user_id: telegramUserId }),
-    });
-    const memberBody = await memberResponse.json().catch(() => ({})) as { ok?: boolean; result?: { status?: string; is_member?: boolean } };
-    if (!memberResponse.ok || !memberBody.ok || !["creator", "administrator", "member"].includes(memberBody.result?.status ?? "")) {
-      return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
-    }
+    const permission = await workerTelegramMember(botToken, chatId, telegramUserId);
+    if (!permission.ok) return addCors(json({ error: "telegram_group_membership_required" }, 403), request, allowedOrigins);
     const { data: user, error: userError } = await supabase.from("game_users").select("id").eq("telegram_user_id", telegramUserId).maybeSingle();
     if (userError) { logSupabaseError("telegram_group.shop.user", userError); return addCors(json({ error: "game_user_lookup_failed" }, 500), request, allowedOrigins); }
     if (!user) return addCors(json({ error: "telegram_user_not_registered" }, 404), request, allowedOrigins);
-    const { data: membership, error: clubError } = await supabase.from("club_memberships").select("club_id").eq("user_id", user.id).eq("role", "owner").maybeSingle();
-    if (clubError) { logSupabaseError("telegram_group.shop.club", clubError); return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins); }
-    if (!membership) return addCors(json({ error: "club_required_before_shop_purchase" }, 409), request, allowedOrigins);
-    if (path.endsWith("/purchase")) {
-      if (typeof payload.itemKey !== "string" || !/^[a-z0-9_]{2,60}$/.test(payload.itemKey)) return addCors(json({ error: "shop_input_invalid" }, 400), request, allowedOrigins);
-      const idempotencyKey = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey : crypto.randomUUID();
-      const { data, error } = await supabase.rpc("purchase_club_shop_item", { p_club_id: membership.club_id, p_item_key: payload.itemKey, p_idempotency_key: idempotencyKey });
-      if (error) {
-        logSupabaseError("telegram_group.shop.purchase", error);
-        if (error.code === "22023") return addCors(json({ error: error.message.includes("max_level") ? "shop_facility_max_level" : "shop_insufficient_funds" }, 400), request, allowedOrigins);
-        if (error.code === "P0002") return addCors(json({ error: "shop_item_unavailable" }, 404), request, allowedOrigins);
-        return addCors(json({ error: "shop_purchase_failed" }, 500), request, allowedOrigins);
-      }
-      return addCors(json({ purchase: data }), request, allowedOrigins);
+
+    let itemKey: string | null = null;
+    if (path.endsWith("/open-pack")) {
+      const packKey = payload.packKey;
+      itemKey = packKey === "epic" ? "group_epic_player_pack" : packKey === "legendary" ? "group_legendary_player_pack" : null;
+      if (packKey === "iconic") return addCors(json({ error: "special_pack_requires_premium_currency" }, 409), request, allowedOrigins);
+    } else if (typeof payload.itemKey === "string") {
+      itemKey = payload.itemKey;
     }
-    if (typeof payload.packKey !== "string" || !["epic", "legendary", "iconic"].includes(payload.packKey)) return addCors(json({ error: "special_pack_input_invalid" }, 400), request, allowedOrigins);
-    const idempotencyKey = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey : crypto.randomUUID();
-    const { data, error } = await supabase.rpc("open_special_player_pack", { p_user_id: user.id, p_club_id: membership.club_id, p_pack_key: payload.packKey, p_idempotency_key: idempotencyKey });
+    if (!itemKey || !/^[a-z0-9_]{2,60}$/.test(itemKey)) return addCors(json({ error: "shop_input_invalid" }, 400), request, allowedOrigins);
+    const idempotencyKey = typeof payload.idempotencyKey === "string" && payload.idempotencyKey.trim().length > 0 && payload.idempotencyKey.length <= 160
+      ? payload.idempotencyKey.trim()
+      : crypto.randomUUID();
+    const { data, error } = await supabase.rpc("purchase_group_shop_item", {
+      p_chat_id: chatId,
+      p_user_id: user.id,
+      p_item_key: itemKey,
+      p_idempotency_key: idempotencyKey,
+    });
     if (error) {
-      logSupabaseError("telegram_group.shop.open_pack", error);
-      if (error.code === "P0002") return addCors(json({ error: error.message.includes("pool_empty") ? "special_pack_pool_empty" : "special_pack_unavailable" }, 404), request, allowedOrigins);
-      if (error.code === "22023") return addCors(json({ error: error.message.includes("insufficient_funds") ? "shop_insufficient_funds" : "special_pack_input_invalid" }, 400), request, allowedOrigins);
-      return addCors(json({ error: "special_pack_open_failed" }, 500), request, allowedOrigins);
+      logSupabaseError("telegram_group.shop.purchase", error);
+      const message = String(error.message ?? "");
+      if (message.includes("group_shop_union_required")) return addCors(json({ error: "group_shop_union_required" }, 403), request, allowedOrigins);
+      if (message.includes("group_shop_insufficient_funds")) return addCors(json({ error: "group_shop_insufficient_funds" }, 409), request, allowedOrigins);
+      if (message.includes("group_shop_max_level")) return addCors(json({ error: "group_shop_max_level" }, 409), request, allowedOrigins);
+      if (message.includes("group_shop_already_owned")) return addCors(json({ error: "group_shop_already_owned" }, 409), request, allowedOrigins);
+      if (message.includes("group_shop_card_pool_empty")) return addCors(json({ error: "group_shop_card_pool_empty" }, 404), request, allowedOrigins);
+      if (error.code === "P0002") return addCors(json({ error: "group_shop_item_unavailable" }, 404), request, allowedOrigins);
+      if (error.code === "22023") return addCors(json({ error: "group_shop_input_invalid" }, 400), request, allowedOrigins);
+      return addCors(json({ error: "group_shop_purchase_failed" }, 500), request, allowedOrigins);
     }
-    return addCors(json({ opening: Array.isArray(data) ? data[0] : data }), request, allowedOrigins);
+    return addCors(json({ purchase: Array.isArray(data) ? data[0] : data }), request, allowedOrigins);
   }
 
   if (method === "POST" && path === "/internal/telegram-groups/games") {
