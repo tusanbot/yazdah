@@ -138,9 +138,12 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const isRecovery = type === "recover";
   const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass";
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
-  const pressingPlayer = defending
+  const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
-    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))[0];
+    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+    .slice(0, 2);
+  const pressingPlayer = pressingPlayers[0];
+  const coverPlayer = pressingPlayers[1];
 
   for (const player of scene.players) {
     player.targetX = player.baseX;
@@ -195,8 +198,15 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetY += (HEIGHT / 2 - player.baseY) * 0.08;
       }
       if (player === pressingPlayer) {
+        // The closest opponent attacks the ball carrier immediately after possession changes.
         player.targetX = targetX - direction * (isRecovery ? 8 : 24);
         player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
+        player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+      } else if (isRecovery && player === coverPlayer) {
+        // The second defender protects the first forward passing lane instead of chasing the ball.
+        player.targetX = targetX - direction * 38;
+        player.targetY = ballLane + (player.baseY < ballLane ? -34 : 34);
+        player.targetRotation = Math.atan2(ballLane - player.baseY, targetX - player.baseX);
       } else {
         player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
       }
