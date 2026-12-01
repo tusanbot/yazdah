@@ -408,3 +408,129 @@
   .academy[aria-labelledby="shop-heading"] .section-subnav button,
   .academy[aria-labelledby="shop-heading"] .prospect.compact-player { transition:none; }
 }
+
+
+/* First-team squad and match tactics: manager's dressing room */
+.academy[aria-labelledby="squad-heading"],
+.training-plan[aria-labelledby="tactics-heading"] { position:relative; isolation:isolate; }
+.academy[aria-labelledby="squad-heading"] > h2,
+.training-plan[aria-labelledby="tactics-heading"] > h2 {
+  color:#ffe8a6; font:27px "Lalezar","Vazirmatn",sans-serif;
+  text-shadow:0 3px 12px #000b,0 0 20px #d5b45b35;
+}
+.academy[aria-labelledby="squad-heading"] > .muted {
+  padding:10px 12px; border-right:3px solid #d5b45b; border-radius:8px;
+  background:linear-gradient(90deg,#0b241a,#153c2a); color:#c6ddca; line-height:1.9;
+}
+.academy[aria-labelledby="squad-heading"] > .training-plan {
+  position:relative; overflow:hidden; margin:14px 0; padding:15px;
+  border:1px solid #d1ad5d88; border-radius:18px;
+  background:radial-gradient(ellipse at 90% 0%,#d4b05226,transparent 45%),linear-gradient(140deg,#163d2b,#091e16);
+  box-shadow:0 10px 22px #0007,inset 0 1px #ffffff20,inset 0 -12px 20px #0004;
+}
+.academy[aria-labelledby="squad-heading"] > .training-plan h3 {
+  color:#ffe7a3; font:21px "Lalezar","Vazirmatn",sans-serif;
+}
+.academy[aria-labelledby="squad-heading"] .training-plan label,
+.training-plan[aria-labelledby="tactics-heading"] > label {
+  display:flex; flex-direction:column; gap:7px; margin:10px 0;
+  color:#e4d7a9; font-size:12px; font-weight:800;
+}
+.academy[aria-labelledby="squad-heading"] .training-plan select,
+.training-plan[aria-labelledby="tactics-heading"] select {
+  min-height:43px; padding:8px 12px; border:1px solid #789c7e;
+  border-radius:11px; color:#e8f1e7; background:linear-gradient(120deg,#0a2117,#173b29);
+  box-shadow:inset 0 1px #ffffff17,0 4px 9px #0004; font-weight:700;
+}
+.academy[aria-labelledby="squad-heading"] .training-plan button,
+.training-plan[aria-labelledby="tactics-heading"] > button {
+  min-height:42px; padding:8px 18px; border:1px solid #efd17b; border-radius:11px;
+  background:linear-gradient(145deg,#d2ad54,#8a672d 70%,#57401e); color:#fff1bd;
+  font:17px "Lalezar","Vazirmatn",sans-serif;
+  box-shadow:0 6px 13px #0007,inset 0 1px #fff8,inset 0 -5px 9px #0003;
+}
+.academy[aria-labelledby="squad-heading"] .prospects.compact-list { gap:10px; }
+.academy[aria-labelledby="squad-heading"] .prospect.compact-player {
+  position:relative; isolation:isolate; overflow:hidden; padding:12px;
+  border:1px solid #9caa7777!important; border-radius:16px!important;
+  background:linear-gradient(112deg,#183d2b,#0d281d 70%,#10291e)!important;
+  box-shadow:0 8px 17px #0007,inset 0 1px #ffffff1a,inset 0 -10px 17px #0003!important;
+}
+.academy[aria-labelledby="squad-heading"] .prospect.compact-player:before {
+  content:""; position:absolute; z-index:-1; inset:0 auto 0 0; width:4px;
+  background:linear-gradient(180deg,#f3d982,#b18a3d,#5d7d57);
+}
+.academy[aria-labelledby="squad-heading"] .player-summary > strong {
+  color:#fff0bd; font:19px "Lalezar","Vazirmatn",sans-serif;
+}
+.academy[aria-labelledby="squad-heading"] .player-stats b {
+  padding:5px 8px; border:1px solid #bca45d66; border-radius:8px;
+  background:linear-gradient(145deg,#34331f,#17281e); color:#e8d99e;
+  box-shadow:inset 0 1px #ffffff17,0 3px 7px #0004; font-size:10px;
+}
+.academy[aria-labelledby="squad-heading"] .player-actions {
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px;
+}
+.academy[aria-labelledby="squad-heading"] .lineup-check {
+  display:inline-flex; align-items:center; gap:6px; padding:7px 9px;
+  border:1px solid #83a98788; border-radius:9px; background:#092117; color:#d5e7d6;
+  font-size:11px; font-weight:800;
+}
+.academy[aria-labelledby="squad-heading"] .lineup-check input {
+  accent-color:#d5b45b; width:17px; height:17px;
+}
+.academy[aria-labelledby="squad-heading"] .player-actions button,
+.academy[aria-labelledby="squad-heading"] > button {
+  min-height:37px; padding:7px 13px; border:1px solid #d6b660;
+  border-radius:10px; background:linear-gradient(145deg,#80632f,#49391d);
+  color:#fff0bd; font:15px "Lalezar","Vazirmatn",sans-serif;
+  box-shadow:0 4px 10px #0006,inset 0 1px #fff5;
+}
+.academy[aria-labelledby="squad-heading"] > p.muted:last-of-type {
+  display:inline-flex; margin:12px 0; padding:7px 11px; border:1px solid #d1b25f88;
+  border-radius:10px; background:#49391e99; color:#ffe7a5; font-weight:900;
+}
+.academy[aria-labelledby="squad-heading"] > button:not(.list-toggle) {
+  display:block; width:100%; min-height:46px; margin-top:8px;
+  background:linear-gradient(145deg,#d0a84c,#8b672b 68%,#5b421d);
+  border-color:#f0d27c; font-size:19px;
+}
+.academy[aria-labelledby="squad-heading"] .list-toggle {
+  width:100%; margin-top:8px; background:linear-gradient(145deg,#1d5038,#102b20);
+  border-color:#79a283;
+}
+.training-plan[aria-labelledby="tactics-heading"] {
+  padding:17px; border:1px solid #d2b15d99; border-radius:20px;
+  background:
+    radial-gradient(ellipse at 50% 0%,#d6b65b20,transparent 48%),
+    linear-gradient(145deg,#143b29,#071b13 78%);
+  box-shadow:0 12px 25px #0008,inset 0 1px #ffffff20,inset 0 -14px 20px #0004;
+}
+.training-plan[aria-labelledby="tactics-heading"]:before {
+  content:""; display:block; height:7px; margin:-17px -17px 15px;
+  background:repeating-linear-gradient(90deg,#d5b45b 0 24px,#8d7139 24px 48px);
+  opacity:.75;
+}
+.training-plan[aria-labelledby="tactics-heading"] > label {
+  padding:10px 12px; border:1px solid #6f957555; border-radius:12px;
+  background:linear-gradient(100deg,#071d14cc,#17402b99);
+}
+.training-plan[aria-labelledby="tactics-heading"] > button {
+  width:100%; margin-top:12px; min-height:48px; font-size:20px;
+}
+.training-plan[aria-labelledby="tactics-heading"] .notice,
+.academy[aria-labelledby="squad-heading"] .notice {
+  padding:10px 12px; border:1px solid #d3b45e99; border-radius:11px;
+  background:linear-gradient(110deg,#3b321c,#1b3022); color:#ffedb5;
+}
+@media(max-width:430px) {
+  .academy[aria-labelledby="squad-heading"] .prospect.compact-player { padding:10px; gap:8px; }
+  .academy[aria-labelledby="squad-heading"] .player-summary > strong { font-size:16px; }
+  .academy[aria-labelledby="squad-heading"] .player-actions { justify-content:space-between; }
+  .training-plan[aria-labelledby="tactics-heading"] { padding:13px; }
+  .training-plan[aria-labelledby="tactics-heading"]:before { margin:-13px -13px 12px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .academy[aria-labelledby="squad-heading"] *,
+  .training-plan[aria-labelledby="tactics-heading"] * { scroll-behavior:auto; }
+}
