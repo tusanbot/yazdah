@@ -18,6 +18,7 @@ type SimulationEvent = {
   y?: number;
   ballPath?: Array<{ x: number; y: number }>;
   outcome?: string;
+  shotType?: string;
   keeperName?: string | null;
 };
 type SimulationData = {
@@ -125,7 +126,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.playerId : undefined} receiverX={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.x : undefined} receiverY={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.shotType === "header" ? "header" : activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} receiverPlayerId={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.playerId : undefined} receiverX={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.x : undefined} receiverY={receiverEvent?.teamId === activeEvent?.teamId && receiverEvent?.playerId !== activeEvent?.playerId ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
@@ -140,7 +141,7 @@ export default function MatchSimulation({
           </div>
           <div className="simulation-event-list">
             {events.map((event, index) => <button type="button" key={event.id} className={index === activeIndex ? "active" : ""} onClick={() => { setPlaying(false); setActiveIndex(index); }}>
-              <b>{event.minute.toLocaleString("fa-IR")}′</b><span>{eventIcons[event.type] ?? "⚽"}</span><span><strong>{event.title}</strong><small>{event.teamName ?? event.description}</small></span>
+              <b>{event.minute.toLocaleString("fa-IR")}′</b><span>{event.shotType === "header" ? "🧠" : eventIcons[event.type] ?? "⚽"}</span><span><strong>{event.title}</strong><small>{event.teamName ?? event.description}</small></span>
             </button>)}
           </div>
           <p className="simulation-disclaimer">این بازپخش از رویدادهای ذخیره‌شده همان تراکنش تعیین نتیجه ساخته شده است؛ تعداد گل‌ها و نتیجه نهایی با نتیجه قطعی سرور یکسان است.</p>
