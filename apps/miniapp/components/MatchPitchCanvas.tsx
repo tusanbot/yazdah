@@ -12,6 +12,9 @@ type Props = {
   eventType: string;
   eventTeamName?: string;
   eventPlayerId?: string | null;
+  receiverPlayerId?: string | null;
+  receiverX?: number;
+  receiverY?: number;
   lineups?: MatchLineups;
   eventX?: number;
   eventY?: number;
@@ -129,7 +132,7 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 500 };
 }
 
-function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null) {
+function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number) {
   const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
   const isShot = type === "shot" || type === "save" || type === "goal";
   const isProgression = type === "attack" || type === "carry" || type === "pass";
@@ -154,21 +157,29 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       if (player.role === "attacker") {
         const runDepth = isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
         player.targetX += direction * runDepth;
-        // Attackers split into nearby and far-side lanes instead of following the ball in a single pack.
+        // Off-ball forwards attack separate channels to stretch the back line.
         const supportLane = laneOffset * (isShot ? 30 : 48);
         player.targetY = ballLane + supportLane;
       } else if (player.role === "midfielder") {
         player.targetX += direction * (isProgression ? 30 : 16);
         player.targetY += (ballLane - player.baseY) * (isShot ? 0.2 : 0.32);
       } else if (player.role === "defender") {
-        // Full-backs support the attack, while the central line stays deeper as rest defence.
         const isWideDefender = player.baseY < 150 || player.baseY > HEIGHT - 150;
         player.targetX += direction * (isWideDefender && isProgression ? 24 : 5);
         player.targetY += (ballLane - player.baseY) * (isWideDefender ? 0.12 : 0.04);
       }
-      if (isCarrier) {
-        player.targetX = targetX - direction * (isShot ? 5 : 15);
+
+      if (type === "pass" && receiverPlayerId && player.id === receiverPlayerId) {
+        const receiveX = Number.isFinite(receiverX) ? 18 + Math.max(0, Math.min(1, receiverX as number)) * (WIDTH - 36) : targetX;
+        const receiveY = Number.isFinite(receiverY) ? 18 + Math.max(0, Math.min(1, receiverY as number)) * (HEIGHT - 36) : ballLane;
+        player.targetX = receiveX - direction * 8;
+        player.targetY = receiveY;
+      } else if (isCarrier) {
+        player.targetX = targetX - direction * (type === "shot" ? 5 : 15);
         player.targetY = ballLane;
+      } else if (type === "carry" && player.role === "attacker") {
+        // One forward attacks the space behind the defence while the other stays available for a return pass.
+        player.targetX += direction * (laneOffset > 0 ? 58 : 26);
       }
     } else {
       const compacting = Math.max(0, Math.min(1, 1 - Math.abs(player.baseY - ballLane) / 260));
@@ -179,12 +190,11 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetX += direction * 13;
         player.targetY += (ballLane - player.baseY) * 0.18;
       } else if (player.role === "attacker") {
-        // Forwards recover toward the passing lanes instead of remaining pinned to the attacking line.
         player.targetX -= direction * 12;
         player.targetY += (HEIGHT / 2 - player.baseY) * 0.08;
       }
       if (player === pressingPlayer) {
-        player.targetX = targetX - direction * 24;
+        player.targetX = targetX - direction * (type === "recover" ? 12 : 24);
         player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
       } else {
         player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
@@ -230,10 +240,10 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   return { root, highlight };
 }
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, lineups, eventX, eventY, ballPath, minute }: Props) {
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, lineups, eventX, eventY, ballPath });
-  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, lineups, eventX, eventY, ballPath };
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath };
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -355,7 +365,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         celebration,
         celebrationProgress: 1,
       };
-      movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId);
+      movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId, latest.receiverPlayerId, latest.receiverX, latest.receiverY);
       players.forEach((player) => { player.highlight.visible = Boolean(latest.eventPlayerId && player.id === latest.eventPlayerId); });
       sceneRef.current = scene;
       setReady(true);
@@ -435,9 +445,9 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       scene.celebration.alpha = 1;
       scene.celebrationProgress = 0;
     }
-    movePlayers(scene, eventType, side, target.x, target.y, eventPlayerId);
+    movePlayers(scene, eventType, side, target.x, target.y, eventPlayerId, receiverPlayerId, receiverX, receiverY);
     scene.players.forEach((player) => { player.highlight.visible = Boolean(eventPlayerId && player.id === eventPlayerId); });
-  }, [eventIndex, eventType, eventTeamName, eventPlayerId, eventX, eventY, ballPath, homeName, awayName]);
+  }, [eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, eventX, eventY, ballPath, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
