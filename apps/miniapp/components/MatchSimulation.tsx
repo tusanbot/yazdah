@@ -119,6 +119,11 @@ export default function MatchSimulation({
     : undefined;
   const hasReceiver = Boolean(receiverPlayerId && receiverPlayerId !== activeEvent?.playerId);
   const isHeaderEvent = activeEvent?.shotType === "header";
+  const defendingKeeper = activeEvent?.teamName === simulation?.homeName
+    ? simulation?.lineups?.away.find((player) => player.position === "GK")
+    : activeEvent?.teamName === simulation?.awayName
+      ? simulation?.lineups?.home.find((player) => player.position === "GK")
+      : undefined;
   const canvasEventType = isHeaderEvent && activeEvent?.type === "save"
     ? "header_save"
     : isHeaderEvent && activeEvent?.type === "goal"
@@ -139,10 +144,12 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} keeperPlayerId={activeEvent?.keeperId} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} keeperPlayerId={defendingKeeper?.id} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
-            <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
+            <p>{isHeaderEvent && activeEvent?.type === "save" && defendingKeeper
+              ? `دروازه‌بان ${defendingKeeper.name} ضربه سر ${activeEvent.playerName ?? "بازیکن"} را مهار کرد.`
+              : activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
             {activeEvent?.playerName && <small>⚽ بازیکن: {activeEvent.playerName}</small>}
           </div>
           <div className="simulation-controls">
