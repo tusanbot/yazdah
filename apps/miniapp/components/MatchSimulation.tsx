@@ -91,7 +91,6 @@ export default function MatchSimulation({
   }, [playing, activeIndex, events.length]);
 
   const activeEvent = events[activeIndex];
-  const progress = events.length > 1 ? activeIndex / (events.length - 1) : 0;
 
   return (
     <section className="match-simulation" aria-label="شبیه‌سازی مسابقه">
