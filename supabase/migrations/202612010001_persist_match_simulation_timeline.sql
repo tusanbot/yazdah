@@ -77,7 +77,7 @@ begin
         'playerName',v_player_name,'title','گــــــــل!',
         'description',case when v_player_name is null
           then 'توپ وارد دروازه شد؛ گل برای '||v_club_name
-          else v_player_name||' برای '||v_club_name گلزنی کرد.'
+          else v_player_name||' برای '||v_club_name||' گلزنی کرد.''
         end
       ));
     end loop;
