@@ -561,7 +561,40 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       if (error) return reply.code(500).send({ error: "local_league_standings_load_failed" });
       standings = data ?? [];
     }
-    return { league, entries: entries ?? [], standings, isAdmin: permission.admin, currentUserId: userId, groupLinked: true };
+    let upcomingMatches: Array<Record<string, unknown>> = [];
+    let recentResults: Array<Record<string, unknown>> = [];
+    if (league.competition_id) {
+      const { data: fixtures, error: fixturesError } = await supabase.from("matches")
+        .select("id,competition_round,kickoff_at,status,home_score,away_score,home_club_id,away_club_id")
+        .eq("competition_id", league.competition_id)
+        .order("kickoff_at", { ascending: true });
+      if (fixturesError) return reply.code(500).send({ error: "local_league_matches_load_failed" });
+      const fixtureRows = fixtures ?? [];
+      const clubIds = [...new Set(fixtureRows.flatMap((match) => [match.home_club_id, match.away_club_id]))];
+      const { data: clubs, error: clubsError } = clubIds.length
+        ? await supabase.from("clubs").select("id,name,slug").in("id", clubIds)
+        : { data: [], error: null };
+      if (clubsError) return reply.code(500).send({ error: "local_league_clubs_load_failed" });
+      const clubMap = new Map((clubs ?? []).map((club) => [club.id, { name: club.name, slug: club.slug }]));
+      const mapped = fixtureRows.map((match) => ({
+        ...match,
+        home: clubMap.get(match.home_club_id) ?? null,
+        away: clubMap.get(match.away_club_id) ?? null,
+      }));
+      upcomingMatches = mapped.filter((match) => match.status === "scheduled").slice(0, 12);
+      recentResults = mapped.filter((match) => match.status === "completed")
+        .sort((a, b) => String(b.kickoff_at).localeCompare(String(a.kickoff_at))).slice(0, 12);
+    }
+    return {
+      league,
+      entries: entries ?? [],
+      standings,
+      upcomingMatches,
+      recentResults,
+      isAdmin: permission.admin,
+      currentUserId: userId,
+      groupLinked: true,
+    };
   });
 
   app.post<{ Params: { chatId: string } }>("/groups/:chatId/local-league/activate", async (request, reply) => {
