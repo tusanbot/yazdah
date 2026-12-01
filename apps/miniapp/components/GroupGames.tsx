@@ -434,8 +434,12 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                   <h5>{positionLabels[position] ?? position} · {cards.length} بازیکن باقی‌مانده</h5>
                   <div className="card-grid">
                     {cards.map((card) => (
-                      <button type="button" className="player-card" key={card.id} disabled={busy || !myTurn} onClick={() => void draftPick(card.id)}>
-                        <strong>{card.full_name}</strong><span>{card.overall} قدرت</span><small>{card.rarity === "mythic" ? "افسانه" : "اسطوره"} · {card.nationality}</small>
+                      <button type="button" className={`player-card collectible-card ${card.rarity === "mythic" ? "mythic" : "legend"}`} key={card.id} disabled={busy || !myTurn} onClick={() => void draftPick(card.id)} aria-label={`انتخاب ${card.full_name} با قدرت ${card.overall}`}>
+                        <span className="card-topline"><b>{card.rarity === "mythic" ? "MYTHIC" : "LEGEND"}</b><small>{card.nationality || "WORLD"}</small></span>
+                        <span className="card-art"><i className="card-orbit" /><i className="card-shirt">✦</i><b>{card.overall}</b></span>
+                        <strong>{card.full_name}</strong>
+                        <span className="card-position">{positionLabels[card.position_group ?? ""] ?? card.position_group ?? "بازیکن"}</span>
+                        <small className="card-pick-hint">برای انتخاب لمس کن</small>
                       </button>
                     ))}
                   </div>
@@ -475,8 +479,21 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               <h4>ضربه پنالتی</h4>
               <p>در هر دور یکی پنالتی می‌زند و دیگری جهت شیرجه را انتخاب می‌کند. نقش‌ها در دور بعد جابه‌جا می‌شوند. انتخاب‌ها هم‌زمان ثبت می‌شوند.</p>
               <p>نقش شما در این دور: <strong>{detail.game.state.myRole === "shooter" ? "پنالتی‌زن" : "دروازه‌بان"}</strong></p>
-              <div className="choice-row">
-                {["left", "center", "right"].map((value) => <button type="button" key={value} disabled={busy || detail.game.state.myActionSubmitted} onClick={() => void submitAction({ choice: value })}>{value === "left" ? "چپ" : value === "center" ? "وسط" : "راست"}</button>)}
+              <div className={`penalty-arena ${detail.game.state.myActionSubmitted ? "locked" : ""}`}>
+                <div className="stadium-crowd"><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span><b>ضربه سرنوشت‌ساز</b><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span></div>
+                <div className="penalty-goal">
+                  <div className="goal-net" />
+                  <div className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""}`}><i /><b /><span /></div>
+                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted ? "ball-shot" : ""}`}>⚽</div>
+                  <div className="goal-label">🥅 دروازه</div>
+                </div>
+                <div className="penalty-grass"><span>نقطه پنالتی</span><i /></div>
+                <div className="penalty-controls">
+                  <strong>{detail.game.state.myRole === "shooter" ? "جهت شوت را انتخاب کن" : "جهت شیرجه دروازه‌بان را انتخاب کن"}</strong>
+                  <div className="choice-row">
+                    {["left", "center", "right"].map((value) => <button type="button" className={`shot-choice ${value}`} key={value} disabled={busy || detail.game.state.myActionSubmitted} onClick={() => void submitAction({ choice: value })}><span>{value === "left" ? "↖" : value === "center" ? "↑" : "↗"}</span>{value === "left" ? "چپ" : value === "center" ? "وسط" : "راست"}</button>)}
+                  </div>
+                </div>
               </div>
               {detail.game.state.myActionSubmitted && <p>انتخاب شما ثبت شد؛ منتظر حریف بمان.</p>}
             </div>
@@ -508,9 +525,26 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           )}
 
           {detail.game.status === "completed" && (
-            <div className="result">
-              <h4>{detail.game.winner_user_id ? detail.game.winner_user_id === detail.currentUserId ? "تبریک! شما برنده شدید." : "چالش به پایان رسید." : "چالش با تساوی تمام شد."}</h4>
-              <p>نتیجه نهایی و امتیازها در فهرست شرکت‌کنندگان ثبت شده‌اند.</p>
+            <div className="result match-result">
+              <div className="result-lights">🏟️ ✦ 🏟️</div>
+              <span className="result-kicker">FULL TIME · پایان مسابقه</span>
+              <h4>{detail.game.winner_user_id ? detail.game.winner_user_id === detail.currentUserId ? "🏆 پیروزی باشگاه شما!" : "🏁 مسابقه به پایان رسید" : "🤝 مسابقه با تساوی تمام شد"}</h4>
+              <div className="result-scoreboard">
+                {detail.participants.slice(0,2).map((participant,index)=><div className="score-team" key={participant.user_id}>
+                  <span className="score-crest">{index===0?"🛡️":"⚔️"}</span>
+                  <small>{participant.isMe?"باشگاه شما":`حریف ${index}`}</small>
+                  <strong>{participant.score.toLocaleString("fa-IR")}</strong>
+                  <em>امتیاز</em>
+                </div>)}
+              </div>
+              {detail.game.game_type === "draft" && <div className="final-lineups">
+                <strong>ترکیب منتخب دو تیم</strong>
+                {detail.participants.slice(0,2).map((participant,index)=><div className="final-team" key={participant.user_id}>
+                  <b>{participant.isMe?"تیم شما":`تیم حریف ${index}`}</b>
+                  <div>{(participant.picks??[]).map((player)=> <span key={player.id}><i>✦</i>{player.full_name}<small>{player.overall}</small></span>)}</div>
+                </div>)}
+              </div>}
+              <p>نتیجه بر اساس امتیازهای ثبت‌شده در سرور نمایش داده می‌شود.</p>
               <button type="button" onClick={() => { setDetail(null); void loadOverview(); }}>بازگشت به چالش‌ها</button>
             </div>
           )}
@@ -733,6 +767,67 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
         .participant { align-items:flex-start; flex-direction:column; }
         .join-panel,.action-panel,.draft-panel,.result { padding:14px; margin-top:14px; border:1px solid #34465f; border-radius:12px; background:#142238; }
         .join-panel button { width:100%; margin-top:10px; }
+
+        .draft-panel { overflow:hidden; background:radial-gradient(ellipse at 50% 0%,#315b83 0%,#142238 54%,#0c1929 100%); }
+        .draft-panel > h4 { color:#ffe19a; font-size:17px; text-shadow:0 2px 12px #0009; }
+        .card-pool { margin:14px -2px; padding:12px 8px; border:1px solid #c49b4e55; border-radius:16px; background:linear-gradient(145deg,#10253b,#172f4a); }
+        .card-pool h5 { color:#e8d39a; text-align:center; }
+        .card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+        .collectible-card { position:relative; min-height:210px; overflow:hidden; align-content:space-between; padding:10px 9px 12px; border:1px solid #d6b76c!important; border-radius:15px!important; background:radial-gradient(circle at 50% 34%,#4b7398,#152d49 58%,#09182b)!important; box-shadow:0 9px 18px #0008,inset 0 1px #fff8,inset 0 -18px 25px #0005!important; text-align:center!important; }
+        .collectible-card:before { content:""; position:absolute; inset:5px; border:1px solid #f6d88c77; border-radius:10px; pointer-events:none; }
+        .collectible-card:after { content:""; position:absolute; width:130px; height:130px; top:28px; left:50%; transform:translateX(-50%); border:1px solid #fff2; border-radius:50%; box-shadow:0 0 0 10px #ffffff08,0 0 0 22px #ffffff06; pointer-events:none; }
+        .collectible-card.mythic { border-color:#e7c46e!important; background:radial-gradient(circle at 50% 35%,#936b38,#47301d 55%,#1e1720)!important; }
+        .card-topline { display:flex; justify-content:space-between; align-items:center; color:#ffe8ae; font-size:9px; letter-spacing:1px; }
+        .card-topline small { color:#e2d5b6; font-size:8px; }
+        .card-art { position:relative; display:grid; place-items:center; min-height:100px; }
+        .card-orbit { position:absolute; width:88px; height:88px; border:2px solid #f4d48a88; border-radius:50%; box-shadow:0 0 22px #f0c56c55,inset 0 0 20px #fff2; }
+        .card-shirt { z-index:1; display:grid; place-items:center; width:63px; height:70px; clip-path:polygon(20% 0,38% 8%,62% 8%,80% 0,100% 22%,82% 39%,75% 29%,75% 100%,25% 100%,25% 29%,18% 39%,0 22%); background:linear-gradient(110deg,#f7d98c,#a77b35 52%,#fce8ad); color:#563b1b; font-size:26px; font-style:normal; filter:drop-shadow(0 7px 5px #0008); }
+        .collectible-card.mythic .card-shirt { background:linear-gradient(110deg,#f4e8ff,#aa72db 52%,#5d348c); color:#32184f; }
+        .card-art > b { position:absolute; right:4px; bottom:0; color:#fff1c4; font-size:24px; text-shadow:0 2px 7px #000; }
+        .collectible-card > strong { color:#fff2ce; font-size:13px; }
+        .collectible-card .card-position { color:#e9d29a; font-size:9px; }
+        .collectible-card .card-pick-hint { color:#c5d7e8; font-size:8px; }
+        .collectible-card:disabled { opacity:.48; filter:grayscale(.65); }
+        .penalty-arena { position:relative; overflow:hidden; margin-top:12px; padding:12px 9px 14px; border:1px solid #477a69; border-radius:18px; background:linear-gradient(180deg,#101c2c,#123b35 55%,#0c2c26); box-shadow:inset 0 1px #ffffff1c,0 12px 24px #0007; }
+        .stadium-crowd { display:grid; justify-items:center; gap:4px; padding:5px 0 12px; color:#93a9b7; font-size:9px; }
+        .stadium-crowd b { color:#ffe3a0; font-size:12px; letter-spacing:1px; }
+        .penalty-goal { position:relative; width:min(100%,330px); height:150px; margin:0 auto; overflow:hidden; border:5px solid #e6e5d9; border-bottom:0; border-radius:7px 7px 0 0; background:linear-gradient(180deg,#8bb6c0 0%,#4e8490 48%,#28624d 100%); box-shadow:0 0 22px #bce8e788,inset 0 0 0 2px #ffffff55; }
+        .goal-net { position:absolute; inset:0; opacity:.35; background-image:linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px); background-size:17px 17px; transform:perspective(180px) rotateX(-5deg); }
+        .keeper-figure { position:absolute; z-index:2; left:50%; bottom:0; width:76px; height:116px; transform:translateX(-50%); transition:transform .7s cubic-bezier(.2,.8,.2,1); }
+        .keeper-figure:before { content:""; position:absolute; top:0; left:50%; width:27px; height:27px; transform:translateX(-50%); border-radius:50%; background:linear-gradient(145deg,#f5c89a,#9a6545); box-shadow:0 0 0 4px #ffffff33; }
+        .keeper-figure i { position:absolute; left:50%; top:28px; width:43px; height:58px; transform:translateX(-50%); border-radius:13px 13px 5px 5px; background:linear-gradient(100deg,#f4c84e,#a66d1e 55%,#f8dc7b); box-shadow:inset 0 2px #fff8,0 5px 9px #0005; }
+        .keeper-figure b,.keeper-figure span { position:absolute; top:43px; width:42px; height:14px; border-radius:12px; background:#e9bd8d; }
+        .keeper-figure b { left:-3px; transform:rotate(25deg); } .keeper-figure span { right:-3px; transform:rotate(-25deg); }
+        .keeper-ready { animation:keeperAnticipate .7s ease-in-out infinite alternate; }
+        .penalty-ball { position:absolute; z-index:4; bottom:8px; left:50%; font-size:25px; transform:translateX(-50%); filter:drop-shadow(0 4px 3px #0008); }
+        .ball-shot { animation:ballKick .9s cubic-bezier(.2,.7,.3,1) forwards; }
+        .goal-label { position:absolute; right:8px; top:7px; color:#fff; font-size:9px; text-shadow:0 1px 4px #000; }
+        .penalty-grass { position:relative; display:flex; justify-content:center; align-items:center; height:35px; color:#b5d6bf; font-size:9px; background:repeating-linear-gradient(90deg,#1d6247 0 30px,#20583f 30px 60px); }
+        .penalty-grass i { position:absolute; left:50%; top:-4px; width:12px; height:5px; border-radius:50%; background:#fff; }
+        .penalty-controls { display:grid; gap:8px; padding-top:12px; text-align:center; }
+        .penalty-controls > strong { color:#ffe9b0; font-size:12px; }
+        .shot-choice { display:grid; justify-items:center; gap:3px; min-height:55px; padding:6px!important; border:1px solid #c8aa62!important; background:linear-gradient(145deg,#315c4a,#173b30)!important; box-shadow:inset 0 1px #fff3,0 4px 8px #0005; }
+        .shot-choice span { color:#ffdf8d; font-size:22px; }
+        .shot-choice:disabled { opacity:.65; }
+        .match-result { position:relative; overflow:hidden; text-align:center; border-color:#c7a45d; background:radial-gradient(ellipse at 50% 0%,#315d72,#14263a 60%,#0b1728); }
+        .result-lights { font-size:30px; filter:drop-shadow(0 0 12px #f4d88c); }
+        .result-kicker { color:#e8cc83; font-size:9px; letter-spacing:2px; }
+        .match-result h4 { margin:8px 0 15px; color:#fff0be; font-size:18px; }
+        .result-scoreboard { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:12px 0; }
+        .score-team { display:grid; justify-items:center; gap:3px; padding:13px 7px; border:1px solid #b89b5b88; border-radius:14px; background:linear-gradient(145deg,#1e3d52,#102437); }
+        .score-crest { font-size:25px; } .score-team small { color:#b7cadd; font-size:9px; } .score-team strong { color:#ffe39a; font-size:28px; } .score-team em { color:#a9c1d3; font-size:9px; font-style:normal; }
+        .final-lineups { display:grid; gap:9px; margin-top:15px; text-align:right; }
+        .final-lineups > strong { color:#f5dda1; }
+        .final-team { padding:9px; border:1px solid #47627a; border-radius:11px; background:#0d2032; }
+        .final-team > b { color:#e8d5a1; font-size:11px; }
+        .final-team > div { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
+        .final-team > div > span { display:flex; align-items:center; gap:4px; padding:5px 7px; border-radius:7px; background:#1b3950; color:#dce9f2; font-size:9px; }
+        .final-team i { color:#f2d17d; font-style:normal; } .final-team small { color:#ffe6a1; }
+        @keyframes keeperAnticipate { from { transform:translateX(-50%) rotate(-2deg); } to { transform:translateX(-50%) rotate(2deg); } }
+        @keyframes ballKick { 0% { left:50%; bottom:8px; transform:translateX(-50%) scale(1); } 65% { left:54%; bottom:100px; transform:translateX(-50%) scale(.75); } 100% { left:54%; bottom:112px; transform:translateX(-50%) scale(.55); } }
+        @media(max-width:520px) { .collectible-card { min-height:190px; } .penalty-goal { height:130px; } .keeper-figure { transform:translateX(-50%) scale(.85); transform-origin:bottom; } .result-scoreboard { gap:6px; } }
+        @media(prefers-reduced-motion:reduce) { .keeper-figure,.penalty-ball { animation:none!important; transition:none!important; } }
+
         .card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
         .player-card { display:grid; text-align:right; gap:5px; background:#1c2c44; border:1px solid #506b91; min-width:0; }
         .player-card span { color:#ffcf70; }
