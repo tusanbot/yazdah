@@ -11,6 +11,7 @@ type Props = {
   eventTeamName?: string;
   eventX?: number;
   eventY?: number;
+  ballPath?: Array<{ x: number; y: number }>;
   minute: number;
 };
 
@@ -32,6 +33,7 @@ type Scene = {
   ballFromY: number;
   ballTargetX: number;
   ballTargetY: number;
+  ballWaypoints: Array<{ x: number; y: number }>;
   ballProgress: number;
   ballDuration: number;
   ballArc: number;
@@ -131,10 +133,10 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   return root;
 }
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, minute }: Props) {
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, ballPath, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY });
-  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY };
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, ballPath });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, ballPath };
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -221,6 +223,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         app, ball, players,
         ballFromX: WIDTH / 2, ballFromY: HEIGHT / 2,
         ballTargetX: target.x, ballTargetY: target.y,
+        ballWaypoints: [{ x: target.x, y: target.y }],
         ballProgress: 1, ballDuration: target.duration, ballArc: target.arc,
         eventType: latest.eventType,
       };
@@ -242,10 +245,16 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         if (current.ballProgress < 1) {
           current.ballProgress = Math.min(1, current.ballProgress + ticker.deltaMS / current.ballDuration);
           const progress = current.ballProgress;
-          const eased = progress * progress * (3 - 2 * progress);
-          current.ball.x = current.ballFromX + (current.ballTargetX - current.ballFromX) * eased;
-          current.ball.y = current.ballFromY + (current.ballTargetY - current.ballFromY) * eased
-            - Math.sin(progress * Math.PI) * current.ballArc;
+          const waypoints = current.ballWaypoints.length ? current.ballWaypoints : [{ x: current.ballTargetX, y: current.ballTargetY }];
+          const segmentPosition = progress * waypoints.length;
+          const segmentIndex = Math.min(waypoints.length - 1, Math.floor(segmentPosition));
+          const segmentProgress = segmentIndex === waypoints.length - 1 ? 1 : segmentPosition - segmentIndex;
+          const from = segmentIndex === 0 ? { x: current.ballFromX, y: current.ballFromY } : waypoints[segmentIndex - 1];
+          const to = waypoints[segmentIndex];
+          const eased = segmentProgress * segmentProgress * (3 - 2 * segmentProgress);
+          current.ball.x = from.x + (to.x - from.x) * eased;
+          current.ball.y = from.y + (to.y - from.y) * eased
+            - Math.sin(segmentProgress * Math.PI) * current.ballArc;
         }
         const pulse = current.eventType === "goal" ? 0.11 : 0.035;
         current.ball.scale.set(1 + Math.sin(elapsed * (current.eventType === "goal" ? 12 : 7)) * pulse);
@@ -270,12 +279,19 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.ballFromY = scene.ball.y;
     scene.ballTargetX = target.x;
     scene.ballTargetY = target.y;
+    const path = (ballPath ?? []).filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+    scene.ballWaypoints = path.length
+      ? path.map((point) => ({
+          x: 18 + Math.max(0, Math.min(1, point.x)) * (WIDTH - 36),
+          y: 18 + Math.max(0, Math.min(1, point.y)) * (HEIGHT - 36),
+        }))
+      : [{ x: target.x, y: target.y }];
     scene.ballProgress = 0;
     scene.ballDuration = target.duration;
     scene.ballArc = target.arc;
     scene.eventType = eventType;
     movePlayers(scene, eventType, side, target.y);
-  }, [eventIndex, eventType, eventTeamName, eventX, eventY, homeName, awayName]);
+  }, [eventIndex, eventType, eventTeamName, eventX, eventY, ballPath, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
