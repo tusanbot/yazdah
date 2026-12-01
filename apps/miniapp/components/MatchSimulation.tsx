@@ -27,6 +27,12 @@ type SimulationData = {
   awayName: string;
   homeScore: number;
   awayScore: number;
+  lineups?: {
+    home: Array<{ id: string; name: string; position: string; overall: number; slotNo: number }>;
+    away: Array<{ id: string; name: string; position: string; overall: number; slotNo: number }>;
+    homeFormation?: string;
+    awayFormation?: string;
+  };
   events: SimulationEvent[];
 };
 type MatchPayload = {
@@ -114,7 +120,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
