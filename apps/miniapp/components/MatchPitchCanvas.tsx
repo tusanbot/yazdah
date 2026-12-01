@@ -127,7 +127,7 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   const direction = side > 0 ? 1 : -1;
   const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
   if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
-    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "keeper_punch" ? 52 : type === "rebound" || type === "second_ball" ? 26 : type === "ground_duel" ? 8 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "header" ? 680 : type === "keeper_claim" || type === "keeper_punch" ? 680 : type === "rebound" || type === "second_ball" ? 560 : type === "ground_duel" ? 460 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
+    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "keeper_punch" ? 52 : type === "rebound" || type === "second_ball" ? 26 : type === "ground_duel" ? 8 : type === "pass_interception" ? 12 : type === "shot_block" ? 18 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "header" ? 680 : type === "keeper_claim" || type === "keeper_punch" ? 680 : type === "rebound" || type === "second_ball" ? 560 : type === "ground_duel" ? 460 : type === "pass_interception" ? 420 : type === "shot_block" ? 390 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
   }
   if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 760 };
   if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
@@ -147,8 +147,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const isShot = type === "shot" || type === "save" || type === "goal" || isHeader || isKeeperAerialReaction;
   const isCross = type === "cross";
   const isRecovery = type === "recover";
-  const isGroundDuel = type === "ground_duel";
-  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || isCross;
+  const isGroundDuel = type === "ground_duel" || type === "pass_interception" || type === "shot_block";
+  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || type === "pass_interception" || isCross;
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")

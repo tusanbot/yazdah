@@ -52,7 +52,7 @@ type MatchPayload = {
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const eventIcons: Record<string, string> = {
-  kickoff: "🏁", recover: "🛡️", keeper_claim: "🧤", keeper_punch: "🥊", ground_duel: "⚔️", second_ball: "⚔️", rebound: "↩️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", header_clearance: "🧱", shot: "🎯", save: "🧤", wide: "↗️",
+  kickoff: "🏁", recover: "🛡️", keeper_claim: "🧤", keeper_punch: "🥊", ground_duel: "⚔️", pass_interception: "🛑", shot_block: "🧱", second_ball: "⚔️", rebound: "↩️", attack: "⚡", pass: "↗️", carry: "🏃", cross: "🪽", header_clearance: "🧱", shot: "🎯", save: "🧤", wide: "↗️",
   goal: "⚽", foul: "🟨", corner: "🚩", halftime: "⏸️", fulltime: "🏆",
 };
 
