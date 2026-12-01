@@ -13,6 +13,11 @@ type SimulationEvent = {
   teamName?: string;
   playerId?: string | null;
   playerName?: string | null;
+  sequence?: number;
+  x?: number;
+  y?: number;
+  outcome?: string;
+  keeperName?: string | null;
 };
 type SimulationData = {
   engine: string;
@@ -36,7 +41,7 @@ type MatchPayload = {
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const eventIcons: Record<string, string> = {
-  kickoff: "🏁", attack: "⚡", pass: "↗️", shot: "🎯", save: "🧤",
+  kickoff: "🏁", recover: "🛡️", attack: "⚡", pass: "↗️", carry: "🏃", shot: "🎯", save: "🧤", wide: "↗️",
   goal: "⚽", foul: "🟨", corner: "🚩", halftime: "⏸️", fulltime: "🏆",
 };
 
@@ -108,7 +113,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} eventIndex={activeIndex} eventType={activeEvent?.type ?? "kickoff"} eventTeamName={activeEvent?.teamName ?? undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{activeEvent?.description ?? "برای پخش خلاصه مسابقه، دکمه شروع را بزنید."}</p>
@@ -126,7 +131,7 @@ export default function MatchSimulation({
               <b>{event.minute.toLocaleString("fa-IR")}′</b><span>{eventIcons[event.type] ?? "⚽"}</span><span><strong>{event.title}</strong><small>{event.teamName ?? event.description}</small></span>
             </button>)}
           </div>
-          <p className="simulation-disclaimer">این بازپخش، نمایش تصویری خط زمانی ذخیره‌شده مسابقه است؛ نتیجه، گل‌ها و وضعیت رقابت فقط از داده قطعی سرور خوانده می‌شوند.</p>
+          <p className="simulation-disclaimer">این بازپخش از رویدادهای ذخیره‌شده همان تراکنش تعیین نتیجه ساخته شده است؛ تعداد گل‌ها و نتیجه نهایی با نتیجه قطعی سرور یکسان است.</p>
         </> : null}
     </section>
   );

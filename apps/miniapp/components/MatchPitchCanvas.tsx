@@ -9,6 +9,8 @@ type Props = {
   eventIndex: number;
   eventType: string;
   eventTeamName?: string;
+  eventX?: number;
+  eventY?: number;
   minute: number;
 };
 
@@ -54,12 +56,15 @@ function getEventSide(teamName: string | undefined, homeName: string, awayName: 
   return 0;
 }
 
-function getEventTarget(index: number, type: string, side: number) {
+function getEventTarget(index: number, type: string, side: number, eventX?: number, eventY?: number) {
   if (type === "kickoff" || type === "halftime" || type === "fulltime" || side === 0) {
     return { x: WIDTH / 2, y: HEIGHT / 2, arc: 0, duration: 520 };
   }
   const direction = side > 0 ? 1 : -1;
   const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
+  if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
+    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
+  }
   if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
   if (type === "shot" || type === "save") return { x: direction > 0 ? 815 : 85, y: lane, arc: 52, duration: 620 };
   if (type === "pass") return { x: direction > 0 ? 535 : 365, y: lane, arc: 18, duration: 430 };
@@ -126,10 +131,10 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   return root;
 }
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, minute }: Props) {
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName });
-  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName };
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventX, eventY };
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -211,7 +216,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
 
       const latest = latestEventRef.current;
       const side = getEventSide(latest.eventTeamName, latest.homeName, latest.awayName);
-      const target = getEventTarget(latest.eventIndex, latest.eventType, side);
+      const target = getEventTarget(latest.eventIndex, latest.eventType, side, latest.eventX, latest.eventY);
       const scene: Scene = {
         app, ball, players,
         ballFromX: WIDTH / 2, ballFromY: HEIGHT / 2,
@@ -260,7 +265,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     const scene = sceneRef.current;
     if (!scene) return;
     const side = getEventSide(eventTeamName, homeName, awayName);
-    const target = getEventTarget(eventIndex, eventType, side);
+    const target = getEventTarget(eventIndex, eventType, side, eventX, eventY);
     scene.ballFromX = scene.ball.x;
     scene.ballFromY = scene.ball.y;
     scene.ballTargetX = target.x;
@@ -270,7 +275,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.ballArc = target.arc;
     scene.eventType = eventType;
     movePlayers(scene, eventType, side, target.y);
-  }, [eventIndex, eventType, eventTeamName, homeName, awayName]);
+  }, [eventIndex, eventType, eventTeamName, eventX, eventY, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
