@@ -1920,6 +1920,184 @@ export default function HomePage() {
           .game-tile small { font-size:8px; }
           .game-bottom-nav button { font-size:8px; }
         }
+
+        /* YAZDAH GAME WORLD — immersive football game skin */
+        :global(body) {
+          background:#06130f;
+          color:#f6f7ee;
+          font-family:"Vazirmatn","Tahoma",sans-serif;
+          background-image:radial-gradient(ellipse at 50% -18%,#347b57 0%,#102d23 36%,#06130f 78%);
+        }
+        .page {
+          position:relative; isolation:isolate;
+          background:
+            linear-gradient(180deg,rgba(4,17,13,.26),rgba(4,15,12,.88)),
+            url("https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1400&q=85") center 35%/cover,
+            radial-gradient(ellipse at 50% 0%,#347b57 0%,#102d23 48%,#06130f 100%);
+          padding:10px 9px calc(82px + env(safe-area-inset-bottom));
+        }
+        .page:before,.page:after {
+          content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+        }
+        .page:before {
+          background:repeating-linear-gradient(0deg,transparent 0 42px,rgba(255,255,255,.018) 43px 44px);
+          mask-image:linear-gradient(transparent,#000 22%,#000 85%,transparent);
+        }
+        .page:after {
+          background:radial-gradient(ellipse at 50% 8%,rgba(168,255,196,.13),transparent 42%);
+          animation:stadiumGlow 7s ease-in-out infinite alternate;
+        }
+        .panel {
+          position:relative;width:min(100%,650px);border:1px solid rgba(179,235,194,.28);
+          border-radius:27px;padding:12px;
+          background:linear-gradient(155deg,rgba(12,37,29,.94),rgba(5,19,17,.97) 62%,rgba(8,27,23,.96));
+          box-shadow:0 28px 80px #000b,inset 0 1px rgba(255,255,255,.12),0 0 35px rgba(57,191,119,.08);
+          backdrop-filter:blur(16px);
+        }
+        .panel:before {
+          content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+          background:linear-gradient(135deg,rgba(255,255,255,.08),transparent 22%,transparent 72%,rgba(214,175,79,.07));
+        }
+        .panel>header {
+          position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;
+          padding:7px 10px 12px;margin:0 0 9px;border-bottom:1px solid rgba(188,226,194,.18);
+        }
+        .panel>header h1 {
+          order:1;margin:0;color:#ffe7a0;font-family:"Lalezar","Vazirmatn",Tahoma,sans-serif;
+          font-size:34px;line-height:1;text-shadow:0 3px 0 #805b22,0 6px 18px #f4c35b55;letter-spacing:0;
+        }
+        .panel>header .eyebrow {
+          order:2;margin:0;color:#a8e7bd;font-size:10px;font-weight:800;letter-spacing:.3px;
+          padding:7px 10px;border:1px solid #6f9e7555;border-radius:999px;background:#b8efc012;
+        }
+        .panel>header .subtitle{display:none}
+        .club-topline {
+          position:relative;overflow:hidden;min-height:74px;padding:12px 14px;
+          border:1px solid #c5a75b88;border-radius:18px;
+          background:linear-gradient(112deg,#183f31 0%,#14543c 45%,#193c35 100%);
+          box-shadow:0 9px 22px #0005,inset 0 1px #ffffff25,inset 0 -12px 25px #061b16aa;
+        }
+        .club-topline:after {
+          content:"";position:absolute;inset:-55% -20%;pointer-events:none;
+          background:linear-gradient(105deg,transparent 38%,#ffffff12 48%,transparent 58%);
+          transform:translateX(-70%);animation:metalSweep 8s ease-in-out infinite;
+        }
+        .club-topline h2{font-family:"Lalezar","Vazirmatn",sans-serif;font-size:23px;line-height:1.1;color:#fff4d1;text-shadow:0 2px 8px #0008}
+        .club-topline p{font-size:10px;color:#c5e5ce}
+        .club-level{color:#ffe49a;font-weight:900}
+        .wallet {
+          border:1px solid #e6c46c88;border-radius:13px;background:linear-gradient(145deg,#59441d,#302712);
+          color:#ffe7a2;box-shadow:inset 0 1px #ffffff25,0 5px 13px #0005;
+        }
+        .wallet span{font-weight:900}
+        .stadium-hero {
+          position:relative;isolation:isolate;overflow:hidden;min-height:142px;margin:2px 0 4px;padding:17px;
+          border:1px solid #c6d9a577;border-radius:20px;
+          background:
+            linear-gradient(90deg,rgba(3,19,16,.9),rgba(7,39,28,.55) 58%,rgba(4,20,16,.15)),
+            url("https://images.unsplash.com/photo-1508098682722-e99c643e7f0b?auto=format&fit=crop&w=1200&q=85") center 48%/cover,
+            linear-gradient(120deg,#176747,#0c3025);
+          box-shadow:0 12px 26px #0007,inset 0 1px #ffffff33;
+          transform:perspective(900px) rotateX(1deg);
+        }
+        .stadium-hero:before {
+          content:"";position:absolute;inset:0;z-index:-1;
+          background:linear-gradient(180deg,rgba(255,255,255,.12),transparent 34%,rgba(0,0,0,.35));
+        }
+        .stadium-hero:after {
+          content:"";position:absolute;top:-30%;left:10%;width:35%;height:160%;
+          background:linear-gradient(90deg,transparent,#e9ffd522,transparent);transform:rotate(22deg);
+          animation:stadiumBeam 6s ease-in-out infinite alternate;pointer-events:none;
+        }
+        .stadium-lights{font-size:48px;filter:drop-shadow(0 5px 9px #0009);animation:floatIcon 4s ease-in-out infinite}
+        .stadium-copy strong{font-family:"Lalezar","Vazirmatn",sans-serif;font-size:23px;color:#fff1c7;text-shadow:0 2px 10px #000}
+        .stadium-copy span{color:#c5f0d1;font-weight:800}
+        .stadium-copy small{color:#e1eadb}
+        .hero-arrow{font-size:32px;color:#ffe39a;text-shadow:0 2px 9px #000}
+        .dashboard-heading{margin:4px 3px 3px}
+        .dashboard-heading h3{font-family:"Lalezar","Vazirmatn",sans-serif;font-size:19px;color:#f6e5b3}
+        .dashboard-heading span{color:#a7cbb2}
+        .game-tile-grid{gap:9px}
+        .game-tile {
+          position:relative;isolation:isolate;overflow:hidden;min-height:88px;padding:11px;
+          border:1px solid rgba(194,225,184,.24);border-radius:17px;
+          background:linear-gradient(145deg,#1c4637 0%,#102d25 65%,#0b201b 100%);
+          box-shadow:0 8px 17px #0006,inset 0 1px #ffffff1b,inset 0 -10px 18px #0003;
+          transform:translateZ(0);transition:transform .22s ease,border-color .22s ease,filter .22s ease;
+        }
+        .game-tile:before {
+          content:"";position:absolute;inset:0;z-index:-1;opacity:.5;
+          background:radial-gradient(circle at 100% 0%,rgba(211,185,104,.2),transparent 52%);
+        }
+        .game-tile:after {
+          content:"";position:absolute;right:-30px;bottom:-48px;width:110px;height:110px;border:1px solid #d6bd6b25;
+          border-radius:50%;box-shadow:0 0 0 9px #d6bd6b0a,0 0 0 19px #d6bd6b08;z-index:-1;
+        }
+        .game-tile:active{transform:translateY(2px) scale(.985);filter:brightness(1.18)}
+        .game-tile strong{font-family:"Lalezar","Vazirmatn",sans-serif;font-size:17px;color:#fff0c8;line-height:1.15}
+        .game-tile small{font-size:9px;color:#b8d5c1}
+        .tile-icon {
+          width:43px;height:43px;border:1px solid #e7d28a55;border-radius:14px;
+          background:linear-gradient(145deg,#d0ad5d,#705323 70%,#3e3019);
+          box-shadow:0 6px 12px #0006,inset 0 1px #ffffff77,inset 0 -5px 8px #3b2b13aa;
+          filter:drop-shadow(0 3px 4px #0007);font-size:24px;
+        }
+        .tile-stadium .tile-icon,.tile-competition .tile-icon{background:linear-gradient(145deg,#5fbf8a,#176747 72%,#0d3829)}
+        .tile-market .tile-icon{background:linear-gradient(145deg,#77b7c8,#28687a 72%,#143a49)}
+        .tile-missions .tile-icon{background:linear-gradient(145deg,#d9a65c,#865020 72%,#4b2b14)}
+        .tile-community .tile-icon{background:linear-gradient(145deg,#a58bd0,#5c438a 72%,#30234d)}
+        .game-bottom-nav {
+          border:1px solid #b2d8ad55;border-radius:19px;
+          background:linear-gradient(180deg,rgba(17,48,37,.97),rgba(5,20,16,.99));
+          box-shadow:0 12px 30px #000a,inset 0 1px #ffffff18;
+          backdrop-filter:blur(16px);
+        }
+        .game-bottom-nav button{color:#a8c8b1;font-weight:800;transition:color .2s,transform .2s}
+        .game-bottom-nav button:active{transform:translateY(-2px)}
+        .game-bottom-nav button[aria-current="page"],.game-bottom-nav button.active{color:#ffe39a;text-shadow:0 0 12px #e8c66c88}
+        .game-bottom-nav button span{filter:drop-shadow(0 2px 4px #0008)}
+        .panel > .success > section:not([hidden]) > h2 {
+          background:linear-gradient(90deg,#123b2b,#0d2b21);color:#ffe6a1;
+          border-bottom:1px solid #b79b5555;border-radius:12px;
+          font-family:"Lalezar","Vazirmatn",sans-serif;font-size:21px;
+          text-shadow:0 2px 8px #0007;
+        }
+        .section-subnav{border:1px solid #b4d2a533;background:#071b14;border-radius:13px}
+        .section-subnav button,.league-subnav button {
+          border:1px solid #b5d6a52b;border-radius:10px;background:linear-gradient(145deg,#1d4b37,#102b22);
+          color:#d7e9d8;font-weight:800;
+        }
+        .section-subnav button:focus-visible,.league-subnav button:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #f3d37e;outline-offset:2px}
+        .prospect,.compact-player,.training-plan,.league-status-card,.league-quick-table,.league-table,.league-schedule,.detail-modal {
+          border-color:#a9c98a38!important;
+          background:linear-gradient(145deg,#173b2d,#0d261e)!important;
+          box-shadow:0 7px 17px #0004,inset 0 1px #ffffff0d;
+        }
+        .prospect strong,.compact-player strong,.training-plan h3,.league-status-card>strong{color:#f5e6b9}
+        button:not(.game-bottom-nav button) {
+          transition:transform .18s ease,filter .18s ease,box-shadow .18s ease;
+        }
+        button:not(:disabled):active{transform:translateY(1px) scale(.985);filter:brightness(1.12)}
+        input,select,textarea {
+          border-color:#739b7955!important;border-radius:11px!important;
+          background:#071b14!important;color:#f3f5e9!important;
+        }
+        .notice{border-radius:12px}
+        .detail-modal{box-shadow:0 24px 70px #000b,inset 0 1px #ffffff20}
+        @keyframes stadiumGlow{from{opacity:.55}to{opacity:1}}
+        @keyframes stadiumBeam{from{transform:translateX(-25%) rotate(22deg);opacity:.2}to{transform:translateX(110%) rotate(22deg);opacity:.8}}
+        @keyframes floatIcon{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+        @keyframes metalSweep{0%,60%{transform:translateX(-90%)}100%{transform:translateX(110%)}}
+        @media (prefers-reduced-motion:reduce){
+          *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+        }
+        @media (max-width:420px){
+          .panel{border-radius:22px;padding:9px}
+          .stadium-hero{min-height:126px;padding:13px}
+          .game-tile{min-height:78px;padding:8px}
+          .game-tile strong{font-size:15px}
+          .tile-icon{width:37px;height:37px;font-size:21px}
+        }
       `}</style>
     </main>
   );
