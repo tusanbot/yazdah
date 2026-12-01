@@ -26,6 +26,7 @@ type PlayerActor = {
   id: string;
   root: Container;
   highlight: Graphics;
+  shadow: Graphics;
   home: boolean;
   role: "keeper" | "defender" | "midfielder" | "attacker";
   baseX: number;
@@ -33,6 +34,8 @@ type PlayerActor = {
   targetX: number;
   targetY: number;
   targetRotation: number;
+  aerialHeight: number;
+  aerialElapsed: number;
 };
 
 type Scene = {
@@ -152,6 +155,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     player.targetX = player.baseX;
     player.targetY = player.baseY;
     player.targetRotation = 0;
+    player.aerialHeight = 0;
+    player.aerialElapsed = 0;
     if (side === 0 || isRestart) continue;
 
     const isAttacking = (player.home && side > 0) || (!player.home && side < 0);
@@ -159,6 +164,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     const ballLane = Math.max(66, Math.min(HEIGHT - 66, targetY));
     const laneOffset = Math.max(-1, Math.min(1, (player.baseY - HEIGHT / 2) / 170));
     const isCarrier = Boolean(eventPlayerId && player.id === eventPlayerId);
+    if (isHeader && isAttacking && isCarrier) player.aerialHeight = 32;
+    else if (isHeader && !isAttacking && player === pressingPlayer) player.aerialHeight = 20;
 
     if (isAttacking) {
       if (player.role === "attacker") {
@@ -258,7 +265,7 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   numberText.position.set(0, -19);
   root.addChild(numberText);
   root.position.set(x, y);
-  return { root, highlight };
+  return { root, highlight, shadow };
 }
 
 export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
@@ -341,7 +348,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const x = home ? point.x : WIDTH - point.x;
             const created = createPlayer(PIXI, home, index + 1, x, point.y, role);
             stage.addChild(created.root);
-            players.push({ id: player.id, root: created.root, highlight: created.highlight, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0 });
+            players.push({ id: player.id, root: created.root, highlight: created.highlight, shadow: created.shadow, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
           });
         } else {
           HOME_FORMATION.forEach(([baseX, baseY], index) => {
@@ -349,7 +356,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
             const created = createPlayer(PIXI, home, index + 1, x, baseY, role);
             stage.addChild(created.root);
-            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0 });
+            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
           });
         }
       }
@@ -400,8 +407,15 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         const step = reducedMotion ? 1 : Math.min(1, ticker.deltaMS / 300);
         current.players.forEach((player) => {
           player.root.x += (player.targetX - player.root.x) * step;
-          player.root.y += (player.targetY - player.root.y) * step;
+          const aerialProgress = player.aerialHeight > 0
+            ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
+            : 1;
+          const aerialLift = player.aerialHeight > 0 ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
+          player.root.y += (player.targetY - aerialLift - player.root.y) * step;
           player.root.rotation += (player.targetRotation - player.root.rotation) * step;
+          player.root.scale.set(1 + aerialLift / 180);
+          player.shadow.y = 10 + aerialLift;
+          player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
           if (player.highlight.visible) player.highlight.scale.set(1 + Math.sin(elapsed * 7) * 0.08);
         });
         if (current.ballProgress < 1) {
