@@ -29,12 +29,12 @@ function eventTarget(eventIndex: number, eventType: string, eventTeamName: strin
 
 export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName };
   const sceneRef = useRef<{ app: Application; ball: Graphics; players: Graphics[]; targetX: number; targetY: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  // Pixi application is mounted once; the following effect updates its event target.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     let disposed = false;
     let app: Application | null = null;
@@ -111,7 +111,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       app.canvas.style.height = "100%";
       app.canvas.style.display = "block";
       app.canvas.style.borderRadius = "18px";
-      const initialTarget = eventTarget(eventIndex, eventType, eventTeamName, homeName, awayName);
+      const latestEvent = latestEventRef.current;
+      const initialTarget = eventTarget(latestEvent.eventIndex, latestEvent.eventType, latestEvent.eventTeamName, latestEvent.homeName, latestEvent.awayName);
       sceneRef.current = { app, ball, players, targetX: initialTarget.x, targetY: initialTarget.y };
       setReady(true);
 
