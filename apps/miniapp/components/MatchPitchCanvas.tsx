@@ -89,11 +89,12 @@ function getPlayerFormationPoint(position: string, index: number, count: number,
       } else {
         let remaining = index;
         for (let line = 0; line < midfieldLines.length; line += 1) {
-          if (remaining < midfieldLines[line]) {
+          const lineQuota = midfieldLines[line] ?? 0;
+          if (remaining < lineQuota) {
             lineIndex = line;
             break;
           }
-          remaining -= midfieldLines[line];
+          remaining -= lineQuota;
           lineIndex = Math.min(line + 1, midfieldLines.length - 1);
         }
       }
