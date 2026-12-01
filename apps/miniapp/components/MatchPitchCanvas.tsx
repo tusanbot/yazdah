@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Application, Graphics } from "pixi.js";
+import type { Application, Container, Graphics } from "pixi.js";
 
 type Props = {
   homeName: string;
@@ -12,26 +12,127 @@ type Props = {
   minute: number;
 };
 
+type PlayerActor = {
+  root: Container;
+  home: boolean;
+  role: "keeper" | "defender" | "midfielder" | "attacker";
+  baseX: number;
+  baseY: number;
+  targetX: number;
+  targetY: number;
+};
+
+type Scene = {
+  app: Application;
+  ball: Graphics;
+  players: PlayerActor[];
+  ballFromX: number;
+  ballFromY: number;
+  ballTargetX: number;
+  ballTargetY: number;
+  ballProgress: number;
+  ballDuration: number;
+  ballArc: number;
+  eventType: string;
+};
+
 const WIDTH = 900;
 const HEIGHT = 506;
 const HOME = 0x37a7ff;
 const AWAY = 0xff6b62;
+const KEEPER = 0xf2c75c;
 const FIELD = 0x176b45;
+const HOME_FORMATION = [
+  [78, 253], [205, 91], [205, 190], [205, 316], [205, 415],
+  [365, 143], [365, 253], [365, 363],
+  [565, 143], [565, 253], [565, 363],
+] as const;
 
-function eventTarget(eventIndex: number, eventType: string, eventTeamName: string | undefined, homeName: string, awayName: string) {
-  const attacking = ["attack", "shot", "goal", "save"].includes(eventType);
-  const side = eventTeamName === homeName ? 1 : eventTeamName === awayName ? -1 : 0;
-  return {
-    x: attacking && side !== 0 ? (side > 0 ? 720 : 180) : 450 + Math.sin(eventIndex * 1.7) * 55,
-    y: 253 + Math.sin(eventIndex * 2.1) * (eventType === "shot" || eventType === "goal" ? 110 : 70),
-  };
+function getEventSide(teamName: string | undefined, homeName: string, awayName: string) {
+  if (teamName && teamName === homeName) return 1;
+  if (teamName && teamName === awayName) return -1;
+  return 0;
+}
+
+function getEventTarget(index: number, type: string, side: number) {
+  if (type === "kickoff" || type === "halftime" || type === "fulltime" || side === 0) {
+    return { x: WIDTH / 2, y: HEIGHT / 2, arc: 0, duration: 520 };
+  }
+  const direction = side > 0 ? 1 : -1;
+  const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
+  if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
+  if (type === "shot" || type === "save") return { x: direction > 0 ? 815 : 85, y: lane, arc: 52, duration: 620 };
+  if (type === "pass") return { x: direction > 0 ? 535 : 365, y: lane, arc: 18, duration: 430 };
+  if (type === "attack") return { x: direction > 0 ? 650 : 250, y: lane, arc: 10, duration: 520 };
+  return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 500 };
+}
+
+function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number) {
+  for (const player of scene.players) {
+    player.targetX = player.baseX;
+    player.targetY = player.baseY;
+    if (side === 0 || type === "kickoff" || type === "halftime" || type === "fulltime") continue;
+    const isAttacking = (player.home && side === 1) || (!player.home && side === -1);
+    const direction = player.home ? 1 : -1;
+    const distance = Math.abs(player.baseX - targetX);
+    if (isAttacking) {
+      if (player.role === "attacker") {
+        player.targetX += direction * (type === "goal" ? 72 : type === "shot" || type === "save" ? 48 : 34);
+        player.targetY += (targetY - player.baseY) * 0.28;
+      } else if (player.role === "midfielder") {
+        player.targetX += direction * 24;
+        player.targetY += (targetY - player.baseY) * 0.16;
+      } else if (player.role === "defender") {
+        player.targetX += direction * 8;
+      }
+    } else {
+      if (player.role === "defender") {
+        player.targetX += direction * (type === "shot" || type === "goal" ? 22 : 12);
+        player.targetY += (targetY - player.baseY) * 0.12;
+      } else if (player.role === "midfielder") {
+        player.targetX += direction * 8;
+        player.targetY += (targetY - player.baseY) * 0.08;
+      }
+    }
+    if (player.role === "keeper" && (type === "shot" || type === "save" || type === "goal")) {
+      const defendingSide = isAttacking ? !player.home : player.home;
+      if (defendingSide) {
+        player.targetY = Math.max(205, Math.min(301, targetY));
+        player.targetX = player.home ? 48 : WIDTH - 48;
+      }
+    }
+    player.targetX = Math.max(38, Math.min(WIDTH - 38, player.targetX));
+    player.targetY = Math.max(45, Math.min(HEIGHT - 45, player.targetY));
+    if (distance < 1) continue;
+  }
+}
+
+function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: number, x: number, y: number, role: PlayerActor["role"]) {
+  const root = new PIXI.Container();
+  const color = role === "keeper" ? KEEPER : home ? HOME : AWAY;
+  const shadow = new PIXI.Graphics();
+  shadow.ellipse(0, 10, 15, 7).fill({ color: 0x06150f, alpha: 0.42 });
+  root.addChild(shadow);
+  const shirt = new PIXI.Graphics();
+  shirt.circle(0, 0, 13).fill({ color }).stroke({ color: 0xffffff, width: 2, alpha: 0.95 });
+  shirt.circle(0, 0, 4).fill({ color: 0xffffff, alpha: 0.92 });
+  root.addChild(shirt);
+  const numberText = new PIXI.Text({
+    text: String(number),
+    style: { fontFamily: "Arial", fontSize: 8, fontWeight: "900", fill: 0x10251c },
+  });
+  numberText.anchor.set(0.5);
+  numberText.position.set(0, -19);
+  root.addChild(numberText);
+  root.position.set(x, y);
+  return root;
 }
 
 export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName });
   latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName };
-  const sceneRef = useRef<{ app: Application; ball: Graphics; players: Graphics[]; targetX: number; targetY: number } | null>(null);
+  const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -60,7 +161,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       const turf = new PIXI.Graphics();
       turf.rect(0, 0, WIDTH, HEIGHT).fill({ color: FIELD });
       for (let i = 0; i < 10; i += 1) {
-        turf.rect(i * 90, 0, 45, HEIGHT).fill({ color: i % 2 === 0 ? 0x1b754b : 0x176b45, alpha: 0.55 });
+        turf.rect(i * 90, 0, 45, HEIGHT).fill({ color: i % 2 === 0 ? 0x1b754b : FIELD, alpha: 0.55 });
       }
       stage.addChild(turf);
 
@@ -73,6 +174,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       lines.rect(18, 198, 52, 110).stroke({ color: 0xe9fff2, width: 3, alpha: 0.82 });
       lines.rect(WIDTH - 146, 142, 128, 222).stroke({ color: 0xe9fff2, width: 3, alpha: 0.82 });
       lines.rect(WIDTH - 70, 198, 52, 110).stroke({ color: 0xe9fff2, width: 3, alpha: 0.82 });
+      lines.circle(112, HEIGHT / 2, 3).fill({ color: 0xe9fff2 });
+      lines.circle(WIDTH - 112, HEIGHT / 2, 3).fill({ color: 0xe9fff2 });
       lines.arc(146, HEIGHT / 2, 48, -Math.PI / 2, Math.PI / 2).stroke({ color: 0xe9fff2, width: 2, alpha: 0.75 });
       lines.arc(WIDTH - 146, HEIGHT / 2, 48, Math.PI / 2, -Math.PI / 2).stroke({ color: 0xe9fff2, width: 2, alpha: 0.75 });
       stage.addChild(lines);
@@ -80,24 +183,20 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       const goals = new PIXI.Graphics();
       goals.rect(3, 211, 16, 84).fill({ color: 0xeaf5ff, alpha: 0.85 });
       goals.rect(WIDTH - 19, 211, 16, 84).fill({ color: 0xeaf5ff, alpha: 0.85 });
+      goals.rect(2, 208, 18, 90).stroke({ color: 0xffffff, width: 2, alpha: 0.65 });
+      goals.rect(WIDTH - 20, 208, 18, 90).stroke({ color: 0xffffff, width: 2, alpha: 0.65 });
       stage.addChild(goals);
 
-      const positions = [
-        [95, 253], [210, 105], [210, 205], [210, 301], [210, 401],
-        [365, 140], [365, 253], [365, 366], [535, 140], [535, 253], [535, 366],
-        [690, 105], [690, 205], [690, 301], [690, 401], [805, 253],
-      ];
-      const players: Graphics[] = [];
-      positions.forEach(([x, y], index) => {
-        const isHome = index < 8;
-        const player = new PIXI.Graphics();
-        player.circle(0, 0, 17).fill({ color: 0x071b16, alpha: 0.35 });
-        player.circle(0, -3, 14).fill({ color: isHome ? HOME : AWAY }).stroke({ color: 0xffffff, width: 2 });
-        player.circle(0, -3, 4).fill({ color: 0xffffff, alpha: 0.95 });
-        player.position.set(x, y);
-        stage.addChild(player);
-        players.push(player);
-      });
+      const players: PlayerActor[] = [];
+      for (const home of [true, false]) {
+        HOME_FORMATION.forEach(([baseX, baseY], index) => {
+          const x = home ? baseX : WIDTH - baseX;
+          const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
+          const root = createPlayer(PIXI, home, index + 1, x, baseY, role);
+          stage.addChild(root);
+          players.push({ root, home, role, baseX: x, baseY, targetX: x, targetY: baseY });
+        });
+      }
 
       const ball = new PIXI.Graphics();
       ball.circle(0, 0, 9).fill({ color: 0xffffff }).stroke({ color: 0x18251e, width: 2 });
@@ -111,23 +210,42 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       app.canvas.style.height = "100%";
       app.canvas.style.display = "block";
       app.canvas.style.borderRadius = "18px";
-      const latestEvent = latestEventRef.current;
-      const initialTarget = eventTarget(latestEvent.eventIndex, latestEvent.eventType, latestEvent.eventTeamName, latestEvent.homeName, latestEvent.awayName);
-      sceneRef.current = { app, ball, players, targetX: initialTarget.x, targetY: initialTarget.y };
+
+      const latest = latestEventRef.current;
+      const side = getEventSide(latest.eventTeamName, latest.homeName, latest.awayName);
+      const target = getEventTarget(latest.eventIndex, latest.eventType, side);
+      const scene: Scene = {
+        app, ball, players,
+        ballFromX: WIDTH / 2, ballFromY: HEIGHT / 2,
+        ballTargetX: target.x, ballTargetY: target.y,
+        ballProgress: 1, ballDuration: target.duration, ballArc: target.arc,
+        eventType: latest.eventType,
+      };
+      movePlayers(scene, latest.eventType, side, target.x, target.y);
+      sceneRef.current = scene;
       setReady(true);
 
       let elapsed = 0;
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       app.ticker.add((ticker) => {
         elapsed += ticker.deltaMS / 1000;
-        const currentScene = sceneRef.current;
-        if (currentScene) {
-          ball.x += (currentScene.targetX - ball.x) * Math.min(1, ticker.deltaMS / 420);
-          ball.y += (currentScene.targetY - ball.y) * Math.min(1, ticker.deltaMS / 420);
-        }
-        ball.scale.set(1 + Math.sin(elapsed * 8) * 0.045);
-        players.forEach((player, index) => {
-          player.y += Math.sin(elapsed * 1.7 + index * 0.9) * 0.045;
+        const current = sceneRef.current;
+        if (!current) return;
+        const step = reducedMotion ? 1 : Math.min(1, ticker.deltaMS / 300);
+        current.players.forEach((player) => {
+          player.root.x += (player.targetX - player.root.x) * step;
+          player.root.y += (player.targetY - player.root.y) * step;
         });
+        if (current.ballProgress < 1) {
+          current.ballProgress = Math.min(1, current.ballProgress + ticker.deltaMS / current.ballDuration);
+          const progress = current.ballProgress;
+          const eased = progress * progress * (3 - 2 * progress);
+          current.ball.x = current.ballFromX + (current.ballTargetX - current.ballFromX) * eased;
+          current.ball.y = current.ballFromY + (current.ballTargetY - current.ballFromY) * eased
+            - Math.sin(progress * Math.PI) * current.ballArc;
+        }
+        const pulse = current.eventType === "goal" ? 0.11 : 0.035;
+        current.ball.scale.set(1 + Math.sin(elapsed * (current.eventType === "goal" ? 12 : 7)) * pulse);
       });
     }).catch(() => {
       if (!disposed) setFailed(true);
@@ -143,9 +261,17 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const target = eventTarget(eventIndex, eventType, eventTeamName, homeName, awayName);
-    scene.targetX = target.x;
-    scene.targetY = target.y;
+    const side = getEventSide(eventTeamName, homeName, awayName);
+    const target = getEventTarget(eventIndex, eventType, side);
+    scene.ballFromX = scene.ball.x;
+    scene.ballFromY = scene.ball.y;
+    scene.ballTargetX = target.x;
+    scene.ballTargetY = target.y;
+    scene.ballProgress = 0;
+    scene.ballDuration = target.duration;
+    scene.ballArc = target.arc;
+    scene.eventType = eventType;
+    movePlayers(scene, eventType, side, target.x, target.y);
   }, [eventIndex, eventType, eventTeamName, homeName, awayName]);
 
   return (
@@ -155,8 +281,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         <span className="match-pixi-fallback-ball">⚽</span>
         <span className="match-pixi-fallback-minute">{minute.toLocaleString("fa-IR")}′</span>
       </div>}
-      <div className="match-pixi-overlay match-pixi-home">{homeName}</div>
-      <div className="match-pixi-overlay match-pixi-away">{awayName}</div>
+      <div className="match-pixi-overlay match-pixi-home">{homeName} · ۱۱</div>
+      <div className="match-pixi-overlay match-pixi-away">{awayName} · ۱۱</div>
       <div className="match-pixi-minute">{minute.toLocaleString("fa-IR")}′</div>
       {failed && <span className="match-pixi-error">نمایش ساده مسابقه فعال است</span>}
     </div>
