@@ -123,7 +123,7 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   const direction = side > 0 ? 1 : -1;
   const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
   if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
-    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
+    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
   }
   if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 760 };
   if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
@@ -179,7 +179,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetY += (ballLane - player.baseY) * (isWideDefender ? 0.12 : 0.04);
       }
 
-      if (type === "pass" && receiverPlayerId && player.id === receiverPlayerId) {
+      if ((type === "pass" || type === "cross") && receiverPlayerId && player.id === receiverPlayerId) {
         const receiveX = Number.isFinite(receiverX) ? 18 + Math.max(0, Math.min(1, receiverX as number)) * (WIDTH - 36) : targetX;
         const receiveY = Number.isFinite(receiverY) ? 18 + Math.max(0, Math.min(1, receiverY as number)) * (HEIGHT - 36) : ballLane;
         player.targetX = receiveX - direction * 8;
