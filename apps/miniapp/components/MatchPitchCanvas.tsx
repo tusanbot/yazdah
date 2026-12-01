@@ -125,6 +125,7 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
     return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
   }
+  if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 760 };
   if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
   if (type === "shot" || type === "save") return { x: direction > 0 ? 815 : 85, y: lane, arc: 52, duration: 620 };
   if (type === "pass") return { x: direction > 0 ? 535 : 365, y: lane, arc: 18, duration: 430 };
@@ -135,8 +136,9 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
 function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number) {
   const isRestart = type === "kickoff" || type === "halftime" || type === "fulltime";
   const isShot = type === "shot" || type === "save" || type === "goal";
+  const isCross = type === "cross";
   const isRecovery = type === "recover";
-  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass";
+  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || isCross;
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
@@ -159,14 +161,18 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
 
     if (isAttacking) {
       if (player.role === "attacker") {
-        const runDepth = isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
+        const runDepth = isCross ? 178 : isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
         player.targetX += direction * runDepth;
-        // Off-ball forwards attack separate channels to stretch the back line.
-        const supportLane = laneOffset * (isShot ? 30 : 48);
-        player.targetY = ballLane + supportLane;
+        // During a cross, forwards attack near-post, central and far-post channels.
+        const supportLane = isCross
+          ? (laneOffset < -0.25 ? -66 : laneOffset > 0.25 ? 66 : 0)
+          : laneOffset * (isShot ? 30 : 48);
+        player.targetY = isCross
+          ? Math.max(105, Math.min(HEIGHT - 105, ballLane + supportLane))
+          : ballLane + supportLane;
       } else if (player.role === "midfielder") {
-        player.targetX += direction * (isRecovery ? 34 : isProgression ? 30 : 16);
-        player.targetY += (ballLane - player.baseY) * (isShot ? 0.2 : 0.32);
+        player.targetX += direction * (isCross ? 112 : isRecovery ? 34 : isProgression ? 30 : 16);
+        player.targetY += (ballLane - player.baseY) * (isCross ? 0.48 : isShot ? 0.2 : 0.32);
       } else if (player.role === "defender") {
         const isWideDefender = player.baseY < 150 || player.baseY > HEIGHT - 150;
         player.targetX += direction * (isWideDefender && isProgression ? (isRecovery ? 30 : 24) : isRecovery ? 12 : 5);
@@ -188,8 +194,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     } else {
       const compacting = Math.max(0, Math.min(1, 1 - Math.abs(player.baseY - ballLane) / 260));
       if (player.role === "defender") {
-        player.targetX += direction * (isShot ? 30 : 18);
-        player.targetY += (ballLane - player.baseY) * 0.2;
+        player.targetX += direction * (isCross ? 82 : isShot ? 30 : 18);
+        player.targetY += (ballLane - player.baseY) * (isCross ? 0.38 : 0.2);
       } else if (player.role === "midfielder") {
         player.targetX += direction * 13;
         player.targetY += (ballLane - player.baseY) * 0.18;
@@ -212,11 +218,14 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       }
     }
 
-    if (player.role === "keeper" && (isShot || type === "attack")) {
+    if (player.role === "keeper" && (isShot || isCross || type === "attack")) {
       const keeperDefendsHome = side < 0;
       if (player.home === keeperDefendsHome) {
         player.targetY = Math.max(205, Math.min(301, ballLane));
-        player.targetX = player.home ? 48 : WIDTH - 48;
+        // Step off the line to attack an aerial delivery, otherwise hold the goal line.
+        player.targetX = isCross
+          ? (player.home ? 104 : WIDTH - 104)
+          : (player.home ? 48 : WIDTH - 48);
         player.targetRotation = ballLane < HEIGHT / 2 ? -0.78 : 0.78;
       }
     }
