@@ -174,7 +174,7 @@ grant execute on function public.respond_friendly_match_request(uuid,uuid,boolea
 
 create or replace function public.activate_group_local_league(
   p_chat_id bigint,p_actor_user_id uuid,p_format text default 'round_robin'
-) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $
+) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $fn$
 declare
   v_league public.group_local_leagues%rowtype;
   v_min integer:=4;
@@ -209,7 +209,7 @@ begin
     'registrationDeadlineAt',v_deadline,'minimumTeams',v_min
   );
 end;
-$;
+$fn$;
 
 create or replace function public.join_group_local_league(p_chat_id bigint,p_user_id uuid,p_club_id uuid)
 returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
