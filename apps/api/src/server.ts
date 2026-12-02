@@ -1056,9 +1056,9 @@ app.get<{ Querystring: { q?: string } }>("/clubs/search", async (request, reply)
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const searches = await Promise.all([
     uuidPattern.test(query)
-      ? supabase.from("clubs").select("id,name,slug,city").eq("id", query).limit(5)
-      : supabase.from("clubs").select("id,name,slug,city").ilike("name", `%${query.replace(/[%_]/g, "")}%`).limit(10),
-    supabase.from("clubs").select("id,name,slug,city").ilike("slug", `%${query.replace(/[%_]/g, "")}%`).limit(10),
+      ? supabase.from("clubs").select("id,name,slug,city").eq("is_test", false).eq("id", query).limit(5)
+      : supabase.from("clubs").select("id,name,slug,city").eq("is_test", false).ilike("name", `%${query.replace(/[%_]/g, "")}%`).limit(10),
+    supabase.from("clubs").select("id,name,slug,city").eq("is_test", false).ilike("slug", `%${query.replace(/[%_]/g, "")}%`).limit(10),
   ]);
   const error = searches.find((result) => result.error)?.error;
   if (error) {

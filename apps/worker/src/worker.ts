@@ -130,7 +130,7 @@ async function enqueueDueWork(runDailyJobs: boolean) {
 
   if (!runDailyJobs) return;
   const stateDate = now.slice(0, 10);
-  const { data: clubs, error: clubsError } = await supabase.from("clubs").select("id").limit(1000);
+  const { data: clubs, error: clubsError } = await supabase.from("clubs").select("id").eq("is_test", false).limit(1000);
   if (clubsError) throw new Error(clubsError.message);
 
   for (const club of clubs ?? []) {
