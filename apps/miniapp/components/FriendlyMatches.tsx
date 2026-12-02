@@ -3,6 +3,7 @@
 import "./friendly-matches.css";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 type ClubSearchResult = { id: string; name: string; slug: string; city: string | null };
 type FriendlyRequest = {
@@ -59,6 +60,21 @@ export default function FriendlyMatches({
   const [busy, setBusy] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+
+  useEffect(() => {
+    if (!workspaceOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setWorkspaceOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [workspaceOpen]);
 
   const loadRequests = useCallback(async () => {
     if (!accessToken) return;
@@ -194,6 +210,18 @@ export default function FriendlyMatches({
   }
 
   return (
+    <>
+      {!workspaceOpen && <button type="button" className="friendly-workspace-launcher" onClick={() => setWorkspaceOpen(true)}>
+        <span><strong>🤝 بازی‌های دوستانه</strong><small>ارسال درخواست، زمان‌بندی و مدیریت مسابقات</small></span>
+        <span className="friendly-launcher-count">{requests.filter((item) => item.status === "pending").length.toLocaleString("fa-IR")} درخواست باز</span>
+      </button>}
+      {workspaceOpen && createPortal(
+        <div className="friendly-workspace-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setWorkspaceOpen(false); }}>
+          <div className="friendly-workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="friendly-workspace-title">
+            <header className="friendly-workspace-header">
+              <div><small>YAZDAH · CLUB MATCH CENTER</small><h2 id="friendly-workspace-title">مدیریت بازی‌های دوستانه</h2></div>
+              <button type="button" aria-label="بستن پنجره بازی‌های دوستانه" onClick={() => setWorkspaceOpen(false)}>✕</button>
+            </header>
     <section className="training-plan friendly-matches" aria-labelledby="friendly-heading">
       <h3 id="friendly-heading">🤝 بازی دوستانه</h3>
       <p className="muted">هر باشگاه در هر روز به وقت ایران فقط یک بازی دوستانه دارد. درخواست در انتظار پاسخ نیز سهمیه همان روز را رزرو می‌کند.</p>
@@ -230,5 +258,9 @@ export default function FriendlyMatches({
       <h4>📤 درخواست‌های ارسالی</h4>
       {outgoing.length ? <div className="prospects">{outgoing.map(requestCard)}</div> : <p className="muted">درخواست ارسالی ندارید.</p>}
     </section>
+          </div>
+        </div>, document.body
+      )}
+    </>
   );
 }
