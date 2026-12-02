@@ -285,14 +285,14 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       .select("id,telegram_chat_id,game_type,title,created_by_user_id,entry_fee,prize_pool,max_participants,status,settings,state,current_round,deadline_at,winner_user_id,created_at")
       .eq("id", request.params.gameId).eq("telegram_chat_id", chatId).maybeSingle();
     if (error) {
-      request.log.error({err:error,gameId:request.params.gameId,chatId},"group game detail database lookup failed");
+      console.error("[group-games] group game detail database lookup failed",{code:error.code,message:error.message,details:error.details,gameId:request.params.gameId,chatId});
       return reply.code(500).send({error:"group_game_load_failed",code:error.code??null});
     }
     if (!game) return reply.code(404).send({ error: "group_game_not_found" });
     const { data: participants, error: participantsError } = await supabase.from("group_game_participants")
       .select("user_id,club_id,formation,score,status,picks,joined_at").eq("game_id", game.id).order("joined_at");
     if (participantsError) {
-      request.log.error({err:participantsError,gameId:game.id,chatId},"group game participants database lookup failed");
+      console.error("[group-games] group game participants database lookup failed",{code:participantsError.code,message:participantsError.message,details:participantsError.details,gameId:game.id,chatId});
       return reply.code(500).send({error:"group_game_participants_load_failed",code:participantsError.code??null});
     }
     const me = (participants ?? []).find((p) => p.user_id === userId);
