@@ -1273,7 +1273,7 @@ export default function HomePage() {
                 selectedPlayerIds={selectedPlayerIds}
                 formation={tactics.formation}
                 onChange={setSelectedPlayerIds}
-                onPlayerDetails={setSelectedPlayer}
+                onPlayerDetails={(player) => setSelectedPlayer(players.find((item) => item.id === player.id) ?? null)}
               />}
               {contractStatus && <p className="notice" role="status">{contractStatus}</p>}
               <p className="muted">بازیکنان داخل زمین: {selectedPlayerIds.length.toLocaleString("fa-IR")} از ۱۱</p>
