@@ -1386,7 +1386,7 @@ export default function HomePage() {
                   ? <FriendlyMatches accessToken={session.accessToken} onMatchesChanged={() => { void loadMatches(session.accessToken); }} />
                   : <p className="muted">برای ثبت و پاسخ به درخواست‌های دوستانه، ابتدا وارد باشگاه شو.</p>}
               </div>}
-              {selectedMatchSimulationId && <MatchSimulation matchId={selectedMatchSimulationId} accessToken={session?.accessToken ?? ""} onClose={()=>setSelectedMatchSimulationId("")} />}
+              {selectedMatchSimulationId && <MatchSimulation key={selectedMatchSimulationId} matchId={selectedMatchSimulationId} accessToken={session?.accessToken ?? ""} onClose={()=>setSelectedMatchSimulationId("")} />}
             </section>
 <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
               <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => { setMarketSubTab("browse"); if (session) void loadMarket(session.accessToken); }}>📄 بازیکنان قراردادی</button>
