@@ -2054,12 +2054,16 @@ async function deliverTelegramOutbox(supabase: any, botToken: string, table: "te
       const { error: ackError } = await supabase.rpc("finish_pyramid_league_notification", { p_id: row.id, p_sent: sent, p_error: sent ? null : failure });
       if (ackError) console.error("[league-scheduler] league notification acknowledgement failed", { id: row.id, message: ackError.message });
     } else {
-      const now = new Date().toISOString();
-      const patch = sent
-        ? { status: "sent", sent_at: now, locked_at: null, last_error: null }
-        : { status: "failed", locked_at: null, last_error: failure.slice(0, 1000), available_at: new Date(Date.now() + Math.min(3600000, 15000 * (2 ** Math.max(0, Number(row.attempts ?? 1) - 1)))).toISOString() };
-      const { error: ackError } = await supabase.from(table).update(patch).eq("id", row.id).eq("status", "processing");
-      if (ackError) console.error("[league-scheduler] match notification acknowledgement failed", { id: row.id, message: ackError.message });
+      const { error: ackError } = await supabase.rpc("finish_telegram_notification", {
+        p_id: row.id,
+        p_sent: sent,
+        p_error: sent ? null : failure.slice(0, 1000),
+      });
+      if (ackError) console.error("[league-scheduler] match notification acknowledgement failed", {
+        id: row.id,
+        sent,
+        message: ackError.message,
+      });
     }
   }
 }
