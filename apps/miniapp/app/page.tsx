@@ -5,6 +5,7 @@ import GroupGames from "../components/GroupGames";
 import AdminSpecialPlayerTools from "../components/AdminSpecialPlayerTools";
 import MatchSimulation from "../components/MatchSimulation";
 import FriendlyMatches from "../components/FriendlyMatches";
+import LineupPitchEditor from "../components/LineupPitchEditor";
 
 declare global {
   interface Window {
@@ -396,16 +397,34 @@ export default function HomePage() {
   }
 
   async function loadCommunity(accessToken: string) {
-    const [missionResponse, unionResponse] = await Promise.all([
-      fetch(`${API_URL}/clubs/me/missions`, { headers: { Authorization: `Bearer ${accessToken}` } }),
-      fetch(`${API_URL}/unions`, { headers: { Authorization: `Bearer ${accessToken}` } }),
-    ]);
-    const missionBody = await missionResponse.json();
-    const unionBody = await unionResponse.json();
-    if (!missionResponse.ok) throw new Error(missionBody.error ?? "بارگذاری مأموریت‌ها ناموفق بود.");
-    if (!unionResponse.ok) throw new Error(unionBody.error ?? "بارگذاری اتحادیه‌ها ناموفق بود.");
-    setMissions(missionBody.missions as ClubMission[]);
-    setUnions(unionBody.unions as ClubUnion[]);
+    setCommunityBusy(true);
+    setCommunityStatus("");
+    try {
+      const [missionResponse, unionResponse] = await Promise.all([
+        fetch(`${API_URL}/clubs/me/missions`, { headers: { Authorization: `Bearer ${accessToken}` } }),
+        fetch(`${API_URL}/unions`, { headers: { Authorization: `Bearer ${accessToken}` } }),
+      ]);
+      const [missionBody, unionBody] = await Promise.all([
+        missionResponse.json().catch(() => ({})),
+        unionResponse.json().catch(() => ({})),
+      ]);
+      const failures: string[] = [];
+      if (missionResponse.ok && Array.isArray(missionBody.missions)) {
+        setMissions(missionBody.missions as ClubMission[]);
+      } else {
+        failures.push(missionBody.error ?? "بارگذاری مأموریت‌ها ناموفق بود.");
+      }
+      if (unionResponse.ok && Array.isArray(unionBody.unions)) {
+        setUnions(unionBody.unions as ClubUnion[]);
+      } else {
+        failures.push(unionBody.error ?? "بارگذاری اتحادیه‌ها ناموفق بود.");
+      }
+      if (failures.length) setCommunityStatus(failures.join(" · "));
+    } catch (error) {
+      setCommunityStatus(error instanceof Error ? error.message : "بارگذاری بخش جامعه ناموفق بود.");
+    } finally {
+      setCommunityBusy(false);
+    }
   }
 
   async function claimMission(missionId: string) {
@@ -434,7 +453,7 @@ export default function HomePage() {
         body: JSON.stringify({ name: unionName.trim(), tag: unionTag.trim() }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error === "union_name_tag_or_membership_conflict" ? "نام یا نشان تکراری است، یا باشگاهت از قبل عضو اتحادیه‌ای است." : body.error ?? "ساخت اتحادیه ناموفق بود.");
+      if (!response.ok) throw new Error(body.error === "club_already_in_union" ? "این باشگاه از قبل عضو یک اتحادیه است و نمی‌تواند اتحادیهٔ دیگری ایجاد کند." : body.error === "union_name_tag_or_membership_conflict" ? "نام یا نشان اتحادیه قبلاً ثبت شده است؛ یک نام و نشان دیگر انتخاب کن." : body.error ?? "ساخت اتحادیه ناموفق بود.");
       setUnionName(""); setUnionTag("");
       await loadCommunity(session.accessToken);
       setCommunityStatus("اتحادیه ایجاد شد.");
@@ -1249,15 +1268,15 @@ export default function HomePage() {
                 <button type="button" onClick={saveTrainingPlan}>ذخیره برنامه</button>
                 {trainingStatus && <p className="notice" role="status">{trainingStatus}</p>}
               </div>
-              {players.length === 0 ? <p className="muted">هنوز بازیکنی در تیم اصلی ثبت نشده است. از آکادمی بازیکن جذب و ارتقا بده.</p> : <div className="prospects compact-list">
-                {(showAllPlayers ? players : players.slice(0, 5)).map((player) => <article className="prospect compact-player" key={player.id}>
-                  <div className="player-summary"><strong>{countryFlag(player.nationality_code)} {player.full_name}</strong><span className="player-stats"><b>⚽ {player.position}</b><b>⭐ {player.overall}</b><b>📈 {player.potential}</b><b>⚡ {player.fitness}</b></span></div>
-                  <div className="player-actions"><label className="lineup-check"><input type="checkbox" checked={selectedPlayerIds.includes(player.id)} onChange={(event) => setSelectedPlayerIds((ids) => event.target.checked ? [...ids, player.id] : ids.filter((id) => id !== player.id))} /> ترکیب</label><button type="button" className="secondary-button" onClick={() => setSelectedPlayer(player)}>جزئیات</button></div>
-                </article>)}
-                {players.length > 5 && <button type="button" className="secondary-button list-toggle" onClick={() => setShowAllPlayers((value) => !value)}>{showAllPlayers ? "نمایش کمتر" : `نمایش همهٔ ${players.length} بازیکن`}</button>}
-              </div>}
+              {players.length === 0 ? <p className="muted">هنوز بازیکنی در تیم اصلی ثبت نشده است. از آکادمی بازیکن جذب و ارتقا بده.</p> : <LineupPitchEditor
+                players={players}
+                selectedPlayerIds={selectedPlayerIds}
+                formation={tactics.formation}
+                onChange={setSelectedPlayerIds}
+                onPlayerDetails={setSelectedPlayer}
+              />}
               {contractStatus && <p className="notice" role="status">{contractStatus}</p>}
-              <p className="muted">انتخاب‌شده: {selectedPlayerIds.length} از ۱۱</p>
+              <p className="muted">بازیکنان داخل زمین: {selectedPlayerIds.length.toLocaleString("fa-IR")} از ۱۱</p>
               <button type="button" disabled={lineupBusy || selectedPlayerIds.length !== 11} onClick={saveLineup}>{lineupBusy ? "در حال ذخیره…" : "ذخیره ترکیب اصلی"}</button>
               {lineupStatus && <p className="notice" role="status">{lineupStatus}</p>}
             </section>

@@ -1473,7 +1473,7 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     if (method === "GET" && path === "/clubs/me/missions") {
       const { data, error } = await supabase.from("mission_definitions")
         .select("id,title,description,mission_type,target_count,reward_coins,progress:club_mission_progress(progress,claimed_at)")
-        .eq("active", true).order("id");
+        .eq("active", true).eq("progress.club_id", clubId).order("id");
       if (error) { logSupabaseError("miniapp.missions", error); return addCors(json({ error: "missions_load_failed" }, 500), request, allowedOrigins); }
       return addCors(json({ missions: (data ?? []).map((mission: any) => ({
         ...mission, progress: mission.progress?.[0]?.progress ?? 0, claimedAt: mission.progress?.[0]?.claimed_at ?? null,
@@ -1669,6 +1669,13 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       const { name, tag } = body;
       if (typeof name !== "string" || name.trim().length < 3 || name.trim().length > 60 ||
           typeof tag !== "string" || !/^[a-z0-9]{2,6}$/i.test(tag)) return addCors(json({ error: "union_input_invalid" }, 400), request, allowedOrigins);
+      const { data: currentMembership, error: membershipError } = await supabase.from("club_union_members")
+        .select("union_id").eq("club_id", clubId).maybeSingle();
+      if (membershipError) {
+        logSupabaseError("miniapp.unions.membership", membershipError);
+        return addCors(json({ error: "union_membership_lookup_failed" }, 500), request, allowedOrigins);
+      }
+      if (currentMembership) return addCors(json({ error: "club_already_in_union" }, 409), request, allowedOrigins);
       const { data, error } = await supabase.rpc("create_club_union", { p_club_id: clubId, p_name: name.trim(), p_tag: tag.toUpperCase() });
       if (error) {
         if (error.code === "23505") return addCors(json({ error: "union_name_tag_or_membership_conflict" }, 409), request, allowedOrigins);
