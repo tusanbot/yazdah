@@ -191,6 +191,44 @@ async function deliverTelegramNotifications() {
   return processed;
 }
 
+
+async function processGroupLocalLeagueTick() {
+  const { data, error } = await supabase.rpc("process_group_local_league_tick");
+  if (error) throw new Error(`group_local_league_tick_failed:${error.message}`);
+  const result = (data ?? {}) as {
+    startedChatIds?: Array<number | string>;
+    cancelledChatIds?: Array<number | string>;
+  };
+  if (!telegramBotToken) return;
+  const notifications = [
+    ...(result.startedChatIds ?? []).map((chatId) => ({
+      chatId,
+      text: "🏁 لیگ محلی این گروه آغاز شد! برنامه مسابقات و جدول در بخش لیگ محلی مینی‌اپ در دسترس است.",
+    })),
+    ...(result.cancelledChatIds ?? []).map((chatId) => ({
+      chatId,
+      text: "⏸ ثبت‌نام لیگ محلی به پایان رسید، اما تعداد باشگاه‌ها به حدنصاب نرسید؛ لیگ لغو شد.",
+    })),
+  ];
+  for (const notification of notifications) {
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: notification.chatId, text: notification.text }),
+      });
+      const body = await response.json() as { ok?: boolean; description?: string };
+      if (!response.ok || !body.ok) throw new Error(body.description ?? `telegram_http_${response.status}`);
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "local_league_group_notification_failed",
+        chatId: notification.chatId,
+        error: error instanceof Error ? error.message : "telegram_send_failed",
+      }));
+    }
+  }
+}
+
 async function pollOnce() {
   const { data, error } = await supabase.rpc("claim_game_job", { p_lease_seconds: leaseSeconds });
   if (error) throw new Error(error.message);
@@ -214,6 +252,7 @@ async function pollOnce() {
 export async function runScheduledBatch() {
   const now = new Date();
   const runDailyJobs = now.getUTCHours() === 0 && now.getUTCMinutes() === 5;
+  await processGroupLocalLeagueTick();
   await enqueueDueWork(runDailyJobs);
   await processExpiredGroupGames();
   await deliverTelegramNotifications();

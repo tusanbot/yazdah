@@ -1,0 +1,22 @@
+.friendly-matches .friendly-search-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+}
+.friendly-matches .friendly-search-row input { width:100%; min-width:0; }
+.friendly-matches .friendly-actions,
+.friendly-matches .friendly-mode-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.friendly-matches .friendly-actions button,
+.friendly-matches .friendly-mode-row button { flex:1 1 auto; }
+.friendly-matches .prospects > button { width:100%; text-align:right; }
+.friendly-matches [aria-pressed="true"] { outline:2px solid rgba(212,175,86,.65); outline-offset:2px; }
+@media (max-width:480px) {
+  .friendly-matches .friendly-search-row { grid-template-columns:minmax(0,1fr); }
+  .friendly-matches .friendly-search-row button { width:100%; }
+}

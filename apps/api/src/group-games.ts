@@ -625,11 +625,13 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
     const { count } = await supabase.from("group_local_league_entries")
       .select("club_id", { count: "exact", head: true }).eq("telegram_chat_id", chatId);
     const leagueData = data && typeof data === "object" ? data as Record<string, unknown> : {};
-    const deadline = typeof leagueData.registration_deadline_at === "string"
-      ? new Date(leagueData.registration_deadline_at).toLocaleString("fa-IR") : "۲۴ ساعت آینده";
+    const rawDeadline = leagueData.registrationDeadlineAt ?? leagueData.registration_deadline_at;
+    const deadline = typeof rawDeadline === "string"
+      ? new Date(rawDeadline).toLocaleString("fa-IR") : "مهلت ثبت‌نام کوتاه";
+    const minimumTeams = Number(leagueData.minimumTeams ?? 4);
     const format = leagueData.format === "knockout" ? "حذفی" : "دوره‌ای";
     await notifyLocalLeagueGroup(botToken, chatId,
-      `🏆 لیگ محلی ${format} ایجاد شد.\nثبت‌نام باشگاه‌ها فعال است.\nتعداد ثبت‌نام: ${count ?? 0} · حداقل لازم: ۴ باشگاه\nپایان مهلت: ${deadline}\n\nاعضا می‌توانند مستقیماً از همین پیام ثبت‌نام کنند.`,
+      `🏆 لیگ محلی ${format} ایجاد شد.\nثبت‌نام باشگاه‌ها فعال است.\nتعداد ثبت‌نام: ${count ?? 0} · حداقل لازم: ${minimumTeams} باشگاه\nپایان مهلت: ${deadline}\n\nاعضا می‌توانند مستقیماً از همین پیام ثبت‌نام کنند.`,
       true);
     return { league: data };
   });
@@ -669,8 +671,10 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
       supabase.from("group_local_league_entries").select("club_id", { count: "exact", head: true }).eq("telegram_chat_id", chatId),
       supabase.from("clubs").select("name").eq("id", membership.club_id).maybeSingle(),
     ]);
+    const joinData = data && typeof data === "object" ? data as Record<string, unknown> : {};
+    const minimumTeams = Number(joinData.minimumTeams ?? 4);
     await notifyLocalLeagueGroup(botToken, chatId,
-      `✅ ${clubResult.data?.name ?? "یک باشگاه"} به لیگ محلی پیوست.\nتعداد ثبت‌نام‌ها: ${count ?? 0} · حداقل لازم: ۴ باشگاه\nثبت‌نام از طریق گروه و مینی‌اپ همگام است.`,
+      `✅ ${clubResult.data?.name ?? "یک باشگاه"} به لیگ محلی پیوست.\nتعداد ثبت‌نام‌ها: ${count ?? 0} · حداقل لازم: ${minimumTeams} باشگاه\nثبت‌نام از طریق گروه و مینی‌اپ همگام است.`,
       true);
     return data;
   });

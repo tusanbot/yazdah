@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import GroupGames from "../components/GroupGames";
 import AdminSpecialPlayerTools from "../components/AdminSpecialPlayerTools";
 import MatchSimulation from "../components/MatchSimulation";
+import FriendlyMatches from "../components/FriendlyMatches";
 
 declare global {
   interface Window {
@@ -1261,6 +1262,7 @@ export default function HomePage() {
             </section>
             <section hidden={activeTab !== "matches"} className="academy league-workspace" aria-labelledby="matches-heading">
               <h2 id="matches-heading">🏆 لیگ‌ها و مسابقات</h2>
+              {session && activeTab === "matches" && <FriendlyMatches accessToken={session.accessToken} onMatchesChanged={() => { void loadMatches(session.accessToken); }} />}
               <div className="league-tier-banner">
                 <div><span className="club-level">سطح فعلی باشگاه</span><strong>{leagueData?.tier?.name ?? "لیگ پایه"}</strong><small>مسابقات هر روز ساعت {leagueData?.settings?.kickoffTime ?? "۲۰:۰۰"} به وقت ایران</small></div>
                 <span className="league-emblem">🏆</span>

@@ -1042,6 +1042,158 @@ app.post<{ Body: { playerIds?: string[] } }>("/clubs/me/lineup", async (request,
   return { success: true };
 });
 
+
+app.get<{ Querystring: { q?: string } }>("/clubs/search", async (request, reply) => {
+  if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
+  const userId = readSession(request.headers.authorization);
+  if (!userId) return reply.code(401).send({ error: "session_invalid_or_expired" });
+  const query = String(request.query.q ?? "").trim();
+  if (query.length < 2 || query.length > 80) return reply.code(400).send({ error: "club_search_query_invalid" });
+  let ownClubId: string | null;
+  try { ownClubId = await ownedClubId(userId); } catch {
+    return reply.code(500).send({ error: "club_lookup_failed" });
+  }
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const searches = await Promise.all([
+    uuidPattern.test(query)
+      ? supabase.from("clubs").select("id,name,slug,city").eq("id", query).limit(5)
+      : supabase.from("clubs").select("id,name,slug,city").ilike("name", `%${query.replace(/[%_]/g, "")}%`).limit(10),
+    supabase.from("clubs").select("id,name,slug,city").ilike("slug", `%${query.replace(/[%_]/g, "")}%`).limit(10),
+  ]);
+  const error = searches.find((result) => result.error)?.error;
+  if (error) {
+    request.log.error({ err: error }, "club search failed");
+    return reply.code(500).send({ error: "club_search_failed" });
+  }
+  const unique = new Map<string, { id: string; name: string; slug: string; city: string | null }>();
+  for (const result of searches) for (const club of result.data ?? []) {
+    if (club.id !== ownClubId) unique.set(club.id, club);
+  }
+  return { clubs: [...unique.values()].slice(0, 10) };
+});
+
+app.get("/clubs/me/friendlies", async (request, reply) => {
+  if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
+  const userId = readSession(request.headers.authorization);
+  if (!userId) return reply.code(401).send({ error: "session_invalid_or_expired" });
+  let clubId: string | null;
+  try { clubId = await ownedClubId(userId); } catch (error) {
+    request.log.error({ err: error }, "friendly club lookup failed");
+    return reply.code(500).send({ error: "club_lookup_failed" });
+  }
+  if (!clubId) return reply.code(404).send({ error: "club_not_found" });
+  const { data: requests, error } = await supabase.from("friendly_match_requests")
+    .select("id,requester_user_id,requester_club_id,opponent_club_id,mode,kickoff_at,status,match_id,responded_at,created_at")
+    .or(`requester_club_id.eq.${clubId},opponent_club_id.eq.${clubId}`)
+    .order("created_at", { ascending: false }).limit(40);
+  if (error) {
+    request.log.error({ err: error }, "friendly requests lookup failed");
+    return reply.code(500).send({ error: "friendly_requests_load_failed" });
+  }
+  const clubIds = [...new Set((requests ?? []).flatMap((item) => [item.requester_club_id, item.opponent_club_id]))];
+  const { data: clubs, error: clubsError } = clubIds.length
+    ? await supabase.from("clubs").select("id,name,slug").in("id", clubIds)
+    : { data: [], error: null };
+  if (clubsError) return reply.code(500).send({ error: "friendly_club_names_load_failed" });
+  const clubMap = new Map((clubs ?? []).map((club) => [club.id, club]));
+  return {
+    clubId,
+    requests: (requests ?? []).map((item) => ({
+      ...item,
+      requesterClubName: clubMap.get(item.requester_club_id)?.name ?? "باشگاه",
+      opponentClubName: clubMap.get(item.opponent_club_id)?.name ?? "باشگاه",
+      direction: item.requester_club_id === clubId ? "outgoing" : "incoming",
+    })),
+  };
+});
+
+app.post<{ Body: { opponentClubId?: string; opponentQuery?: string; mode?: "immediate" | "scheduled"; kickoffAt?: string } }>(
+  "/clubs/me/friendlies", async (request, reply) => {
+    if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
+    const userId = readSession(request.headers.authorization);
+    if (!userId) return reply.code(401).send({ error: "session_invalid_or_expired" });
+    let clubId: string | null;
+    try { clubId = await ownedClubId(userId); } catch (error) {
+      request.log.error({ err: error }, "friendly requester club lookup failed");
+      return reply.code(500).send({ error: "club_lookup_failed" });
+    }
+    if (!clubId) return reply.code(404).send({ error: "club_not_found" });
+    const body = request.body ?? {};
+    const mode = body.mode;
+    if (mode !== "immediate" && mode !== "scheduled") return reply.code(400).send({ error: "friendly_mode_invalid" });
+    let opponentClubId = typeof body.opponentClubId === "string" ? body.opponentClubId : "";
+    if (!opponentClubId && typeof body.opponentQuery === "string") {
+      const query = body.opponentQuery.trim();
+      if (query.length < 2 || query.length > 80) return reply.code(400).send({ error: "club_search_query_invalid" });
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const { data: found, error: searchError } = uuidPattern.test(query)
+        ? await supabase.from("clubs").select("id,name").eq("id", query).limit(2)
+        : await supabase.from("clubs").select("id,name").ilike("name", `%${query.replace(/[%_]/g, "")}%`).limit(2);
+      if (searchError) return reply.code(500).send({ error: "club_search_failed" });
+      if (!found?.length) return reply.code(404).send({ error: "friendly_opponent_not_found" });
+      if (found.length > 1) return reply.code(409).send({ error: "club_search_ambiguous", clubs: found });
+      opponentClubId = found[0].id;
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(opponentClubId)) {
+      return reply.code(400).send({ error: "friendly_opponent_invalid" });
+    }
+    let kickoffAt: string | null = null;
+    if (mode === "scheduled") {
+      const timestamp = typeof body.kickoffAt === "string" ? Date.parse(body.kickoffAt) : Number.NaN;
+      if (!Number.isFinite(timestamp) || timestamp < Date.now() + 5 * 60_000 || timestamp > Date.now() + 30 * 86400_000) {
+        return reply.code(400).send({ error: "friendly_kickoff_invalid" });
+      }
+      kickoffAt = new Date(timestamp).toISOString();
+    }
+    const { data, error } = await supabase.rpc("create_friendly_match_request", {
+      p_user_id: userId, p_opponent_club_id: opponentClubId, p_mode: mode, p_kickoff_at: kickoffAt,
+    });
+    if (error) {
+      if (error.code === "23505" || error.message.includes("friendly_daily_limit_reached")) {
+        return reply.code(409).send({ error: "friendly_daily_limit_reached" });
+      }
+      if (error.code === "P0002") return reply.code(404).send({ error: error.message });
+      if (error.code === "22023") return reply.code(400).send({ error: error.message });
+      if (error.code === "42501") return reply.code(403).send({ error: error.message });
+      request.log.error({ err: error }, "friendly request creation failed");
+      return reply.code(500).send({ error: "friendly_request_create_failed" });
+    }
+    return { request: data };
+  }
+);
+
+app.post<{ Params: { requestId: string }; Body: { accept?: boolean } }>(
+  "/clubs/me/friendlies/:requestId/respond", async (request, reply) => {
+    if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
+    const userId = readSession(request.headers.authorization);
+    if (!userId) return reply.code(401).send({ error: "session_invalid_or_expired" });
+    const requestId = request.params.requestId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return reply.code(400).send({ error: "friendly_request_id_invalid" });
+    }
+    if (typeof request.body?.accept !== "boolean") return reply.code(400).send({ error: "friendly_response_invalid" });
+    const { data, error } = await supabase.rpc("respond_friendly_match_request", {
+      p_request_id: requestId, p_user_id: userId, p_accept: request.body.accept,
+    });
+    if (error) {
+      if (error.code === "P0002") return reply.code(404).send({ error: error.message });
+      if (error.code === "42501") return reply.code(403).send({ error: "friendly_response_not_authorized" });
+      if (error.message.includes("friendly_daily_limit_reached")) return reply.code(409).send({ error: "friendly_daily_limit_reached" });
+      if (error.code === "22023" || error.code === "23505") return reply.code(409).send({ error: error.message });
+      request.log.error({ err: error }, "friendly request response failed");
+      return reply.code(500).send({ error: "friendly_response_failed" });
+    }
+    const result = data as Record<string, unknown>;
+    let resolved: unknown = null;
+    if (result.immediate === true && typeof result.matchId === "string") {
+      const resolution = await supabase.rpc("resolve_match", { p_match_id: result.matchId });
+      if (!resolution.error) resolved = resolution.data;
+      else request.log.error({ err: resolution.error, matchId: result.matchId }, "immediate friendly resolution deferred to worker");
+    }
+    return { result, match: resolved, resolutionPending: result.immediate === true && !resolved };
+  }
+);
+
 app.get("/clubs/me/matches", async (request, reply) => {
   if (!supabase) return reply.code(503).send({ error: "database_not_configured" });
   const userId = readSession(request.headers.authorization);
