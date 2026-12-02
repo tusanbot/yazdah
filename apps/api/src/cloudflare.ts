@@ -322,16 +322,13 @@ async function updateGroupGameTelegramDeliveryState(
   if (error) logSupabaseError("group_game.telegram_delivery_state", error);
 }
 
-async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[], internalSecret?: string, botToken?: string): Promise<Response | null> {
-  const path = new URL(request.url).pathname;
-  const method = request.method.toUpperCase();
-  const nativePaths = new Set([
+const workerNativeApiPaths = new Set([
     "GET /", "GET /health", "GET /clubs/me", "POST /clubs", "GET /clubs/me/players", "GET /market",
     "GET /clubs/me/transfer-listings", "POST /clubs/me/transfer-listings",
     "POST /market/buy", "POST /clubs/me/transfer-listings/withdraw",
     "GET /market/free-agents", "POST /market/free-agents/sign", "GET /market/staff", "POST /market/staff/sign",
     "GET /clubs/me/transfer-offers", "POST /market/offers", "POST /clubs/me/transfer-offers/respond", "POST /market/offers/accept-counter",
-    "GET /clubs/me/matches", "GET /clubs/me/finance", "GET /clubs/me/league", "POST /clubs/me/league/join", "GET /clubs/me/missions", "POST /clubs/me/missions/claim", "GET /clubs/me/academy",
+    "GET /clubs/search", "GET /clubs/me/friendlies", "POST /clubs/me/friendlies", "GET /clubs/me/matches", "GET /clubs/me/finance", "GET /clubs/me/league", "POST /clubs/me/league/join", "GET /clubs/me/missions", "POST /clubs/me/missions/claim", "GET /clubs/me/academy",
     "POST /clubs/me/academy/activate", "POST /clubs/me/academy/upgrade", "POST /clubs/me/academy/promote", "POST /clubs/me/academy/offers", "POST /clubs/me/academy/loans/return",
     "GET /clubs/me/shop", "POST /clubs/me/shop/purchase", "POST /clubs/me/shop/use", "GET /clubs/me/special-player-packs", "POST /clubs/me/special-player-packs/open",
     "GET /clubs/me/staff", "POST /clubs/me/staff/upgrade", "POST /clubs/me/staff/release", "GET /clubs/me/training-plan", "POST /clubs/me/training-plan",
@@ -340,8 +337,22 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
     "POST /internal/telegram-groups/register", "GET /internal/telegram-groups/league", "POST /internal/telegram-groups/league/create", "POST /internal/telegram-groups/league/join", "GET /internal/telegram-groups/games", "POST /internal/telegram-groups/games", "POST /internal/telegram-groups/games/join", "POST /internal/telegram-groups/games/manage", "GET /internal/telegram-groups/games/state", "POST /internal/telegram-groups/games/action", "POST /internal/telegram-groups/games/message",
     "GET /internal/telegram-groups/shop", "POST /internal/telegram-groups/shop/purchase", "POST /internal/telegram-groups/shop/open-pack",
   ]);
-  const dynamicNativePath = /^\/clubs\/me\/matches\/[0-9a-f-]{36}\/resolve$/i.test(path);
-  if (!nativePaths.has(method + " " + path) && !path.startsWith("/groups/") && !dynamicNativePath) return null;
+
+export function isWorkerApiRouteImplemented(method: string, path: string): boolean {
+  const verb = method.toUpperCase();
+  const dynamicRoute =
+    (verb === "POST" && /^\\/clubs\\/me\\/matches\\/[0-9a-f-]{36}\\/resolve$/i.test(path)) ||
+    (verb === "GET" && /^\\/clubs\\/me\\/matches\\/[0-9a-f-]{36}\\/simulation$/i.test(path)) ||
+    (verb === "POST" && /^\\/clubs\\/me\\/friendlies\\/[0-9a-f-]{36}\\/respond$/i.test(path));
+  return workerNativeApiPaths.has(verb + " " + path) || path.startsWith("/groups/") || dynamicRoute;
+}
+
+async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[], internalSecret?: string, botToken?: string): Promise<Response | null> {
+  const path = new URL(request.url).pathname;
+  const method = request.method.toUpperCase();
+  const friendlyResponseMatch = path.match(/^\\/clubs\\/me\\/friendlies\\/([0-9a-f-]{36})\\/respond$/i);
+  const matchSimulationMatch = path.match(/^\\/clubs\\/me\\/matches\\/([0-9a-f-]{36})\\/simulation$/i);
+  if (!isWorkerApiRouteImplemented(method, path)) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
     if (!supabase) return addCors(json({ status: "unavailable", service: "yazdah-api", database: "not_configured" }, 503), request, allowedOrigins);
     const { error } = await supabase.from("game_users").select("id").limit(1);
@@ -931,6 +942,217 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
 
   const userId = workerSessionUserId(request.headers.get("authorization"), sessionSecret);
   if (!userId) return addCors(json({ error: "session_invalid_or_expired" }, 401), request, allowedOrigins);
+
+  if (method === "GET" && path === "/clubs/search") {
+    const query = String(new URL(request.url).searchParams.get("q") ?? "").trim();
+    if (query.length < 2 || query.length > 80) {
+      return addCors(json({ error: "club_search_query_invalid" }, 400), request, allowedOrigins);
+    }
+    let ownClubId: string | null;
+    try {
+      ownClubId = await workerOwnedClubId(supabase, userId);
+    } catch (error) {
+      logSupabaseError("miniapp.club_search.ownership", error);
+      return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins);
+    }
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const safeQuery = query.replace(/[%_]/g, "");
+    const searches = await Promise.all([
+      uuidPattern.test(query)
+        ? supabase.from("clubs").select("id,name,slug,city").eq("is_test", false).eq("id", query).limit(5)
+        : supabase.from("clubs").select("id,name,slug,city").eq("is_test", false).ilike("name", `%${safeQuery}%`).limit(10),
+      supabase.from("clubs").select("id,name,slug,city").eq("is_test", false).ilike("slug", `%${safeQuery}%`).limit(10),
+    ]);
+    const searchError = searches.find((result: any) => result.error)?.error;
+    if (searchError) {
+      logSupabaseError("miniapp.club_search", searchError);
+      return addCors(json({ error: "club_search_failed" }, 500), request, allowedOrigins);
+    }
+    const unique = new Map<string, any>();
+    for (const result of searches) {
+      for (const club of result.data ?? []) {
+        if (club.id !== ownClubId) unique.set(club.id, club);
+      }
+    }
+    return addCors(json({ clubs: [...unique.values()].slice(0, 10) }), request, allowedOrigins);
+  }
+
+  if (method === "GET" && path === "/clubs/me/friendlies") {
+    let clubId: string | null;
+    try {
+      clubId = await workerOwnedClubId(supabase, userId);
+    } catch (error) {
+      logSupabaseError("miniapp.friendlies.ownership", error);
+      return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins);
+    }
+    if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
+    const { data: requests, error } = await supabase.from("friendly_match_requests")
+      .select("id,requester_user_id,requester_club_id,opponent_club_id,mode,kickoff_at,status,match_id,responded_at,created_at")
+      .or(`requester_club_id.eq.${clubId},opponent_club_id.eq.${clubId}`)
+      .order("created_at", { ascending: false }).limit(40);
+    if (error) {
+      logSupabaseError("miniapp.friendlies.list", error);
+      return addCors(json({ error: "friendly_requests_load_failed" }, 500), request, allowedOrigins);
+    }
+    const clubIds = [...new Set((requests ?? []).flatMap((item: any) => [item.requester_club_id, item.opponent_club_id]))];
+    const { data: clubs, error: clubsError } = clubIds.length
+      ? await supabase.from("clubs").select("id,name,slug").in("id", clubIds)
+      : { data: [], error: null };
+    if (clubsError) {
+      logSupabaseError("miniapp.friendlies.club_names", clubsError);
+      return addCors(json({ error: "friendly_club_names_load_failed" }, 500), request, allowedOrigins);
+    }
+    const clubMap = new Map((clubs ?? []).map((club: any) => [club.id, club]));
+    return addCors(json({
+      clubId,
+      requests: (requests ?? []).map((item: any) => ({
+        ...item,
+        requesterClubName: (clubMap.get(item.requester_club_id) as any)?.name ?? "باشگاه",
+        opponentClubName: (clubMap.get(item.opponent_club_id) as any)?.name ?? "باشگاه",
+        direction: item.requester_club_id === clubId ? "outgoing" : "incoming",
+      })),
+    }), request, allowedOrigins);
+  }
+
+  if (method === "POST" && path === "/clubs/me/friendlies") {
+    let payload: unknown;
+    try { payload = await request.json(); } catch { payload = null; }
+    if (!isRecord(payload)) return addCors(json({ error: "friendly_request_input_invalid" }, 400), request, allowedOrigins);
+    let clubId: string | null;
+    try {
+      clubId = await workerOwnedClubId(supabase, userId);
+    } catch (error) {
+      logSupabaseError("miniapp.friendlies.ownership", error);
+      return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins);
+    }
+    if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
+    const mode = payload.mode;
+    if (mode !== "immediate" && mode !== "scheduled") {
+      return addCors(json({ error: "friendly_mode_invalid" }, 400), request, allowedOrigins);
+    }
+    let opponentClubId = typeof payload.opponentClubId === "string" ? payload.opponentClubId : "";
+    if (!opponentClubId && typeof payload.opponentQuery === "string") {
+      const query = payload.opponentQuery.trim();
+      if (query.length < 2 || query.length > 80) return addCors(json({ error: "club_search_query_invalid" }, 400), request, allowedOrigins);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const safeQuery = query.replace(/[%_]/g, "");
+      const { data: found, error: searchError } = uuidPattern.test(query)
+        ? await supabase.from("clubs").select("id,name").eq("id", query).eq("is_test", false).limit(2)
+        : await supabase.from("clubs").select("id,name").eq("is_test", false).ilike("name", `%${safeQuery}%`).limit(2);
+      if (searchError) {
+        logSupabaseError("miniapp.friendlies.opponent_search", searchError);
+        return addCors(json({ error: "club_search_failed" }, 500), request, allowedOrigins);
+      }
+      if (!found?.length) return addCors(json({ error: "friendly_opponent_not_found" }, 404), request, allowedOrigins);
+      if (found.length > 1) return addCors(json({ error: "club_search_ambiguous", clubs: found }), request, allowedOrigins);
+      opponentClubId = found[0]!.id;
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(opponentClubId)) {
+      return addCors(json({ error: "friendly_opponent_invalid" }, 400), request, allowedOrigins);
+    }
+    const { data: opponent, error: opponentError } = await supabase.from("clubs")
+      .select("id").eq("id", opponentClubId).eq("is_test", false).maybeSingle();
+    if (opponentError) {
+      logSupabaseError("miniapp.friendlies.opponent", opponentError);
+      return addCors(json({ error: "friendly_opponent_lookup_failed" }, 500), request, allowedOrigins);
+    }
+    if (!opponent || opponentClubId === clubId) return addCors(json({ error: "friendly_opponent_not_found" }, 404), request, allowedOrigins);
+
+    let kickoffAt: string | null = null;
+    if (mode === "scheduled") {
+      const timestamp = typeof payload.kickoffAt === "string" ? Date.parse(payload.kickoffAt) : Number.NaN;
+      if (!Number.isFinite(timestamp) || timestamp < Date.now() + 5 * 60_000 || timestamp > Date.now() + 30 * 86400_000) {
+        return addCors(json({ error: "friendly_kickoff_invalid" }, 400), request, allowedOrigins);
+      }
+      kickoffAt = new Date(timestamp).toISOString();
+    }
+    const { data, error } = await supabase.rpc("create_friendly_match_request", {
+      p_user_id: userId, p_opponent_club_id: opponentClubId, p_mode: mode, p_kickoff_at: kickoffAt,
+    });
+    if (error) {
+      logSupabaseError("miniapp.friendlies.create", error);
+      if (error.code === "23505" || error.message.includes("friendly_daily_limit_reached")) {
+        return addCors(json({ error: "friendly_daily_limit_reached" }, 409), request, allowedOrigins);
+      }
+      if (error.code === "P0002") return addCors(json({ error: error.message }, 404), request, allowedOrigins);
+      if (error.code === "22023") return addCors(json({ error: error.message }, 400), request, allowedOrigins);
+      if (error.code === "42501") return addCors(json({ error: error.message }, 403), request, allowedOrigins);
+      return addCors(json({ error: "friendly_request_create_failed" }, 500), request, allowedOrigins);
+    }
+    return addCors(json({ request: data }, 201), request, allowedOrigins);
+  }
+
+  if (method === "POST" && friendlyResponseMatch) {
+    let payload: unknown;
+    try { payload = await request.json(); } catch { payload = null; }
+    if (!isRecord(payload) || typeof payload.accept !== "boolean") {
+      return addCors(json({ error: "friendly_response_invalid" }, 400), request, allowedOrigins);
+    }
+    const requestId = friendlyResponseMatch[1]!;
+    const { data, error } = await supabase.rpc("respond_friendly_match_request", {
+      p_request_id: requestId, p_user_id: userId, p_accept: payload.accept,
+    });
+    if (error) {
+      logSupabaseError("miniapp.friendlies.respond", error);
+      if (error.code === "P0002") return addCors(json({ error: error.message }, 404), request, allowedOrigins);
+      if (error.code === "42501") return addCors(json({ error: "friendly_response_not_authorized" }, 403), request, allowedOrigins);
+      if (error.message.includes("friendly_daily_limit_reached")) return addCors(json({ error: "friendly_daily_limit_reached" }, 409), request, allowedOrigins);
+      if (error.code === "22023" || error.code === "23505") return addCors(json({ error: error.message }, 409), request, allowedOrigins);
+      return addCors(json({ error: "friendly_response_failed" }, 500), request, allowedOrigins);
+    }
+    const result = data as Record<string, unknown>;
+    let resolved: unknown = null;
+    if (result.immediate === true && typeof result.matchId === "string") {
+      const resolution = await supabase.rpc("resolve_match", { p_match_id: result.matchId });
+      if (!resolution.error) resolved = resolution.data;
+      else logSupabaseError("miniapp.friendlies.immediate_resolution_deferred", resolution.error);
+    }
+    return addCors(json({ result, match: resolved, resolutionPending: result.immediate === true && !resolved }), request, allowedOrigins);
+  }
+
+  if (method === "GET" && matchSimulationMatch) {
+    const matchId = matchSimulationMatch[1]!;
+    const { data: match, error: matchError } = await supabase.from("matches")
+      .select("id,competition_id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,match_data")
+      .eq("id", matchId).maybeSingle();
+    if (matchError) {
+      logSupabaseError("miniapp.match_simulation.match", matchError);
+      return addCors(json({ error: "match_simulation_load_failed" }, 500), request, allowedOrigins);
+    }
+    if (!match) return addCors(json({ error: "match_not_found" }, 404), request, allowedOrigins);
+    let clubId: string | null;
+    try { clubId = await workerOwnedClubId(supabase, userId); }
+    catch (error) {
+      logSupabaseError("miniapp.match_simulation.ownership", error);
+      return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins);
+    }
+    if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
+    if (match.home_club_id !== clubId && match.away_club_id !== clubId) {
+      return addCors(json({ error: "match_not_owned" }, 403), request, allowedOrigins);
+    }
+    if (match.status !== "completed") return addCors(json({ error: "match_not_completed" }, 409), request, allowedOrigins);
+    const [home, away, competition] = await Promise.all([
+      supabase.from("clubs").select("name").eq("id", match.home_club_id).maybeSingle(),
+      supabase.from("clubs").select("name").eq("id", match.away_club_id).maybeSingle(),
+      match.competition_id
+        ? supabase.from("competitions").select("name,competition_type,season").eq("id", match.competition_id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+    if (home.error || away.error || competition.error) {
+      logSupabaseError("miniapp.match_simulation.metadata", home.error ?? away.error ?? competition.error);
+      return addCors(json({ error: "match_simulation_metadata_failed" }, 500), request, allowedOrigins);
+    }
+    const matchData = (match.match_data ?? {}) as Record<string, unknown>;
+    return addCors(json({
+      match: {
+        id: match.id, status: match.status, kickoffAt: match.kickoff_at,
+        homeScore: match.home_score, awayScore: match.away_score,
+        homeName: home.data?.name ?? "میزبان", awayName: away.data?.name ?? "میهمان",
+        competition: competition.data,
+        simulation: (matchData.simulation as Record<string, unknown> | undefined) ?? null,
+      },
+    }), request, allowedOrigins);
+  }
 
   const groupMatch = path.match(/^\/groups\/(-?\d+)\/(games|wallet|missions|local-league)(?:\/([^/]+))?(?:\/([^/]+))?$/);
   if (groupMatch) {

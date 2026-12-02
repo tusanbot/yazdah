@@ -155,6 +155,7 @@ export default function HomePage() {
   const [leagueJoinBusy, setLeagueJoinBusy] = useState(false);
   const [leagueStatus, setLeagueStatus] = useState("");
   const [leagueSubTab, setLeagueSubTab] = useState("overview");
+  const [matchCenterTab, setMatchCenterTab] = useState<"pyramid" | "club" | "friendly">("pyramid");
   const [leagueRound, setLeagueRound] = useState(1);
   const [selectedMatchSimulationId, setSelectedMatchSimulationId] = useState("");
   const [marketListings, setMarketListings] = useState<MarketListing[]>([]);
@@ -1262,7 +1263,12 @@ export default function HomePage() {
             </section>
             <section hidden={activeTab !== "matches"} className="academy league-workspace" aria-labelledby="matches-heading">
               <h2 id="matches-heading">🏆 لیگ‌ها و مسابقات</h2>
-              {session && activeTab === "matches" && <FriendlyMatches accessToken={session.accessToken} onMatchesChanged={() => { void loadMatches(session.accessToken); }} />}
+              <nav className="match-center-tabs" aria-label="بخش‌های مسابقات">
+                <button type="button" className={matchCenterTab === "pyramid" ? "active" : ""} aria-pressed={matchCenterTab === "pyramid"} onClick={() => setMatchCenterTab("pyramid")}>🏆 لیگ هرمی</button>
+                <button type="button" className={matchCenterTab === "club" ? "active" : ""} aria-pressed={matchCenterTab === "club"} onClick={() => setMatchCenterTab("club")}>⚽ مسابقات باشگاه</button>
+                <button type="button" className={matchCenterTab === "friendly" ? "active" : ""} aria-pressed={matchCenterTab === "friendly"} onClick={() => setMatchCenterTab("friendly")}>🤝 بازی دوستانه</button>
+              </nav>
+              {matchCenterTab === "pyramid" && <div className="match-center-panel">
               <div className="league-tier-banner">
                 <div><span className="club-level">سطح فعلی باشگاه</span><strong>{leagueData?.tier?.name ?? "لیگ پایه"}</strong><small>مسابقات هر روز ساعت {leagueData?.settings?.kickoffTime ?? "۲۰:۰۰"} به وقت ایران</small></div>
                 <span className="league-emblem">🏆</span>
@@ -1325,7 +1331,6 @@ export default function HomePage() {
                     <strong>{match.homeClubName}</strong><b>{match.status==="completed" ? String(match.homeScore)+" - "+String(match.awayScore) : "- : -"}</b><strong>{match.awayClubName}</strong>
                     {match.status==="completed" && <button type="button" className="secondary-button" onClick={()=>setSelectedMatchSimulationId(match.id)}>🎬 تماشای شبیه‌سازی مسابقه</button>}
                   </article>)}
-                  {selectedMatchSimulationId && <MatchSimulation matchId={selectedMatchSimulationId} accessToken={session?.accessToken ?? ""} onClose={()=>setSelectedMatchSimulationId("")} />}
                 </> : <p className="muted">با تشکیل لیگ، برنامه کامل ۱۴ هفته‌ای در این بخش قرار می‌گیرد.</p>}
               </div>}
               {leagueSubTab === "scorers" && <div className="league-table">
@@ -1337,9 +1342,13 @@ export default function HomePage() {
                 {!leagueData?.bestPlayers.length ? <p className="muted">رتبه‌بندی بازیکنان پس از شروع مسابقات شکل می‌گیرد.</p> : leagueData.bestPlayers.slice(0,8).map((player,index)=><div className="league-table-row" key={player.playerId}><b>{(index+1).toLocaleString("fa-IR")}</b><span>{player.playerName}<small>{player.clubName} · {player.goals.toLocaleString("fa-IR")} گل</small></span><strong>{Number(player.averageRating).toLocaleString("fa-IR",{maximumFractionDigits:2})}</strong></div>)}
               </div>}
               {leagueStatus && <p className="notice" role="status">{leagueStatus}</p>}
+
+              </div>}
+              {matchCenterTab === "club" && <div className="match-center-panel">
               {matchStatus && <p className="notice" role="status">{matchStatus}</p>}
-              {matches.some((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)) && <div className="league-other-matches"><h3>سایر مسابقات</h3>
-                {matches.filter((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)).slice(0,5).map((match)=>{
+              {matches.some((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)) && <div className="league-other-matches"><h3>مسابقات باشگاه</h3>
+                {!matches.some((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)) && <p className="muted">هنوز مسابقهٔ دیگری برای باشگاه ثبت نشده است.</p>}
+                {matches.filter((match)=>!leagueData?.matches.some((leagueMatch)=>leagueMatch.id===match.id)).map((match)=>{
                   const home = match.home_club_id===clubId;
                   const opponent = home ? match.away_club_id : match.home_club_id;
                   const score = match.home_score===null || match.away_score===null ? "در انتظار نتیجه" : String(match.home_score)+" - "+String(match.away_score);
@@ -1351,9 +1360,16 @@ export default function HomePage() {
                   </article>;
                 })}
               </div>}
+
+              </div>}
+              {matchCenterTab === "friendly" && <div className="match-center-panel">
+                {session
+                  ? <FriendlyMatches accessToken={session.accessToken} onMatchesChanged={() => { void loadMatches(session.accessToken); }} />
+                  : <p className="muted">برای ثبت و پاسخ به درخواست‌های دوستانه، ابتدا وارد باشگاه شو.</p>}
+              </div>}
               {selectedMatchSimulationId && <MatchSimulation matchId={selectedMatchSimulationId} accessToken={session?.accessToken ?? ""} onClose={()=>setSelectedMatchSimulationId("")} />}
             </section>
-            <nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
+<nav className="section-subnav" hidden={activeTab !== "market"} aria-label="بخش‌های بازار">
               <button type="button" className={marketSubTab === "browse" ? "active" : ""} onClick={() => { setMarketSubTab("browse"); if (session) void loadMarket(session.accessToken); }}>📄 بازیکنان قراردادی</button>
               <button type="button" className={marketSubTab === "free" ? "active" : ""} onClick={() => { setMarketSubTab("free"); if (session) void loadMarket(session.accessToken); }}>🆓 بازیکنان آزاد</button>
               <button type="button" className={marketSubTab === "offers" ? "active" : ""} onClick={() => { setMarketSubTab("offers"); if (session) void loadMarket(session.accessToken); }}>🤝 پیشنهادها</button>
@@ -2105,6 +2121,32 @@ export default function HomePage() {
           .game-tile{min-height:78px;padding:8px}
           .game-tile strong{font-size:15px}
           .tile-icon{width:37px;height:37px;font-size:21px}
+        }
+
+        .match-center-tabs {
+          display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px;
+          margin:3px 0 9px; padding:6px; border:1px solid #b4d2a533;
+          border-radius:14px; background:#071b14;
+        }
+        .match-center-tabs button {
+          min-width:0; min-height:42px; padding:8px 7px; border:1px solid #b5d6a52b;
+          border-radius:10px; background:linear-gradient(145deg,#1d4b37,#102b22);
+          color:#d7e9d8; font-size:12px; font-weight:900; line-height:1.35;
+        }
+        .match-center-tabs button.active {
+          border-color:#d5b86d; background:linear-gradient(145deg,#725b2a,#3a321d);
+          color:#fff0bd; box-shadow:inset 0 1px #ffffff30,0 4px 12px #0005;
+        }
+        .match-center-panel { display:grid; align-content:start; gap:8px; min-width:0; }
+        .league-workspace { overflow-x:hidden; overflow-y:auto !important; }
+        .league-workspace .league-status-card,
+        .league-workspace .league-table,
+        .league-workspace .league-schedule,
+        .league-workspace .league-quick-table { overflow:visible !important; }
+        .league-workspace .league-other-matches { overflow:visible; }
+        @media (max-width:480px) {
+          .match-center-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding:5px; }
+          .match-center-tabs button { min-height:39px; padding:7px 4px; font-size:10px; }
         }
       `}</style>
     </main>
