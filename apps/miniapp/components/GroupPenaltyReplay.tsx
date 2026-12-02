@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import PenaltyGoalkeeper from "./PenaltyGoalkeeper";
 
 type PenaltyRound = {
   round: number;
@@ -63,7 +64,7 @@ export default function GroupPenaltyReplay({
         <div className="penalty-replay-crowd">● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</div>
         <div className="penalty-replay-goal">
           <div className="penalty-replay-net" />
-          <div className={`penalty-replay-keeper dive-${round.keeperChoice}`}><i /><b /><span /></div>
+          <PenaltyGoalkeeper className={`penalty-replay-keeper dive-${round.keeperChoice}`} />
           <div className={`penalty-replay-ball shot-${round.shooterChoice}`}>⚽</div>
           <div className={`penalty-replay-verdict ${round.goal ? "is-goal" : "is-save"}`}>{round.goal ? "GOAL" : "SAVED"}</div>
         </div>

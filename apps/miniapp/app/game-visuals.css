@@ -1159,3 +1159,21 @@
   .match-simulation-dialog .simulation-pitch-view { height:clamp(190px,29vh,290px); }
   .match-simulation-dialog .simulation-event-list { max-height:25vh; }
 }
+
+/* Full-screen group challenge workspace */
+.game-detail-overlay { position:fixed!important; z-index:10000; inset:0; display:flex; align-items:center; justify-content:center; padding:clamp(10px,2.5vw,28px); background:rgba(1,8,6,.86); backdrop-filter:blur(10px); }
+.game-detail-overlay .game-detail-dialog { position:relative; width:min(920px,100%); max-height:min(92dvh,1000px); overflow:auto; overscroll-behavior:contain; margin:0!important; padding:clamp(14px,2.5vw,26px)!important; border:1px solid #d6b65f!important; border-radius:24px!important; background:radial-gradient(ellipse at 50% 0%,#d8b45b24,transparent 42%),linear-gradient(155deg,#173e2e,#0b2119 70%)!important; box-shadow:0 28px 100px #000e,inset 0 1px #ffffff20; }
+.game-detail-overlay .game-detail-close { position:sticky; top:0; z-index:8; float:left; min-height:36px; margin:0 0 8px 8px; }
+.game-detail-overlay .game-detail-dialog > h3 { clear:both; color:#ffe7a0; font-family:"Lalezar","Vazirmatn",sans-serif; font-size:clamp(20px,3vw,27px); }
+.game-detail-overlay .game-detail-dialog .draft-panel,.game-detail-overlay .game-detail-dialog .action-panel { overflow:visible; }
+/* Custom goalkeeper vector: readable outstretched gloves and articulated dive */
+.group-games .keeper-figure,.group-games .penalty-replay-keeper { overflow:visible; }
+.group-games .keeper-figure svg,.group-games .penalty-replay-keeper svg { display:block; width:100%; height:100%; overflow:visible; filter:drop-shadow(0 4px 5px #0009); }
+.group-games .keeper-figure .keeper-arm,.group-games .penalty-replay-keeper .keeper-arm { transform-box:view-box; transition:transform .45s cubic-bezier(.2,.8,.2,1); }
+.group-games .keeper-figure.dive-left .keeper-arm-left,.group-games .penalty-replay-keeper.dive-left .keeper-arm-left { transform:rotate(-30deg); transform-origin:30px 48px; }
+.group-games .keeper-figure.dive-left .keeper-arm-right,.group-games .penalty-replay-keeper.dive-left .keeper-arm-right { transform:rotate(-18deg); transform-origin:66px 48px; }
+.group-games .keeper-figure.dive-right .keeper-arm-left,.group-games .penalty-replay-keeper.dive-right .keeper-arm-left { transform:rotate(18deg); transform-origin:34px 48px; }
+.group-games .keeper-figure.dive-right .keeper-arm-right,.group-games .penalty-replay-keeper.dive-right .keeper-arm-right { transform:rotate(30deg); transform-origin:70px 48px; }
+.group-games .keeper-figure.dive-center .keeper-arm,.group-games .penalty-replay-keeper.dive-center .keeper-arm { transform:translateY(-8px) scale(1.05); }
+@media(max-width:600px) { .game-detail-overlay { align-items:stretch; padding:0; } .game-detail-overlay .game-detail-dialog { width:100%; max-height:100dvh; height:100dvh; border-radius:0!important; padding:calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom))!important; } }
+@media(prefers-reduced-motion:reduce) { .group-games .keeper-figure .keeper-arm,.group-games .penalty-replay-keeper .keeper-arm { transition:none; } }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import PenaltyGoalkeeper from "./PenaltyGoalkeeper";
 import MatchSimulation from "./MatchSimulation";
 import GroupPenaltyReplay from "./GroupPenaltyReplay";
 import DraftLineupReplay from "./DraftLineupReplay";
@@ -379,6 +381,15 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
   const myTurn = detail?.game.game_type === "draft" && detail.game.state.currentTurn === detail.currentUserId;
 
   useEffect(() => { setSelectedPenaltyChoice(""); }, [detail?.game.id, detail?.game.current_round]);
+  useEffect(() => {
+    if (!detail) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setDetail(null); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener("keydown", closeOnEscape); };
+  }, [detail?.game.id]);
+
   const deadlineSeconds = detail?.game.deadline_at
     ? Math.max(0, Math.ceil((new Date(detail.game.deadline_at).getTime() - Date.now()) / 1000))
     : null;
@@ -400,10 +411,11 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
 
       {status && <p className="notice" role="status">{status}</p>}
 
-      {detail ? (
-        <div className="game-detail">
-          <button type="button" className="back" onClick={() => setDetail(null)}>← بازگشت به فهرست</button>
-          <h3>{gameLabels[detail.game.game_type]} · {detail.game.title}</h3>
+      {detail ? (typeof document !== "undefined" ? createPortal(
+        <div className="group-games game-detail-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetail(null); }}>
+        <div className="game-detail game-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="group-game-detail-title">
+          <button type="button" className="back game-detail-close" onClick={() => setDetail(null)} aria-label="بستن جزئیات">✕ بستن</button>
+          <h3 id="group-game-detail-title">{gameLabels[detail.game.game_type]} · {detail.game.title}</h3>
           <p className="game-meta">وضعیت: {detail.game.status === "open" ? "در انتظار شرکت‌کننده" : detail.game.status === "active" ? "در حال اجرا" : "پایان‌یافته"} · دور {detail.game.current_round} · جایزه {Number(detail.game.prize_pool).toLocaleString("fa-IR")} سکه</p>
           {detail.game.deadline_at && <p className="timer">مهلت این مرحله: {deadlineSeconds} ثانیه</p>}
           <div className="participants">
@@ -503,7 +515,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 <div className="stadium-crowd"><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span><b>ضربه سرنوشت‌ساز</b><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span></div>
                 <div className="penalty-goal">
                   <div className="goal-net" />
-                  <div className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""} ${selectedPenaltyChoice ? `dive-${selectedPenaltyChoice}` : ""}`}><i /><b /><span /></div>
+                  <PenaltyGoalkeeper className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""} ${selectedPenaltyChoice ? `dive-${selectedPenaltyChoice}` : ""}`} />
                   <div className={`penalty-ball ${detail.game.state.myActionSubmitted && detail.game.state.myRole === "shooter" ? "ball-shot" : ""} ${selectedPenaltyChoice ? `shot-${selectedPenaltyChoice}` : ""}`}>⚽</div>
                   <div className="goal-label">🥅 دروازه</div>
                 </div>
@@ -578,8 +590,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               <button type="button" onClick={() => { setDetail(null); void loadOverview(); }}>بازگشت به چالش‌ها</button>
             </div>
           )}
-        </div>
-      ) : (
+        </div></div>, document.body) : null) : (
         <>
           {chatId && <nav className="group-subnav" aria-label="بخش‌های گروه">
             <button type="button" className={groupPanel === "games" ? "active" : ""} onClick={() => setGroupPanel("games")}>🎮 چالش‌ها</button>
