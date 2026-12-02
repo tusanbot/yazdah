@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import MatchPitchCanvas from "./MatchPitchCanvas";
 
 type SimulationEvent = {
@@ -130,7 +131,26 @@ export default function MatchSimulation({
       ? "header_goal"
       : activeEvent?.type === "shot" && isHeaderEvent ? "header" : activeEvent?.type ?? "kickoff";
 
-  return (
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="match-simulation-overlay" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+    <div className="match-simulation-dialog" role="dialog" aria-modal="true" aria-label="بازپخش مسابقه">
     <section className="match-simulation" aria-label="شبیه‌سازی مسابقه">
       <header className="match-simulation-header">
         <div><span>YAZDAH MATCH CENTER</span><h3>مرکز شبیه‌سازی مسابقه</h3></div>
@@ -167,5 +187,8 @@ export default function MatchSimulation({
           <p className="simulation-disclaimer">این بازپخش از رویدادهای ذخیره‌شده همان تراکنش تعیین نتیجه ساخته شده است؛ تعداد گل‌ها و نتیجه نهایی با نتیجه قطعی سرور یکسان است.</p>
         </> : null}
     </section>
+    </div>
+    </div>,
+    document.body
   );
 }
