@@ -73,6 +73,45 @@ $$;
 revoke all on function public.create_club_for_user(uuid,text,text,text,char(2),text) from public,anon,authenticated;
 grant execute on function public.create_club_for_user(uuid,text,text,text,char(2),text) to service_role;
 
+-- Repair untouched generated squads without changing clubs that have already
+-- customized their starting eleven through transfers or manual lineup changes.
+do $
+declare
+  v_club_id uuid;
+begin
+  for v_club_id in
+    select s.club_id
+    from public.club_squad_slots s
+    join public.players p on p.id=s.player_id
+    group by s.club_id
+    having count(*)=11
+      and bool_and(p.acquisition_source='club_generation' and p.generated_for_club_id=s.club_id)
+  loop
+    delete from public.club_squad_slots where club_id=v_club_id;
+    with ranked as (
+      select p.id,p.position,p.overall,
+        row_number() over(partition by p.position order by p.overall desc,p.id) as role_rank
+      from public.players p
+      where p.club_id=v_club_id and p.acquisition_source='club_generation'
+        and p.generated_for_club_id=v_club_id
+    ), primary_eleven as (
+      select id,position,role_rank from ranked
+      where (position='CB' and role_rank<=2) or (position<>'CB' and role_rank=1)
+    ), ordered_eleven as (
+      select id,row_number() over(order by
+        case position when 'GK' then 1 when 'CB' then 2 when 'LB' then 3 when 'RB' then 4
+          when 'DM' then 5 when 'CM' then 6 when 'AM' then 7 when 'LW' then 8
+          when 'RW' then 9 when 'ST' then 10 else 11 end,
+        role_rank,id
+      )::smallint as slot_no
+      from primary_eleven
+    )
+    insert into public.club_squad_slots(club_id,slot_no,player_id)
+    select v_club_id,slot_no,id from ordered_eleven order by slot_no;
+  end loop;
+end;
+$;
+
 create or replace function public.activate_group_local_league(
   p_chat_id bigint,p_actor_user_id uuid,p_format text default 'round_robin'
 ) returns jsonb

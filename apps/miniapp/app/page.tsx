@@ -194,7 +194,6 @@ export default function HomePage() {
   const [communitySubTab, setCommunitySubTab] = useState("unions");
   const [selectedPlayer, setSelectedPlayer] = useState<SquadPlayer | null>(null);
   const [selectedMarketListing, setSelectedMarketListing] = useState<MarketListing | null>(null);
-  const [showAllPlayers, setShowAllPlayers] = useState(false);
   const [shopCatalog, setShopCatalog] = useState<ShopItem[]>([]);
   const [shopPacks, setShopPacks] = useState<ShopPack[]>([]);
   const [shopFacilities, setShopFacilities] = useState<ShopFacility[]>([]);
