@@ -1126,3 +1126,36 @@
 .match-pixi-fallback-minute{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);color:#fff;font-weight:900}
 .match-pixi-error{position:absolute;right:10px;bottom:10px;color:#fff;font-size:10px;background:rgba(0,0,0,.5);padding:4px 8px;border-radius:8px}
 @keyframes match-ball-fallback{from{transform:translate(-22px,8px) rotate(-18deg)}to{transform:translate(22px,-8px) rotate(18deg)}}
+
+
+/* Full-screen match replay: keep the match list behind the dialog, never beside it. */
+.match-simulation-overlay {
+  position:fixed; z-index:10000; inset:0; display:grid; place-items:center;
+  padding:12px; background:rgba(2,8,13,.88); backdrop-filter:blur(8px);
+}
+.match-simulation-dialog {
+  width:min(1120px,calc(100vw - 24px)); max-height:calc(100dvh - 24px);
+  overflow:auto; overscroll-behavior:contain; border:1px solid #c7a45f99;
+  border-radius:24px; box-shadow:0 30px 100px #000e;
+  scrollbar-width:thin; scrollbar-color:#b99a57 #122432;
+}
+.match-simulation-dialog .match-simulation {
+  min-height:min(720px,calc(100dvh - 24px)); margin:0; padding:clamp(14px,2.2vw,24px);
+  overflow:visible; border:0; border-radius:inherit; box-shadow:none;
+}
+.match-simulation-dialog .simulation-pitch-view { height:clamp(230px,34vh,390px); }
+.match-simulation-dialog .simulation-event-list { max-height:clamp(150px,24vh,280px); }
+.match-simulation-overlay:has(.match-simulation-dialog) { touch-action:pan-y; }
+@media(max-width:640px) {
+  .match-simulation-overlay { display:block; padding:0; }
+  .match-simulation-dialog {
+    width:100%; height:100dvh; max-height:100dvh; border:0; border-radius:0;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .match-simulation-dialog .match-simulation {
+    min-height:100dvh; padding:calc(12px + env(safe-area-inset-top)) 12px 18px;
+    border-radius:0;
+  }
+  .match-simulation-dialog .simulation-pitch-view { height:clamp(190px,29vh,290px); }
+  .match-simulation-dialog .simulation-event-list { max-height:25vh; }
+}
