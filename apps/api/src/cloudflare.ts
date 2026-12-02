@@ -341,17 +341,17 @@ const workerNativeApiPaths = new Set([
 export function isWorkerApiRouteImplemented(method: string, path: string): boolean {
   const verb = method.toUpperCase();
   const dynamicRoute =
-    (verb === "POST" && /^\/clubs\/me\/matches\/[0-9a-f-]{36}\/resolve$/i.test(path)) ||
-    (verb === "GET" && /^\/clubs\/me\/matches\/[0-9a-f-]{36}\/simulation$/i.test(path)) ||
-    (verb === "POST" && /^\/clubs\/me\/friendlies\/[0-9a-f-]{36}\/respond$/i.test(path));
+    (verb === "POST" && /^\\/clubs\\/me\\/matches\\/[0-9a-f-]{36}\\/resolve$/i.test(path)) ||
+    (verb === "GET" && /^\\/clubs\\/me\\/matches\\/[0-9a-f-]{36}\\/simulation$/i.test(path)) ||
+    (verb === "POST" && /^\\/clubs\\/me\\/friendlies\\/[0-9a-f-]{36}\\/respond$/i.test(path));
   return workerNativeApiPaths.has(verb + " " + path) || path.startsWith("/groups/") || dynamicRoute;
 }
 
 async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecret: string, allowedOrigins: string[], internalSecret?: string, botToken?: string): Promise<Response | null> {
   const path = new URL(request.url).pathname;
   const method = request.method.toUpperCase();
-  const friendlyResponseMatch = path.match(/^\/clubs\/me\/friendlies\/([0-9a-f-]{36})\/respond$/i);
-  const matchSimulationMatch = path.match(/^\/clubs\/me\/matches\/([0-9a-f-]{36})\/simulation$/i);
+  const friendlyResponseMatch = path.match(/^\\/clubs\\/me\\/friendlies\\/([0-9a-f-]{36})\\/respond$/i);
+  const matchSimulationMatch = path.match(/^\\/clubs\\/me\\/matches\\/([0-9a-f-]{36})\\/simulation$/i);
   if (!isWorkerApiRouteImplemented(method, path)) return null;
   if (method === "GET" && (path === "/" || path === "/health")) {
     if (!supabase) return addCors(json({ status: "unavailable", service: "yazdah-api", database: "not_configured" }, 503), request, allowedOrigins);

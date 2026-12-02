@@ -18,6 +18,7 @@ declare
   v_local_status text;
   v_local_competition uuid;
   v_local_enabled boolean;
+  v_local_minimum_teams integer;
   v_local_test_clubs jsonb:='[]'::jsonb;
   v_result jsonb:='[]'::jsonb;
 begin
@@ -31,8 +32,8 @@ begin
   ) values(-1002356353761,true,'round_robin','registration',4,5,2,now()+interval '5 minutes')
   on conflict(telegram_chat_id) do nothing;
 
-  select status,competition_id,enabled
-    into v_local_status,v_local_competition,v_local_enabled
+  select status,competition_id,enabled,minimum_teams
+    into v_local_status,v_local_competition,v_local_enabled,v_local_minimum_teams
   from public.group_local_leagues
   where telegram_chat_id=-1002356353761
   for update;
@@ -63,7 +64,19 @@ begin
       (-1002356353761,(v_local_2->>'userId')::uuid,(v_local_2->>'clubId')::uuid)
     on conflict do nothing;
     v_local_test_clubs:=jsonb_build_array(v_local_1,v_local_2);
+    v_local_status:='registration';
+  else
+    -- These are configuration defaults for the next local league only. The current
+    -- competition, its entries, status, and fixtures remain unchanged.
+    update public.group_local_leagues set
+      minimum_teams=4,registration_minutes=5,first_match_delay_minutes=2
+    where telegram_chat_id=-1002356353761;
   end if;
+
+  select status,competition_id,minimum_teams
+    into v_local_status,v_local_competition,v_local_minimum_teams
+  from public.group_local_leagues
+  where telegram_chat_id=-1002356353761;
 
   select count(*) into v_group_count
   from public.group_local_league_entries
@@ -106,11 +119,11 @@ begin
   return jsonb_build_object(
     'localLeague',jsonb_build_object(
       'chatId',-1002356353761,
-      'minimumTeams',4,
+      'minimumTeams',v_local_minimum_teams,
       'status',v_local_status,
       'competitionId',v_local_competition,
       'registeredTeams',v_group_count,
-      'alreadyRunning',v_local_status='running' or v_local_competition is not null,
+      'alreadyRunning',v_local_status='running',
       'syntheticClubs',v_local_test_clubs
     ),
     'pyramid',jsonb_build_object(

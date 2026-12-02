@@ -2145,6 +2145,7 @@ export default function HomePage() {
         .league-workspace .league-schedule,
         .league-workspace .league-quick-table { overflow:visible !important; }
         .league-workspace .league-other-matches { overflow:visible; }
+        .league-workspace .league-subnav { grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); }
         @media (max-width:480px) {
           .match-center-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding:5px; }
           .match-center-tabs button { min-height:39px; padding:7px 4px; font-size:10px; }
