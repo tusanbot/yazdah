@@ -75,7 +75,7 @@ grant execute on function public.create_club_for_user(uuid,text,text,text,char(2
 
 -- Repair untouched generated squads without changing clubs that have already
 -- customized their starting eleven through transfers or manual lineup changes.
-do $
+do $$
 declare
   v_club_id uuid;
 begin
@@ -110,7 +110,7 @@ begin
     select v_club_id,slot_no,id from ordered_eleven order by slot_no;
   end loop;
 end;
-$;
+$$;
 
 create or replace function public.activate_group_local_league(
   p_chat_id bigint,p_actor_user_id uuid,p_format text default 'round_robin'
