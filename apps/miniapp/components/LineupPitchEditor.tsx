@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 type LineupPlayer = {
   id: string;
@@ -47,6 +48,7 @@ function flag(code: string | null): string {
 
 export default function LineupPitchEditor({ players, selectedPlayerIds, formation, onChange, onPlayerDetails }: Props) {
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [hint, setHint] = useState("برای جابه‌جایی، ابتدا بازیکن روی زمین را انتخاب کن؛ سپس بازیکن داخل زمین یا نیمکت را بزن.");
   const slots = useMemo(() => getPitchSlots(formation), [formation]);
   const selected = useMemo(
@@ -54,6 +56,15 @@ export default function LineupPitchEditor({ players, selectedPlayerIds, formatio
     [players, selectedPlayerIds],
   );
   const reserves = players.filter((player) => !selectedPlayerIds.includes(player.id));
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setEditorOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener("keydown", closeOnEscape); };
+  }, [editorOpen]);
 
   function choosePitchSlot(index: number) {
     if (activeSlot === null) {
@@ -99,6 +110,19 @@ export default function LineupPitchEditor({ players, selectedPlayerIds, formatio
   }
 
   return (
+    <>
+      <button type="button" className="lineup-editor-launch" onClick={() => setEditorOpen(true)}>
+        <span><strong>⚽ ویرایش ترکیب گرافیکی</strong><small>چینش بازیکنان، تعویض و مدیریت نیمکت</small></span>
+        <b>{selectedPlayerIds.length.toLocaleString("fa-IR")} / ۱۱</b>
+      </button>
+      {editorOpen && typeof document !== "undefined" ? createPortal(
+        <div className="lineup-editor-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditorOpen(false); }}>
+          <section className="lineup-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="lineup-editor-title">
+            <header className="lineup-editor-modal-head">
+              <div><h2 id="lineup-editor-title">مدیریت ترکیب اصلی</h2><p>بازیکنان را روی زمین جابه‌جا کن یا از نیمکت به ترکیب بیاور.</p></div>
+              <button type="button" onClick={() => setEditorOpen(false)} aria-label="بستن ویرایش ترکیب">✕ بستن</button>
+            </header>
+            <div className="lineup-editor-modal-body">
     <div className="lineup-editor" style={{ display: "grid", gap: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <strong>چینش گرافیکی ترکیب · {formation.replace("-", "–")}</strong>
@@ -186,5 +210,9 @@ export default function LineupPitchEditor({ players, selectedPlayerIds, formatio
         ))}
       </div>
     </div>
+            </div>
+          </section>
+        </div>, document.body) : null}
+    </>
   );
 }

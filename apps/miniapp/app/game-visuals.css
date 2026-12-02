@@ -1177,3 +1177,18 @@
 .group-games .keeper-figure.dive-center .keeper-arm,.group-games .penalty-replay-keeper.dive-center .keeper-arm { transform:translateY(-8px) scale(1.05); }
 @media(max-width:600px) { .game-detail-overlay { align-items:stretch; padding:0; } .game-detail-overlay .game-detail-dialog { width:100%; max-height:100dvh; height:100dvh; border-radius:0!important; padding:calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom))!important; } }
 @media(prefers-reduced-motion:reduce) { .group-games .keeper-figure .keeper-arm,.group-games .penalty-replay-keeper .keeper-arm { transition:none; } }
+/* Squad lineup editor is a dedicated workspace, not a long inline section. */
+.lineup-editor-launch { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border:1px solid #d5b45e; border-radius:16px; color:#f8edc8; background:linear-gradient(125deg,#194832,#102d20); text-align:right; box-shadow:0 8px 24px #0003; }
+.lineup-editor-launch > span { display:grid; gap:4px; }
+.lineup-editor-launch strong { font-size:15px; }
+.lineup-editor-launch small { color:#c2d9c8; font-size:11px; }
+.lineup-editor-launch > b { flex:none; padding:7px 10px; border-radius:10px; color:#1a2c20; background:#e8c86d; font-size:13px; }
+.lineup-editor-overlay { position:fixed; z-index:10000; inset:0; display:flex; align-items:center; justify-content:center; padding:clamp(10px,2vw,24px); background:rgba(1,8,6,.88); backdrop-filter:blur(10px); }
+.lineup-editor-dialog { display:flex; flex-direction:column; width:min(1080px,100%); max-height:94dvh; overflow:hidden; border:1px solid #d7b85f; border-radius:22px; background:linear-gradient(155deg,#173b2b,#0b2018); box-shadow:0 28px 100px #000e; }
+.lineup-editor-modal-head { flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid #ffffff20; background:#ffffff08; }
+.lineup-editor-modal-head h2 { margin:0; color:#ffe7a0; font-size:19px; }
+.lineup-editor-modal-head p { margin:4px 0 0; color:#c4d9c9; font-size:11px; }
+.lineup-editor-modal-head button { flex:none; min-height:38px; padding:7px 12px; border:1px solid #ffffff35; border-radius:10px; color:#fff; background:#ffffff12; }
+.lineup-editor-modal-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px; }
+.lineup-editor-modal-body .lineup-editor { max-width:860px; margin:0 auto; }
+@media(max-width:600px) { .lineup-editor-overlay { padding:0; align-items:stretch; } .lineup-editor-dialog { width:100%; height:100dvh; max-height:100dvh; border-radius:0; padding-bottom:env(safe-area-inset-bottom); } .lineup-editor-modal-head { padding:calc(10px + env(safe-area-inset-top)) 12px 10px; } .lineup-editor-modal-head h2 { font-size:16px; } .lineup-editor-modal-body { padding:10px; } }
