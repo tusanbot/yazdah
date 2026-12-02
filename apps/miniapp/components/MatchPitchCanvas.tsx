@@ -147,8 +147,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const isShot = type === "shot" || type === "save" || type === "goal" || isHeader || isKeeperAerialReaction;
   const isCross = type === "cross";
   const isRecovery = type === "recover";
-  const isGroundDuel = type === "ground_duel" || type === "pass_interception" || type === "shot_block";
-  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || type === "pass_interception" || isCross;
+  const isGroundDuel = type === "ground_duel" || type === "pass_interception" || type === "shot_block" || type === "second_ball";
+  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || type === "pass_interception" || type === "second_ball" || isCross;
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
