@@ -1132,7 +1132,7 @@ app.post<{ Body: { opponentClubId?: string; opponentQuery?: string; mode?: "imme
       if (searchError) return reply.code(500).send({ error: "club_search_failed" });
       if (!found?.length) return reply.code(404).send({ error: "friendly_opponent_not_found" });
       if (found.length > 1) return reply.code(409).send({ error: "club_search_ambiguous", clubs: found });
-      opponentClubId = found[0].id;
+      opponentClubId = found[0]!.id;
     }
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(opponentClubId)) {
       return reply.code(400).send({ error: "friendly_opponent_invalid" });

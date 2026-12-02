@@ -69,7 +69,7 @@ type LocalLeaguePlayer = { player_id: string; club_id: string; appearances: numb
 type LocalLeagueReward = { id: string; reward_type: string; group_currency: number; coins: number; player?: { full_name: string } | null; club?: { name: string } | null };
 type LocalLeagueBracketSlot = { round_no: number; match_no: number; home_club_id: string | null; away_club_id: string | null; winner_club_id: string | null; resolved: boolean; kickoff_at: string; home?: { name: string } | null; away?: { name: string } | null; winner?: { name: string } | null };
 type LocalLeagueOverview = {
-  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null; started_at?: string | null; cancelled_at?: string | null } | null;
+  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null; started_at?: string | null; cancelled_at?: string | null; minimum_teams?: number; registration_minutes?: number } | null;
   entries: LocalLeagueEntry[];
   standings: LocalLeagueStanding[];
   upcomingMatches: LocalLeagueMatch[];
@@ -101,6 +101,10 @@ const gameLabels: Record<GroupGame["game_type"], string> = {
   guess: "حدس بازیکن",
   survival: "چالش بقا",
 };
+function registrationWindowLabel(minutes?: number): string {
+  const value = Number.isSafeInteger(minutes) && Number(minutes) > 0 ? Number(minutes) : 1440;
+  return value % 60 === 0 ? `${value / 60} ساعت` : `${value} دقیقه`;
+}
 const formationLabels: Record<string, string> = {
   "1-1-2": "۱-۱-۲ (۱ دفاع، ۱ هافبک، ۲ مهاجم)",
   "1-2-1": "۱-۲-۱ (۱ دفاع، ۲ هافبک، ۱ مهاجم)",
@@ -624,7 +628,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                       localLeague.league.status==="completed" ? "لیگ پایان یافته" :
                       localLeague.league.competition_id ? "لیگ در حال برگزاری است" :
                       localLeague.league.enabled ? "مهلت ثبت‌نام فعال است" : "ثبت‌نام غیرفعال است"}
-                    {" · "}{localLeague.entries.length} باشگاه · حداقل ۴ باشگاه
+                    {" · "}{localLeague.entries.length} باشگاه · حداقل {localLeague.league?.minimum_teams ?? 4} باشگاه
                   </p>
                   {localLeague.league?.format && <small>نوع مسابقات: {localLeague.league.format==="knockout"?"حذفی":"دوره‌ای"}</small>}
                   {localLeague.league?.registration_deadline_at && !localLeague.league.competition_id && localLeague.league.status==="registration" &&
@@ -634,7 +638,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                     <select id="local-league-format" value={localLeagueFormat} onChange={(event) => setLocalLeagueFormat(event.target.value)}>
                       <option value="round_robin">دوره‌ای</option><option value="knockout">حذفی</option>
                     </select>
-                    <button type="button" disabled={busy} onClick={() => void localLeagueAction("activate")}>🏆 ایجاد لیگ و شروع مهلت ۲۴ ساعته</button>
+                    <button type="button" disabled={busy} onClick={() => void localLeagueAction("activate")}>🏆 ایجاد لیگ و شروع مهلت {registrationWindowLabel(localLeague.league?.registration_minutes)}</button>
                   </>}
                   {localLeague.league?.status==="registration" && localLeague.league.enabled && !localLeague.league.competition_id &&
                     new Date(localLeague.league.registration_deadline_at ?? 0).getTime()>Date.now() &&
@@ -648,7 +652,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                     </div>)}
                     {localLeague.entries.length>3 && <small>و {localLeague.entries.length-3} باشگاه دیگر</small>}
                   </div>}
-                  {localLeague.league?.status==="registration" && <small>پس از ۲۴ ساعت، با حداقل ۴ باشگاه لیگ خودکار شروع می‌شود؛ در غیر این صورت لغو خواهد شد.</small>}
+                  {localLeague.league?.status==="registration" && <small>پس از {registrationWindowLabel(localLeague.league?.registration_minutes)}، با حداقل {localLeague.league?.minimum_teams ?? 4} باشگاه لیگ خودکار شروع می‌شود؛ در غیر این صورت لغو خواهد شد.</small>}
                 </>}
                 {localLeagueView==="schedule" && <>
                   <h4>مسابقات پیش‌رو</h4>
