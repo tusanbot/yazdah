@@ -540,7 +540,7 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
     if (!linkedGroup) return { league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: false };
 
     const { data: league, error: leagueError } = await supabase.from("group_local_leagues")
-      .select("telegram_chat_id,enabled,activated_by_user_id,activated_at,competition_id,format,status,registration_deadline_at,started_at,cancelled_at,minimum_teams,registration_minutes")
+      .select("telegram_chat_id,enabled,activated_by_user_id,activated_at,competition_id,format,status,registration_deadline_at,started_at,cancelled_at,minimum_teams,registration_minutes,first_match_delay_minutes")
       .eq("telegram_chat_id", chatId).maybeSingle();
     if (leagueError) return reply.code(500).send({ error: "local_league_load_failed" });
     if (!league) return { league: null, entries: [], standings: [], isAdmin: permission.admin, currentUserId: userId, groupLinked: true };

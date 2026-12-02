@@ -3,7 +3,9 @@ alter table public.group_local_leagues
   add column if not exists minimum_teams integer not null default 4
     check (minimum_teams between 2 and 64),
   add column if not exists registration_minutes integer not null default 1440
-    check (registration_minutes between 1 and 10080);
+    check (registration_minutes between 1 and 10080),
+  add column if not exists first_match_delay_minutes integer
+    check (first_match_delay_minutes between 1 and 10080);
 
 create table if not exists public.friendly_match_requests (
   id uuid primary key default gen_random_uuid(),
@@ -264,7 +266,11 @@ begin
   end if;
   select coalesce(nullif(trim(title),''),'گروه تلگرام') into title_text
     from public.telegram_game_groups where telegram_chat_id=p_chat_id;
-  kickoff:=(date_trunc('day',now() at time zone 'Asia/Tehran')+interval '1 day 23 hours') at time zone 'Asia/Tehran';
+  if l.first_match_delay_minutes is not null then
+    kickoff:=now()+make_interval(mins=>l.first_match_delay_minutes);
+  else
+    kickoff:=(date_trunc('day',now() at time zone 'Asia/Tehran')+interval '1 day 23 hours') at time zone 'Asia/Tehran';
+  end if;
   if l.format='round_robin' then
     cid:=public.create_competition_schedule(left('لیگ محلی '||title_text,100),
       'league',extract(year from now())::int,ids,kickoff,1440);
@@ -352,10 +358,13 @@ values(-1002356353761,'گروه تست یازده',null)
 on conflict(telegram_chat_id) do nothing;
 
 insert into public.group_local_leagues(
-  telegram_chat_id,enabled,format,status,minimum_teams,registration_minutes
-) values(-1002356353761,false,'round_robin','cancelled',2,5)
+  telegram_chat_id,enabled,format,status,minimum_teams,registration_minutes,first_match_delay_minutes
+) values(-1002356353761,false,'round_robin','cancelled',2,5,2)
 on conflict(telegram_chat_id) do update set
-  minimum_teams=2,registration_minutes=5;
+  minimum_teams=2,registration_minutes=5,first_match_delay_minutes=2;
 
 revoke all on function public.activate_group_local_league(bigint,uuid,text) from public,anon,authenticated;
 grant execute on function public.activate_group_local_league(bigint,uuid,text) to service_role;
+
+grant select,insert,update,delete on public.friendly_match_requests,
+  public.friendly_match_daily_limits to service_role;

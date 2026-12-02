@@ -69,7 +69,7 @@ type LocalLeaguePlayer = { player_id: string; club_id: string; appearances: numb
 type LocalLeagueReward = { id: string; reward_type: string; group_currency: number; coins: number; player?: { full_name: string } | null; club?: { name: string } | null };
 type LocalLeagueBracketSlot = { round_no: number; match_no: number; home_club_id: string | null; away_club_id: string | null; winner_club_id: string | null; resolved: boolean; kickoff_at: string; home?: { name: string } | null; away?: { name: string } | null; winner?: { name: string } | null };
 type LocalLeagueOverview = {
-  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null; started_at?: string | null; cancelled_at?: string | null; minimum_teams?: number; registration_minutes?: number } | null;
+  league: { enabled: boolean; competition_id: string | null; activated_at: string | null; format?: string; status?: string; registration_deadline_at?: string | null; started_at?: string | null; cancelled_at?: string | null; minimum_teams?: number; registration_minutes?: number; first_match_delay_minutes?: number | null } | null;
   entries: LocalLeagueEntry[];
   standings: LocalLeagueStanding[];
   upcomingMatches: LocalLeagueMatch[];
@@ -608,7 +608,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
           <div hidden={groupPanel !== "league"}>
           <section className="local-league">
             <div className="local-league-head">
-              <div><h3>لیگ محلی گروه</h3><small>مسابقات ساعت ۲۳:۰۰ به وقت تهران</small></div>
+              <div><h3>لیگ محلی گروه</h3><small>{localLeague?.league?.first_match_delay_minutes ? `اولین مسابقه ${localLeague.league.first_match_delay_minutes} دقیقه پس از شروع لیگ` : "مسابقات ساعت ۲۳:۰۰ به وقت تهران"}</small></div>
               {localLeague?.treasury && <strong>خزانه گروه: {Number(localLeague.treasury.balance).toLocaleString("fa-IR")}</strong>}
             </div>
             <nav className="local-league-tabs" aria-label="نمای لیگ محلی">
