@@ -40,6 +40,13 @@ async function telegramMember(botToken: string | undefined, chatId: number, user
 }
 
 type JsonRecord = Record<string, unknown>;
+function withDraftAttributes(card: JsonRecord): JsonRecord {
+ const overall=Math.max(1,Math.min(100,Number(card.overall??1)));
+ const position=String(card.position_group??"");
+ const attackFactor=position==="goalkeeper"?0.2:position==="defender"?0.48:position==="midfielder"?0.82:1;
+ const defenseFactor=position==="goalkeeper"||position==="defender"?1:position==="midfielder"?0.8:0.48;
+ return {...card,attack:Math.round(overall*attackFactor),defense:Math.round(overall*defenseFactor)};
+}
 function safeGameState(game: JsonRecord, userId: string): JsonRecord {
   const state = structuredClone((game.state as JsonRecord | null) ?? {});
   const gameType = String(game.game_type ?? "");
@@ -95,7 +102,8 @@ function safeGameState(game: JsonRecord, userId: string): JsonRecord {
     state.myRole = first === (round % 2 === 1) ? "shooter" : "keeper";
     delete state.actions;
   } else if (gameType === "draft") {
-    state.availablePools = safeGroupDraftPools(state);
+    const pools=safeGroupDraftPools(state);
+    state.availablePools=Object.fromEntries(Object.entries(pools).map(([position,cards])=>[position,cards.map(withDraftAttributes)]));
     delete state.pools;
   }
   return state;
@@ -276,11 +284,17 @@ export function registerGroupGameRoutes(app: FastifyInstance, deps: Dependencies
     const { data: game, error } = await supabase.from("group_games")
       .select("id,telegram_chat_id,game_type,title,created_by_user_id,entry_fee,prize_pool,max_participants,status,settings,state,current_round,deadline_at,winner_user_id,created_at")
       .eq("id", request.params.gameId).eq("telegram_chat_id", chatId).maybeSingle();
-    if (error) return reply.code(500).send({ error: "group_game_load_failed" });
+    if (error) {
+      request.log.error({err:error,gameId:request.params.gameId,chatId},"group game detail database lookup failed");
+      return reply.code(500).send({error:"group_game_load_failed",code:error.code??null});
+    }
     if (!game) return reply.code(404).send({ error: "group_game_not_found" });
     const { data: participants, error: participantsError } = await supabase.from("group_game_participants")
       .select("user_id,club_id,formation,score,status,picks,joined_at").eq("game_id", game.id).order("joined_at");
-    if (participantsError) return reply.code(500).send({ error: "group_game_participants_load_failed" });
+    if (participantsError) {
+      request.log.error({err:participantsError,gameId:game.id,chatId},"group game participants database lookup failed");
+      return reply.code(500).send({error:"group_game_participants_load_failed",code:participantsError.code??null});
+    }
     const me = (participants ?? []).find((p) => p.user_id === userId);
     return {
       game: { ...game, state: safeGameState(game as Record<string, unknown>, userId) },

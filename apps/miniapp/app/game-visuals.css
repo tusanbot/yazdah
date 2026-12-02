@@ -912,7 +912,7 @@
 .group-games .penalty-grass i { width:9px; height:9px; border:2px solid #f3e6bf; border-radius:50%; }
 .group-games .penalty-controls { margin-top:6px; text-align:center; }
 .group-games .penalty-controls > strong { color:#fff0bd; font:16px "Lalezar","Vazirmatn",sans-serif; }
-.group-games .choice-row { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; }
+.group-games .choice-row { display:flex; direction:ltr; justify-content:center; gap:8px; flex-wrap:wrap; }
 .group-games .shot-choice {
   display:flex; align-items:center; justify-content:center; gap:5px; min-width:82px; padding:8px 12px;
   border:1px solid #d7b963; border-radius:10px; background:linear-gradient(145deg,#b18a3e,#4b391d);
@@ -1192,3 +1192,14 @@
 .lineup-editor-modal-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px; }
 .lineup-editor-modal-body .lineup-editor { max-width:860px; margin:0 auto; }
 @media(max-width:600px) { .lineup-editor-overlay { padding:0; align-items:stretch; } .lineup-editor-dialog { width:100%; height:100dvh; max-height:100dvh; border-radius:0; padding-bottom:env(safe-area-inset-bottom); } .lineup-editor-modal-head { padding:calc(10px + env(safe-area-inset-top)) 12px 10px; } .lineup-editor-modal-head h2 { font-size:16px; } .lineup-editor-modal-body { padding:10px; } }
+
+.group-games .card-attributes{display:flex;justify-content:center;gap:6px;width:100%;margin-top:3px}
+.group-games .card-attributes small{padding:3px 6px;border:1px solid #d5bd7655;border-radius:6px;background:#061a12bb;color:#dcebd8;font-size:9px;font-weight:900}
+.group-games .draft-match-result{margin:16px 0;padding:16px;border:1px solid #d5b45e;border-radius:17px;text-align:center;background:radial-gradient(ellipse at 50% 0%,#d6b65b28,transparent 58%),linear-gradient(145deg,#17432f,#081b14)}
+.group-games .draft-match-kicker{color:#e4c978;font-size:10px;font-weight:900;letter-spacing:1px}
+.group-games .draft-match-score{display:flex;justify-content:center;align-items:center;gap:24px;margin:8px 0;color:#fff0bd}
+.group-games .draft-match-score strong{font:36px "Lalezar","Vazirmatn",sans-serif}
+.group-games .draft-match-result>b{display:block;color:#f4dfa0}
+.group-games .draft-match-result>small{display:block;margin-top:5px;color:#d8c99e}
+.group-games .draft-match-result ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;margin:12px 0 0;padding:0 18px 0 0;text-align:right;color:#d4e4d7;font-size:10px}
+@media(max-width:600px){.group-games .draft-match-result ol{grid-template-columns:1fr}}

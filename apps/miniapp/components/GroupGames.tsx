@@ -12,6 +12,8 @@ type GameCard = {
   full_name: string;
   position_group?: string;
   overall: number;
+  attack?: number;
+  defense?: number;
   rarity: string;
   nationality?: string;
   assignedLine?: string;
@@ -35,6 +37,7 @@ type GameState = {
   myRole?: "shooter" | "keeper";
   currentQuestion?: { id: string; category: string; prompt: string; options: string[] } | null;
   currentPlayer?: { clues: string[]; clueLevel: number; totalClues: number; round: number } | null;
+  matchResult?: {team1Goals:number;team2Goals:number;winnerUserId:string|null;events?:{minute:number;teamUserId:string;type:string}[];shootout?:{team1:number;team2:number}|null};
 };
 type GroupGame = {
   id: string;
@@ -203,7 +206,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
     try {
       const response = await fetch(`${API_URL}/groups/${encodeURIComponent(chatId)}/games/${gameId}`, { headers });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "بارگذاری جزئیات چالش ناموفق بود.");
+      if (!response.ok) throw new Error(body.code ? `${body.error??"group_game_load_failed"} (${body.code})` : body.error ?? "بارگذاری جزئیات چالش ناموفق بود.");
       setDetail(body as GameDetail);
       if (!silent) setStatus("");
     } catch (error) {
@@ -467,6 +470,7 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                         <span className="card-art"><i className="card-orbit" /><i className="card-shirt">✦</i><b>{card.overall}</b><em>OVR</em></span>
                         <strong>{card.full_name}</strong>
                         <span className="card-position">{positionLabels[card.position_group ?? ""] ?? card.position_group ?? "بازیکن"}</span>
+                        <span className="card-attributes"><small>حمله {Number(card.attack ?? 0).toLocaleString("fa-IR")}</small><small>دفاع {Number(card.defense ?? 0).toLocaleString("fa-IR")}</small></span>
                         <span className="card-rating-track"><i style={{ width: `${Math.max(0, Math.min(100, card.overall))}%` }} /></span>
                         <small className="card-pick-hint">{myTurn ? "برای انتخاب لمس کن" : "منتظر نوبت انتخاب"}</small>
                       </button>
@@ -579,6 +583,15 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               </div>}
 {detail.game.game_type === "penalty" && (detail.game.state.roundResults?.length ?? 0) > 0 && <GroupPenaltyReplay rounds={detail.game.state.roundResults ?? []} participants={detail.participants} currentUserId={detail.currentUserId} />}
                             {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <DraftLineupReplay lineups={detail.game.state.resolvedLineups} participants={detail.participants} winnerUserId={detail.game.winner_user_id} />}
+              {detail.game.game_type === "draft" && detail.game.state.matchResult && (
+                <section className="draft-match-result" aria-label="نتیجه مسابقه پنج به پنج">
+                  <span className="draft-match-kicker">۵ در برابر ۵ · نتیجه مسابقه</span>
+                  <div className="draft-match-score"><strong>{detail.game.state.matchResult.team1Goals.toLocaleString("fa-IR")}</strong><span>—</span><strong>{detail.game.state.matchResult.team2Goals.toLocaleString("fa-IR")}</strong></div>
+                  <b>{detail.game.state.matchResult.winnerUserId===detail.currentUserId?"پیروزی تیم شما":detail.game.state.matchResult.winnerUserId?"پیروزی حریف":"مسابقه مساوی شد"}</b>
+                  {detail.game.state.matchResult.shootout&&<small>ضربات تعیین‌کننده: {detail.game.state.matchResult.shootout.team1.toLocaleString("fa-IR")} - {detail.game.state.matchResult.shootout.team2.toLocaleString("fa-IR")}</small>}
+                  <ol>{(detail.game.state.matchResult.events??[]).map((event,index)=><li key={`${event.minute}-${index}`}>دقیقه {event.minute.toLocaleString("fa-IR")} · {event.teamUserId===detail.participants[0]?.user_id?"تیم اول":"تیم دوم"} · گل</li>)}</ol>
+                </section>
+              )}
               {detail.game.game_type === "draft" && <div className="final-lineups">
                 <strong>ترکیب منتخب دو تیم</strong>
                 {detail.participants.slice(0,2).map((participant,index)=><div className="final-team" key={participant.user_id}>
