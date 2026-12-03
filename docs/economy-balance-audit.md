@@ -106,6 +106,49 @@ pnpm economy:simulate
 - Track each income and expense category over rolling 7-day and 30-day windows. Flag any single repeatable source that persistently dominates an active club's cash flow.
 - Test clubs with low, regular and high activity; do not tune only for the average player.
 
+
+## Facility, equipment and player-development stress test
+
+Facility upgrades are priced as base price multiplied by the next level. Reaching level 5 therefore costs 15 times the level-1 base price.
+
+| Facility | Level-5 cumulative cost | Current implemented effect | Balance observation |
+|---|---:|---|---|
+| Training ground | 270,000 | +0.04 training-growth factor per level; level also adds to monthly academy development | At level 5, the training factor reaches 0.20 and can add one extra overall point to every eligible player each day |
+| Medical center | 330,000 | +0.05 recovery factor per level | Level 4 reaches the 0.20 recovery threshold; level 5 costs another 110,000 but does not increase the daily training recovery bonus beyond its current cap |
+| Scouting network | 390,000 | Academy intake adds two potential points per facility level; also gates academy progression | A level-5 network can add up to 10 potential points before the global potential cap |
+| Stadium | 450,000 | +0.06 match-income factor per level | Level 5 adds 30% to match prize before the global cap; at two matches/week, the simple prize-only payback is about 3,717 days |
+
+The payback estimate for the stadium uses the neutral average match prize of 1,416.67 coins and excludes any other value the stadium may provide. It demonstrates why every facility needs a transparent benefit and maintenance estimate before purchase.
+
+### Equipment catalog verified in the current migrations
+
+| Product | Purchase price | Applied effect |
+|---|---:|---|
+| Training equipment | 7,000 | +1 overall point for one selected player, with a 2-point fitness cost |
+| Recovery kit | 5,000 | Restores 15 fitness for one selected player |
+| Scouting report | 9,000 | Reveals basic information about one available free agent |
+| GPS tracker | Catalog price varies by seed | Adds one training-growth effect use |
+| Video analysis | Catalog price varies by seed | Adds one match-tactics effect use |
+| Nutrition pack / medical supplies / travel kit | Catalog price varies by seed | Restores fitness or morale on a selected player |
+
+The GPS tracker use response currently reports 0.03 while the inserted effect row stores 0.20. The stored value currently drives training, so the response and user-facing description are inconsistent.
+
+### Player-development inflation
+
+The current daily training function adds at least one overall point to every player who has not reached potential. Initial player potential is generally 8–21 points above current overall. That means the base daily job can fill the gap in approximately 8–21 days; a fully effective staff/facility combination can reduce that to roughly 4–11 days.
+
+A candidate progression target for simulation is 0.12–0.20 training progress per player per day, with one full overall point awarded when progress reaches 1.0. That corresponds to one point about every 8.3–5 days and would move an initial 8–21 point gap to roughly 40–175 days. This is a calibration target only; the database migration has not been changed.
+
+### Candidate sponsorship curve for high-level stress testing
+
+To avoid counting reputation twice through both reputation and club level, the simulator also reports a saturating candidate curve:
+
+- candidate daily sponsor = 1,500 + 250 × sqrt(level) + 1,500 × reputation / (reputation + 3,000)
+- it starts at 1,750 for a level-1 club with zero reputation
+- it approaches roughly 5,150 at level 100 and 9,900 reputation, before any commercial-facility bonus
+
+This is deliberately compared with the current linear formula. It is not yet a production choice. Commercial and match-income facility bonuses should also use diminishing returns and a shared cap rather than allowing repeated upgrades to stack linearly.
+
 ## Next implementation gate
 
 Before a production migration is written, extend the simulator to:
