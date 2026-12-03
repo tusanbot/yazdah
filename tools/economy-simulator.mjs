@@ -158,6 +158,9 @@ const result = {
     facilityPortfolio: "training_ground + medical_center + scouting_network + stadium, level 1",
   },
   scenarios,
+  sponsorCurve,
+  facilityStressTest,
+  progressionStressTest,
 };
 
 console.log(JSON.stringify(result, null, 2));
