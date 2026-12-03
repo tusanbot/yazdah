@@ -21,6 +21,24 @@ const A={
   },
 };
 const round=n=>Math.round(n*100)/100;
+const trainingPlanBase={recovery:0.08,balanced:0.12,development:0.18};
+const maxTrainingProgressPerDay=0.25;
+function trainingDaysForGap(gap,plan,growthBonus=0){
+ const rate=Math.min(maxTrainingProgressPerDay,trainingPlanBase[plan]+Math.min(0.07,Math.max(0,growthBonus)));
+ let progress=0,days=0,points=0;
+ while(points<gap&&days<1000){
+  progress+=rate;
+  const gained=Math.min(gap-points,Math.floor(progress));
+  points+=gained;progress-=gained;days++;
+ }
+ return days;
+}
+for(const [plan,rate] of Object.entries(trainingPlanBase)){
+ assert.equal(trainingDaysForGap(1,plan),Math.ceil(1/rate));
+ assert.ok(trainingDaysForGap(8,plan)<=trainingDaysForGap(21,plan));
+}
+assert.equal(trainingDaysForGap(1,"development",0.07),4);
+assert.equal(trainingDaysForGap(1,"development",0.2),4);
 const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const currentSponsor=(l,r)=>Math.min(100000,1500+250*l+2*r);
 const candidateSponsor=(l,r)=>1500+450*Math.sqrt(l)+8000*r/(r+3000);
@@ -125,9 +143,12 @@ const result={
  strongestCandidateScenarios:[...all].sort((a,b)=>b.candidate.netDaily-a.candidate.netDaily).slice(0,12),
  progressionStressTest:{
   currentDaysForInitialPotentialGap:[8,21],
-  candidateProgressPerPlayerDaily:A.trainingProgressPerDay,
-  candidateDaysPerOverallPoint:round(1/A.trainingProgressPerDay),
-  candidateDaysForInitialPotentialGap:[round(8/A.trainingProgressPerDay),round(21/A.trainingProgressPerDay)],
+  candidatePlanBaseProgressPerDay:trainingPlanBase,
+  candidatePlanDaysPerOverallPoint:Object.fromEntries(Object.keys(trainingPlanBase).map(plan=>[plan,trainingDaysForGap(1,plan)])),
+  candidatePlanDaysForInitialPotentialGap:Object.fromEntries(Object.keys(trainingPlanBase).map(plan=>[plan,[trainingDaysForGap(8,plan),trainingDaysForGap(21,plan)]])),
+  maximumDailyProgress:maxTrainingProgressPerDay,
+  maximumBonusFromStaffFacilitiesAndItems:0.07,
+  currentModelDaysForInitialPotentialGap:[8,21],
  },
  marketAndRewards:{
   transferNetCoinsCreated:0,academyMonthlyIntakeDirectClubCoinDebit:0,

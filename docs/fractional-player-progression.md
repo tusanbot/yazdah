@@ -26,4 +26,4 @@ Recovery plan restores fitness by 5 plus the existing recovery bonus and still g
 
 ## Progression horizon
 
-For an initial potential gap of 8–21 points, the base plan rates imply approximately 45–263 days before staff/facility bonuses. At the maximum supported rate, the same gap takes 32–84 days. This is intentionally slower than the current 8–21-day baseline.
+For an initial potential gap of 8–21 points, the base plan rates imply approximately 45–263 days before staff/facility bonuses. At the maximum supported rate, the same gap takes 32–84 days. The CI simulator asserts the three plan rates, their day-rounded progression intervals, and the 0.25 cap. This is intentionally slower than the current 8–21-day baseline.
