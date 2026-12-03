@@ -5,11 +5,11 @@
 
 ## Coverage
 
-The simulator evaluates **1,920 combinations**:
+The simulator evaluates **1,600 valid combinations** after enforcing staff-tier and facility-level unlock requirements.:
 - Club levels: 1, 10, 30, 60, 100
 - Competitive matches per week: 0, 2, 5, 7
-- Staff profiles: ordinary, mixed, premium
-- Facility portfolios: none, essentials, balanced, maxed
+- Staff profiles: ordinary (level 1+), mixed (level 3+), premium (level 5+)
+- Facility portfolios: none, essentials, balanced, maxed, with each portfolio clipped to the actual facility unlock and upgrade-level gates
 - Squad profiles: 18 weekly-contract starters, or 23 players including five appearance-contract market players; for the expanded squad, 0, 2 or 5 appearance-contract players are tested as match participants
 - Local league participation: on/off
 
@@ -38,20 +38,20 @@ Each combination reports cash flow, income/expense breakdown, 30/90/180-day bala
 - Level-1 player average is grounded in the starting tier mix. Above level 1, average overall rises by 0.35 per level as a synthetic stress-test proxy.
 - Only the initial staff wage of 500 coins/week is source-confirmed. Other staff-profile wages are explicit test inputs.
 - The 23-player squad is an expanded-roster stress test, not a claim about the current squad limit.
-- Owned facilities are treated as already purchased; capital expenditure is reported separately, not deducted from the opening 100,000-coin balance.
-- The candidate sponsorship curve excludes a separate commercial-facility bonus. Match outcomes use equal win/draw/loss probability as a neutral assumption.
+- Facility levels are constrained by the real shop-catalog gates: training ground 1/step 1, medical center 2/step 1, stadium 2/step 2, scouting network 3/step 2. Owned facilities are treated as already purchased; capital expenditure is reported separately, not deducted from the opening 100,000-coin balance.
+- Candidate sponsorship curve: `1,500 + 450 × sqrt(level) + 8,000 × reputation / (reputation + 3,000)`. It excludes the separate commercial-facility bonus. Match outcomes use equal win/draw/loss probability as a neutral assumption.
 
 ## Results
 
-| Club level | P10 daily net | Median daily net | P90 daily net | Positive balance after 90 days |
-|---:|---:|---:|---:|---:|
-| 1 | −1,473.31 | −229.26 | 728.35 | 304 / 384 |
-| 10 | −674.07 | 569.99 | 1,527.60 | 376 / 384 |
-| 30 | 101.40 | 1,345.46 | 2,303.07 | 384 / 384 |
-| 60 | 634.08 | 1,878.14 | 2,835.75 | 384 / 384 |
-| 100 | 1,008.31 | 2,252.36 | 3,209.97 | 384 / 384 |
+| Club level | Candidate sponsor/day | Candidate net P10 | Candidate net median | Current-sponsor model median net | Positive balance after 90 days |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1,950 | −1,636.77 | 201.55 | 1.55 | 56 / 64 |
+| 10 | 4,769 | 583.16 | 2,242.59 | 3,273.41 | 376 / 384 |
+| 30 | 7,897 | 3,516.53 | 5,143.39 | 12,046.44 | 384 / 384 |
+| 60 | 10,289 | 5,617.03 | 7,243.89 | 25,254.83 | 384 / 384 |
+| 100 | 12,140 | 7,121.45 | 8,748.31 | 42,908.78 | 384 / 384 |
 
-These are distributions across modeled scenarios, not predictions for every club. The expanded squad is not charged a second full weekly payroll: the original 18 club-contract players retain weekly wages, while up to five additional appearance-contract players incur per-match fees only when selected. Low-activity level-1 clubs with expensive staff and maxed facilities are most fragile. High activity improves liquidity, but it should not be required just to keep a club solvent. The appearance-fee stress tests also show why contract type and actual match participation must be respected before any payroll change.
+These are distributions across 1,600 valid modeled scenarios, not predictions for every club. The current-sponsor comparison applies the same candidate expenses but retains the current linear sponsorship base before the commercial multiplier; it is not current live cash flow, because player payroll and upkeep are not yet charged in production. The expanded squad is not charged a second full weekly payroll: the original 18 club-contract players retain weekly wages, while up to five additional appearance-contract players incur per-match fees only when selected. Low-activity level-1 clubs that use several appearance-contract players every match are most fragile. The model no longer allows level-1 clubs to hire professional/legendary staff or own locked high-level facilities. High activity improves liquidity, but it should not be required just to keep a club solvent. The appearance-fee stress tests also show why contract type and actual match participation must be respected before any payroll change.
 
 ## Balance implications
 

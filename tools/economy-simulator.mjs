@@ -12,7 +12,8 @@ const A={
   balance:100000,payrollFactor:0.45,upkeepRate:0.0015,trainingCost:4,matchCost:400,
   localMatchesPer90d:7,localSeasonsPer90d:1,trainingProgressPerDay:0.16,
   levels:[1,10,30,60,100],matches:[0,2,5,7],rosters:[18,23],
-  staff:{ordinary:[500],mixed:[500,1500,1500],premium:[500,1500,3000,3000,3000]},
+  staff:{ordinary:{minClubLevel:1,weeklyWages:[500]},mixed:{minClubLevel:3,weeklyWages:[500,1500,1500]},premium:{minClubLevel:5,weeklyWages:[500,1500,3000,3000,3000]}},
+  facilityGates:{training_ground:{requiredClubLevel:1,upgradeLevelStep:1},medical_center:{requiredClubLevel:2,upgradeLevelStep:1},stadium:{requiredClubLevel:2,upgradeLevelStep:2},scouting_network:{requiredClubLevel:3,upgradeLevelStep:2}},
   facilities:{
     none:{},essentials:{training_ground:1,medical_center:1},
     balanced:{training_ground:1,medical_center:1,scouting_network:1,stadium:1},
@@ -22,15 +23,31 @@ const A={
 const round=n=>Math.round(n*100)/100;
 const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const currentSponsor=(l,r)=>Math.min(100000,1500+250*l+2*r);
-const candidateSponsor=(l,r)=>1500+250*Math.sqrt(l)+1500*r/(r+3000);
+const candidateSponsor=(l,r)=>1500+450*Math.sqrt(l)+8000*r/(r+3000);
 const value=p=>Object.entries(p).reduce((s,[k,l])=>s+SOURCE.facilities[k]*l,0);
 const capex=p=>Object.entries(p).reduce((s,[k,l])=>s+SOURCE.facilities[k]*l*(l+1)/2,0);
+function availableFacilityPortfolios(clubLevel){
+ const unique=new Map();
+ for(const [name,target] of Object.entries(A.facilities)){
+  const portfolio={};
+  for(const [key,targetLevel] of Object.entries(target)){
+   const gate=A.facilityGates[key];
+   const maxAllowed=clubLevel<gate.requiredClubLevel?0:Math.min(5,1+Math.floor((clubLevel-gate.requiredClubLevel)/gate.upgradeLevelStep));
+   const level=Math.min(targetLevel,maxAllowed);
+   if(level>0)portfolio[key]=level;
+  }
+  const signature=JSON.stringify(portfolio);
+  if(!unique.has(signature))unique.set(signature,{name,portfolio});
+ }
+ return [...unique.values()];
+}
+function availableStaffProfiles(clubLevel){return Object.entries(A.staff).filter(([,profile])=>clubLevel>=profile.minClubLevel).map(([name])=>name); }
 const matchPrize=avg(Object.values(SOURCE.matchPrize));
 const localFinalAverage=avg([175,100,65,65,25,25,25,25]);
 
 function build({level,matches,staff,facilities,roster,appearancePlayersUsedPerMatch,localLeague}){
-  const rep=(level-1)*100,p=A.facilities[facilities];
-  const staffWeekly=A.staff[staff].reduce((x,y)=>x+y,0);
+  const rep=(level-1)*100,p=facilities.portfolio;
+  const staffWeekly=A.staff[staff].weeklyWages.reduce((x,y)=>x+y,0);
   const overall=Math.min(90,SOURCE.startingRosterOverallTotal/SOURCE.startingPlayers+0.35*(level-1));
   const contractedWeeklyPlayers=SOURCE.startingPlayers;
   const playerWeekly=contractedWeeklyPlayers*overall*SOURCE.weeklyWagePerOverall;
@@ -47,9 +64,9 @@ function build({level,matches,staff,facilities,roster,appearancePlayersUsedPerMa
   const horizons=[30,90,180].map(days=>({days,endBalance:round(A.balance+net*days),solvent:A.balance+net*days>=0}));
   const shares=[sponsor,matchIncome,localMatch+localFinal].filter(x=>x>0);
   return {
-    level,reputation:rep,matchesPerWeek:matches,staff,facilities,rosterSize:roster,appearancePlayersUsedPerMatch,localLeague,
+    level,reputation:rep,matchesPerWeek:matches,staff,facilities:facilities.name,facilityLevels:p,rosterSize:roster,appearancePlayersUsedPerMatch,localLeague,
     weeklyPlayerWages:round(playerWeekly),currentSponsorDaily:round(currentSponsor(level,rep)),
-    candidateSponsorDaily:round(sponsor),currentNetDaily:round(currentSponsor(level,rep)+matchIncome-staffDaily),
+    candidateSponsorDaily:round(sponsor),currentSponsorModelNetDaily:round(net+currentSponsor(level,rep)-sponsor),
     candidate:{
       incomeDaily:round(income),expenseDaily:round(expense),netDaily:round(net),
       expenseBreakdown:{staff:round(staffDaily),playerPayroll:round(payrollDaily),facilityUpkeep:round(upkeepDaily),training:round(trainingDaily),matchOperations:round(matchOps),appearanceWages:round(appearanceWagesDaily)},
@@ -63,11 +80,11 @@ function build({level,matches,staff,facilities,roster,appearancePlayersUsedPerMa
 
 const all=[];
 for(const level of A.levels)for(const matches of A.matches)
- for(const staff of Object.keys(A.staff))for(const facilities of Object.keys(A.facilities))
+ for(const staff of availableStaffProfiles(level))for(const facilities of availableFacilityPortfolios(level))
   for(const roster of A.rosters)for(const appearancePlayersUsedPerMatch of (roster===18?[0]:[0,2,5]))for(const localLeague of [false,true])
    all.push(build({level,matches,staff,facilities,roster,appearancePlayersUsedPerMatch,localLeague}));
 
-assert.equal(all.length,1920);
+assert.equal(all.length,1600);
 assert.ok(all.every(s=>Number.isFinite(s.candidate.netDaily)&&s.candidate.expenseDaily>=0));
 assert.ok(all.some(s=>s.candidate.bankruptcyDays!==null)&&all.some(s=>s.candidate.netDaily>0));
 assert.equal(round(SOURCE.startingRosterOverallTotal*SOURCE.weeklyWagePerOverall),24576);
@@ -79,10 +96,12 @@ const sponsorCurve=A.levels.map(level=>{
 });
 const summaries=A.levels.map(level=>{
  const rows=all.filter(s=>s.level===level),nets=rows.map(s=>s.candidate.netDaily).sort((x,y)=>x-y);
+ const currentNets=rows.map(s=>s.currentSponsorModelNetDaily).sort((x,y)=>x-y);
  const p10=nets[Math.floor((nets.length-1)*0.1)],p50=nets[Math.floor((nets.length-1)*0.5)],p90=nets[Math.floor((nets.length-1)*0.9)];
- return {level,scenarioCount:rows.length,candidateDailyNetP10:round(p10),candidateDailyNetMedian:round(p50),candidateDailyNetP90:round(p90),
-  solventAt90Days:rows.filter(s=>s.candidate.horizons[1].solvent).length,
-  scenariosWithNegativeDailyNet:rows.filter(s=>s.candidate.bankruptcyDays!==null).length};
+ const currentMedian=currentNets[Math.floor((currentNets.length-1)*0.5)];
+ return {level,scenarioCount:rows.length,candidateSponsorDaily:round(candidateSponsor(level,(level-1)*100)),candidateDailyNetP10:round(p10),candidateDailyNetMedian:round(p50),candidateDailyNetP90:round(p90),currentSponsorModelDailyNetMedian:round(currentMedian),
+  candidateSolventAt90Days:rows.filter(s=>s.candidate.horizons[1].solvent).length,
+  candidateScenariosWithNegativeDailyNet:rows.filter(s=>s.candidate.bankruptcyDays!==null).length};
 });
 const result={
  model:"yazdah-economy-stress-test-v2",status:"calibration_only_no_production_values_changed",
@@ -90,14 +109,15 @@ const result={
  assumptions:{
   openingBalance:A.balance,payrollFactor:A.payrollFactor,facilityUpkeepDailyRate:A.upkeepRate,
   trainingCostPerPlayerDaily:A.trainingCost,competitiveMatchOperatingCost:A.matchCost,
-  levels:A.levels,matchesPerWeek:A.matches,rosterSizes:A.rosters,appearancePlayersUsedPerMatch:[0,2,5],staffProfiles:A.staff,facilityPortfolios:A.facilities,
+  levels:A.levels,matchesPerWeek:A.matches,rosterSizes:A.rosters,appearancePlayersUsedPerMatch:[0,2,5],staffProfiles:A.staff,facilityGates:A.facilityGates,facilityPortfolios:A.facilities,
   levelAverageOverall:"level 1 exact weighted starting-roster average; above level 1 adds 0.35 overall/level as synthetic proxy",
-  staffWages:"only 500/week starter staff is source-confirmed; other wages are stress-test assumptions",
+  staffWages:"staff profiles are gated to ordinary level 1, mixed level 3, premium level 5; only 500/week initial staff wage is source-confirmed",
+  facilityGates:"training ground 1/step 1; medical center 2/step 1; stadium 2/step 2; scouting network 3/step 2; locked levels are excluded",
   rosterSizes:"18 club-contract starters; 23-player stress test adds five appearance-contract market players",
   appearanceWages:"0/2/5 appearance-contract players used per match; expected fee 719.5/player/appearance from the generated free-agent tier mix",
   facilityCapex:"owned facilities assumed already purchased; capex is reported but not deducted from opening balance",
   localLeague:"one seven-match season per 90 days; eight-team rank distribution",
-  sponsor:"candidate curve excludes commercial-facility bonus; current curve is pre-commercial multiplier",
+  sponsor:"candidate curve = 1500 + 450×sqrt(level) + 8000×reputation/(reputation+3000); excludes commercial-facility bonus; current curve is pre-commercial multiplier",
   outcomes:"equal win/draw/loss probabilities for expected prize; neutral assumption only",
  },
  scenarioCount:all.length,sponsorCurve,summaries,
