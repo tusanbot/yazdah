@@ -575,7 +575,9 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 {detail.participants.slice(0,2).map((participant,index)=><div className="score-team" key={participant.user_id}>
                   <span className="score-crest">{index===0?"🛡️":"⚔️"}</span>
                   <small>{participant.isMe?"باشگاه شما":`حریف ${index}`}</small>
-                  <strong>{participant.score.toLocaleString("fa-IR")}</strong>
+                  <strong>{Number(detail.game.game_type === "penalty"
+                    ? detail.game.state.finalScores?.[participant.user_id] ?? detail.game.state.roundResults?.at(-1)?.scores?.[participant.user_id] ?? participant.score
+                    : participant.score).toLocaleString("fa-IR")}</strong>
                   <em>امتیاز</em>
                 </div>)}
               </div>
