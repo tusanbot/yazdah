@@ -10,6 +10,8 @@ type PenaltyRound = {
   shooterChoice: "left" | "center" | "right";
   keeperChoice: "left" | "center" | "right";
   goal: boolean;
+  phase?: "regulation" | "sudden_death";
+  kickNumber?: number;
   scores: Record<string, number>;
 };
 type Participant = { user_id: string; isMe: boolean; score: number };
@@ -53,19 +55,31 @@ export default function GroupPenaltyReplay({
     <section className="penalty-replay" aria-label="بازپخش ضربات پنالتی">
       <div className="penalty-replay-heading">
         <div><span className="penalty-replay-kicker">OFFICIAL ROUND LOG</span><h5>بازپخش ضربات ثبت‌شده</h5></div>
-        <span className="penalty-replay-count">ضربه {index + 1} از {rounds.length}</span>
+        <span className="penalty-replay-count">{round.phase === "sudden_death" ? "مرگ ناگهانی · " : ""}ضربه {index + 1} از {rounds.length}</span>
       </div>
       <div className="penalty-replay-score">
         {participants.slice(0, 2).map((p) => (
           <div key={p.user_id}><small>{label(p)}</small><b>{(round.scores?.[p.user_id] ?? p.score).toLocaleString("fa-IR")}</b><span>گل ثبت‌شده</span></div>
         ))}
       </div>
+      <div className="penalty-kick-history" aria-label="تاریخچه ضربات">
+        {participants.slice(0, 2).map((participant) => {
+          const kicks = rounds.filter((item) => item.shooterId === participant.user_id);
+          return <div className="penalty-kick-history-row" key={participant.user_id}>
+            <small>{label(participant)}</small>
+            <div>{kicks.map((kick) => <span key={kick.round} className={kick.goal ? "scored" : "missed"} title={`ضربه ${kick.round}: ${kick.goal ? "گل" : "از دست رفت"}`}>
+              {kick.goal ? "⚽" : "×"}
+            </span>)}</div>
+          </div>;
+        })}
+        {rounds.some((item) => item.phase === "sudden_death") && <small className="penalty-sudden-death-label">ضربات مرگ ناگهانی</small>}
+      </div>
       <div className="penalty-replay-scene" key={replayKey}>
         <div className="penalty-replay-crowd">● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</div>
         <div className="penalty-replay-goal">
           <div className="penalty-replay-net" />
           <PenaltyGoalkeeper className={`penalty-replay-keeper dive-${round.keeperChoice}`} />
-          <div className={`penalty-replay-ball shot-${round.shooterChoice}`}>⚽</div>
+          <div className={`penalty-replay-ball shot-${round.shooterChoice} ${round.goal ? "is-goal" : "is-saved"}`}>⚽</div>
           <div className={`penalty-replay-verdict ${round.goal ? "is-goal" : "is-save"}`}>{round.goal ? "GOAL" : "SAVED"}</div>
         </div>
         <div className="penalty-replay-grass"><span>⚽</span><i /></div>

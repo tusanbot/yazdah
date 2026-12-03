@@ -38,6 +38,7 @@ type GameState = {
   currentQuestion?: { id: string; category: string; prompt: string; options: string[] } | null;
   currentPlayer?: { clues: string[]; clueLevel: number; totalClues: number; round: number } | null;
   matchResult?: {team1Goals:number;team2Goals:number;winnerUserId:string|null;events?:{minute:number;teamUserId:string;type:string}[];shootout?:{team1:number;team2:number}|null};
+  finalScores?: Record<string, number>;
 };
 type GroupGame = {
   id: string;
@@ -513,21 +514,25 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
               <p>در هر دور یکی پنالتی می‌زند و دیگری جهت شیرجه را انتخاب می‌کند. نقش‌ها در دور بعد جابه‌جا می‌شوند. انتخاب‌ها هم‌زمان ثبت می‌شوند.</p>
               <p>نقش شما در این دور: <strong>{detail.game.state.myRole === "shooter" ? "پنالتی‌زن" : "دروازه‌بان"}</strong></p>
               <div className="penalty-live-score" aria-label="امتیاز فعلی">
-                {detail.participants.slice(0, 2).map((participant, index) => <div className={participant.isMe ? "mine" : ""} key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><strong>{participant.score.toLocaleString("fa-IR")}</strong><span>{index === 0 ? "بازیکن اول" : "بازیکن دوم"}</span></div>)}
+                {detail.participants.slice(0, 2).map((participant, index) => {
+                  const latestScores = detail.game.state.roundResults?.at(-1)?.scores;
+                  const score = detail.game.state.finalScores?.[participant.user_id] ?? latestScores?.[participant.user_id] ?? participant.score;
+                  return <div className={participant.isMe ? "mine" : ""} key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><strong>{Number(score).toLocaleString("fa-IR")}</strong><span>{index === 0 ? "بازیکن اول" : "بازیکن دوم"}</span></div>;
+                })}
               </div>
               <div className={`penalty-arena ${detail.game.state.myActionSubmitted ? "locked" : ""} ${detail.game.state.myRole === "shooter" ? "shooter-turn" : "keeper-turn"}`}>
                 <div className="stadium-crowd"><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span><b>ضربه سرنوشت‌ساز</b><span>● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</span></div>
                 <div className="penalty-goal">
                   <div className="goal-net" />
-                  <PenaltyGoalkeeper className={`keeper-figure ${detail.game.state.myActionSubmitted ? "keeper-ready" : ""} ${selectedPenaltyChoice ? `dive-${selectedPenaltyChoice}` : ""}`} />
-                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted && detail.game.state.myRole === "shooter" ? "ball-shot" : ""} ${selectedPenaltyChoice ? `shot-${selectedPenaltyChoice}` : ""}`}>⚽</div>
+                  <PenaltyGoalkeeper className={`keeper-figure ${detail.game.state.myActionSubmitted && detail.game.state.myRole === "keeper" ? "keeper-ready" : ""} ${selectedPenaltyChoice && detail.game.state.myRole === "keeper" ? `dive-${selectedPenaltyChoice}` : ""}`} />
+                  <div className={`penalty-ball ${detail.game.state.myActionSubmitted && detail.game.state.myRole === "shooter" ? "ball-shot" : ""} ${selectedPenaltyChoice && detail.game.state.myRole === "shooter" ? `shot-${selectedPenaltyChoice}` : ""}`}>⚽</div>
                   <div className="goal-label">🥅 دروازه</div>
                 </div>
                 <div className="penalty-grass"><span>نقطه پنالتی</span><i /></div>
                 <div className="penalty-controls">
                   <strong>{detail.game.state.myRole === "shooter" ? "جهت شوت را انتخاب کن" : "جهت شیرجه دروازه‌بان را انتخاب کن"}</strong>
                   <div className="choice-row">
-                    {["left", "center", "right"].map((value) => <button type="button" className={`shot-choice ${value}`} key={value} disabled={busy || detail.game.state.myActionSubmitted} onClick={() => { setSelectedPenaltyChoice(value as "left" | "center" | "right"); void submitAction({ choice: value }); }}><span>{value === "left" ? "↖" : value === "center" ? "↑" : "↗"}</span>{value === "left" ? "چپ" : value === "center" ? "وسط" : "راست"}</button>)}
+                    {["left", "center", "right"].map((value) => <button type="button" aria-pressed={selectedPenaltyChoice === value} className={`shot-choice ${value} ${selectedPenaltyChoice === value ? "selected" : ""}`} key={value} disabled={busy || detail.game.state.myActionSubmitted} onClick={() => { setSelectedPenaltyChoice(value as "left" | "center" | "right"); void submitAction({ choice: value }); }}><span>{value === "left" ? "↖" : value === "center" ? "↑" : "↗"}</span>{value === "left" ? "چپ" : value === "center" ? "وسط" : "راست"}</button>)}
                   </div>
                 </div>
               </div>
@@ -578,8 +583,8 @@ export default function GroupGames({ accessToken }: { accessToken: string }) {
                 <span className="penalty-final-whistle">FULL TIME · PENALTY</span>
                 <div className="penalty-final-ball">⚽</div>
                 <strong>{detail.game.winner_user_id ? (detail.game.winner_user_id === detail.currentUserId ? "پیروزی در ضربات پنالتی" : "حریف برنده شد") : "رقابت با تساوی به پایان رسید"}</strong>
-                <p>امتیاز نهایی هر دو شرکت‌کننده از نتیجه ثبت‌شده در سرور محاسبه شده است.</p>
-                <div className="penalty-final-score">{detail.participants.slice(0, 2).map((participant) => <span key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><b>{participant.score.toLocaleString("fa-IR")}</b></span>)}</div>
+                <p>امتیاز نهایی از آخرین گزارش ثبت‌شده سرور خوانده شده است.</p>
+                <div className="penalty-final-score">{detail.participants.slice(0, 2).map((participant) => <span key={participant.user_id}><small>{participant.isMe ? "باشگاه شما" : "حریف"}</small><b>{Number(detail.game.state.finalScores?.[participant.user_id] ?? detail.game.state.roundResults?.at(-1)?.scores?.[participant.user_id] ?? participant.score).toLocaleString("fa-IR")}</b></span>)}</div>
               </div>}
 {detail.game.game_type === "penalty" && (detail.game.state.roundResults?.length ?? 0) > 0 && <GroupPenaltyReplay rounds={detail.game.state.roundResults ?? []} participants={detail.participants} currentUserId={detail.currentUserId} />}
                             {detail.game.game_type === "draft" && detail.game.state.resolvedLineups && <DraftLineupReplay lineups={detail.game.state.resolvedLineups} participants={detail.participants} winnerUserId={detail.game.winner_user_id} />}

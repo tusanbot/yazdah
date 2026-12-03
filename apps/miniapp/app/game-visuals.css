@@ -1203,3 +1203,38 @@
 .group-games .draft-match-result>small{display:block;margin-top:5px;color:#d8c99e}
 .group-games .draft-match-result ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;margin:12px 0 0;padding:0 18px 0 0;text-align:right;color:#d4e4d7;font-size:10px}
 @media(max-width:600px){.group-games .draft-match-result ol{grid-template-columns:1fr}}
+
+
+/* Penalty selection feedback and animated, articulated goalkeeper dives. */
+.group-games .shot-choice.selected { border:2px solid #fff0a8; background:linear-gradient(145deg,#e7c96d,#795b22); color:#1b2418; box-shadow:0 0 0 3px #f2d47b44,0 0 18px #f3d98299,inset 0 1px #fff; transform:translateY(-3px) scale(1.04); }
+.group-games .shot-choice[aria-pressed="true"]::after { content:"✓"; font-size:12px; }
+.group-games .keeper-figure { width:74px; height:104px; }
+.group-games .keeper-figure.dive-left { transform:translateX(calc(-50% - 72px)) rotate(-48deg) scale(.84); }
+.group-games .keeper-figure.dive-right { transform:translateX(calc(-50% + 72px)) rotate(48deg) scale(.84); }
+.group-games .keeper-figure .keeper-arm-left,.group-games .penalty-replay-keeper .keeper-arm-left,
+.group-games .keeper-figure .keeper-arm-right,.group-games .penalty-replay-keeper .keeper-arm-right { transform-box:fill-box; transform-origin:center 12%; transition:transform .32s ease; }
+.group-games .keeper-figure.dive-left .keeper-arm-left,.group-games .penalty-replay-keeper.dive-left .keeper-arm-left { transform:translate(-7px,-10px) rotate(-38deg); }
+.group-games .keeper-figure.dive-left .keeper-arm-right,.group-games .penalty-replay-keeper.dive-left .keeper-arm-right { transform:translate(-12px,-17px) rotate(-34deg); }
+.group-games .keeper-figure.dive-right .keeper-arm-right,.group-games .penalty-replay-keeper.dive-right .keeper-arm-right { transform:translate(7px,-10px) rotate(38deg); }
+.group-games .keeper-figure.dive-right .keeper-arm-left,.group-games .penalty-replay-keeper.dive-right .keeper-arm-left { transform:translate(12px,-17px) rotate(34deg); }
+.group-games .penalty-replay-keeper { width:73px; height:102px; }
+.group-games .penalty-replay-ball.is-saved { animation:replayBallSaved .95s cubic-bezier(.2,.7,.25,1) both; }
+.group-games .penalty-replay-ball.is-goal { animation:replayBallFlight .78s cubic-bezier(.2,.7,.25,1) both; }
+@keyframes replayBallSaved {
+  0% { transform:translate(-50%,0) scale(1); }
+  65% { transform:translate(calc(-50% + var(--ball-x,0px)),var(--ball-y,-120px)) scale(.78); }
+  82% { transform:translate(calc(-50% + var(--ball-x,0px)),calc(var(--ball-y,-120px) + 10px)) scale(.7); }
+  100% { transform:translate(calc(-50% + var(--ball-x,0px) - 7px),calc(var(--ball-y,-120px) + 34px)) scale(.64); }
+}
+.group-games .penalty-kick-history { display:grid; gap:8px; margin:10px 0 13px; padding:10px; border:1px solid #d5bd7655; border-radius:12px; background:#061b13aa; }
+.group-games .penalty-kick-history-row { display:grid; grid-template-columns:78px minmax(0,1fr); align-items:center; gap:8px; }
+.group-games .penalty-kick-history-row>small { color:#e7d49e; font-size:10px; }
+.group-games .penalty-kick-history-row>div { display:flex; flex-wrap:wrap; gap:5px; min-height:25px; }
+.group-games .penalty-kick-history-row span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; font-size:12px; font-weight:900; }
+.group-games .penalty-kick-history-row span.scored { border:1px solid #8ce2a2; background:#17683b; color:#e6ffe7; box-shadow:0 0 7px #57c87844; }
+.group-games .penalty-kick-history-row span.missed { border:1px solid #f08a7b; background:#762e2b; color:#ffe7e0; font-size:16px; }
+.group-games .penalty-sudden-death-label { color:#ffd77c; font-size:9px; font-weight:900; text-align:center; }
+@media(prefers-reduced-motion:reduce) {
+ .group-games .keeper-figure .keeper-arm-left,.group-games .keeper-figure .keeper-arm-right,
+ .group-games .penalty-replay-keeper .keeper-arm-left,.group-games .penalty-replay-keeper .keeper-arm-right { transition:none; }
+}
