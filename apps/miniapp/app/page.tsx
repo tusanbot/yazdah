@@ -52,7 +52,7 @@ type ShopFacility = { facility_key: string; level: number };
 type ShopInventory = { item_key: string; quantity: number };
 type ClubMission = { id: string; title: string; description: string; target_count: number; reward_coins: number; progress: number; claimedAt: string | null };
 type FinanceTransaction = { id: string; reason: string; created_at: string; entries?: { amount: number | string; memo: string }[] | null };
-type ClubFinance = { balance: number; updatedAt: string | null; transactions: FinanceTransaction[] };
+type ClubFinance = { balance: number; updatedAt: string | null; periodDays: number; periodTransactionCount: number; periodTotals: { income: number; expenses: number; net: number } | null; transactions: FinanceTransaction[] };
 type ClubUnion = { id: string; name: string; tag: string; leader_club_id: string; members?: { count: number }[] };
 type AdminOverview = {
   role: string;
@@ -511,12 +511,18 @@ export default function HomePage() {
         error?: string;
         balance?: number | string;
         updatedAt?: string | null;
+        periodDays?: number;
+        periodTransactionCount?: number;
+        periodTotals?: { income: number; expenses: number; net: number } | null;
         transactions?: FinanceTransaction[];
       };
       if (!response.ok) throw new Error(body.error ?? "بارگذاری دفتر مالی ناموفق بود.");
       setClubFinance({
         balance: Number(body.balance ?? 0),
         updatedAt: body.updatedAt ?? null,
+        periodDays: Number(body.periodDays ?? 30),
+        periodTransactionCount: Number(body.periodTransactionCount ?? 0),
+        periodTotals: body.periodTotals ?? null,
         transactions: Array.isArray(body.transactions) ? body.transactions : [],
       });
     } catch (error) {
@@ -1245,7 +1251,14 @@ export default function HomePage() {
                 <strong>{(clubFinance?.balance ?? clubProfile?.economy.balance ?? 0).toLocaleString("fa-IR")} سکه</strong>
                 <span>{clubFinance?.updatedAt ? "آخرین به‌روزرسانی: " + new Date(clubFinance.updatedAt).toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }) : "موجودی از دفتر حسابداری باشگاه خوانده می‌شود."}</span>
               </div>
-              <div className="finance-list-heading"><h3>آخرین تراکنش‌ها</h3><span>۵ رویداد ثبت‌شده در دفتر کل</span></div>
+              {clubFinance?.periodTotals ? (
+                <div className="finance-period-grid">
+                  <article className="finance-period-card income"><small>درآمد {clubFinance.periodDays} روز اخیر</small><strong>{clubFinance.periodTotals.income.toLocaleString("fa-IR")}</strong><span>سکه</span></article>
+                  <article className="finance-period-card expense"><small>هزینه {clubFinance.periodDays} روز اخیر</small><strong>{clubFinance.periodTotals.expenses.toLocaleString("fa-IR")}</strong><span>سکه</span></article>
+                  <article className={`finance-period-card ${clubFinance.periodTotals.net >= 0 ? "positive" : "negative"}`}><small>خالص دوره</small><strong>{clubFinance.periodTotals.net > 0 ? "+" : clubFinance.periodTotals.net < 0 ? "−" : ""}{Math.abs(clubFinance.periodTotals.net).toLocaleString("fa-IR")}</strong><span>سکه</span></article>
+                </div>
+              ) : clubFinance && <p className="muted finance-empty">تعداد تراکنش‌های دوره از ظرفیت گزارش بیشتر است؛ برای جلوگیری از نمایش جمع ناقص، خلاصه درآمد و هزینه نمایش داده نمی‌شود.</p>}
+              <div className="finance-list-heading"><h3>آخرین تراکنش‌ها</h3><span>{clubFinance ? `${clubFinance.periodTransactionCount.toLocaleString("fa-IR")} تراکنش در ۳۰ روز اخیر` : "دفتر کل باشگاه"}</span></div>
               {financeBusy && <p className="muted">در حال دریافت اطلاعات مالی…</p>}
               {financeStatus && <p className="notice" role="status">{financeStatus}</p>}
               {!financeBusy && !financeStatus && clubFinance && clubFinance.transactions.length === 0 && <p className="muted finance-empty">هنوز تراکنشی برای این باشگاه ثبت نشده است.</p>}

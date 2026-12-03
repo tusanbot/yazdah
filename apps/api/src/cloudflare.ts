@@ -95,12 +95,33 @@ async function handleTelegramSection(request: Request, supabase: any, internalSe
     return json({ section, clubId, matches: matches.data ?? [], league: league.data ?? null });
   }
   if (section === "finance") {
-    const [economy, ledger] = await Promise.all([
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const [economy, ledger, recentLedger] = await Promise.all([
       supabase.from("club_economy").select("balance,updated_at").eq("club_id", clubId).single(),
-      supabase.from("ledger_transactions").select("id,reason,created_at,entries:ledger_entries(amount,memo)").eq("club_id", clubId).order("created_at", { ascending: false }).limit(5),
+      supabase.from("ledger_transactions").select("id,reason,created_at,entries:ledger_entries(amount,memo)", { count: "exact" })
+        .eq("club_id", clubId).gte("created_at", since).order("created_at", { ascending: false }).limit(1000),
+      supabase.from("ledger_transactions").select("id,reason,created_at,entries:ledger_entries(amount,memo)")
+        .eq("club_id", clubId).order("created_at", { ascending: false }).limit(5),
     ]);
-    if (economy.error || ledger.error) return json({ error: "club_finance_load_failed" }, 500);
-    return json({ section, balance: economy.data.balance, updatedAt: economy.data.updated_at, transactions: ledger.data ?? [] });
+    if (economy.error || ledger.error || recentLedger.error) return json({ error: "club_finance_load_failed" }, 500);
+    const periodTransactions = ledger.data ?? [];
+    const totals = periodTransactions.reduce((sum: { income: number; expenses: number; net: number }, transaction: any) => {
+      const amount = (transaction.entries ?? []).reduce((value: number, entry: any) => value + Number(entry.amount ?? 0), 0);
+      if (amount > 0) sum.income += amount;
+      else if (amount < 0) sum.expenses += Math.abs(amount);
+      sum.net += amount;
+      return sum;
+    }, { income: 0, expenses: 0, net: 0 });
+    const periodComplete = ledger.count !== null && ledger.count <= periodTransactions.length;
+    return json({
+      section,
+      balance: economy.data.balance,
+      updatedAt: economy.data.updated_at,
+      periodDays: 30,
+      periodTransactionCount: ledger.count ?? periodTransactions.length,
+      periodTotals: periodComplete ? totals : null,
+      transactions: recentLedger.data ?? [],
+    });
   }
   if (section === "missions") {
     const { data, error } = await supabase.from("mission_definitions").select("id,title,description,target_count,reward_coins,progress:club_mission_progress(progress,claimed_at)")

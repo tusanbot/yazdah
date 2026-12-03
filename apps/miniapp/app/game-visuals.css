@@ -1285,3 +1285,23 @@
   .finance-transaction { grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:10px; }
   .finance-amount { font-size:10px; }
 }
+
+
+/* 30-day finance totals */
+.finance-period-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+.finance-period-card {
+  display:grid; gap:5px; min-width:0; padding:10px 8px;
+  border:1px solid #6c8c7166; border-radius:12px;
+  background:linear-gradient(145deg,#153b2a,#0a2018);
+  box-shadow:inset 0 1px #ffffff12,0 5px 11px #0004;
+}
+.finance-period-card small { color:#b6cdb9; font-size:9px; line-height:1.6; }
+.finance-period-card strong { color:#f5e7bd; font-size:14px; font-weight:900; overflow-wrap:anywhere; }
+.finance-period-card span { color:#91ad98; font-size:8px; }
+.finance-period-card.income strong,.finance-period-card.positive strong { color:#8fe0a2; }
+.finance-period-card.expense strong,.finance-period-card.negative strong { color:#f08f84; }
+@media(max-width:390px) {
+  .finance-period-grid { gap:5px; }
+  .finance-period-card { padding:8px 6px; }
+  .finance-period-card strong { font-size:12px; }
+}
