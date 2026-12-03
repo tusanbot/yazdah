@@ -5,6 +5,7 @@ const SOURCE={
   weeklyWagePerOverall:24, startingPlayers:18, startingRosterOverallTotal:1024,
   matchPrize:{win:2500,draw:1250,loss:500},
   facilities:{training_ground:18000,medical_center:22000,scouting_network:26000,stadium:30000},
+  freeAgentAppearanceWages:{base:[120,419],prospect:[400,949],elite:[900,2099],expectedAveragePerAppearance:719.5},
   localLeague:{matchCoins:{win:20,draw:15,loss:10},finalCoins:{first:175,second:100,thirdFourth:65,other:25}},
 };
 const A={
@@ -27,28 +28,31 @@ const capex=p=>Object.entries(p).reduce((s,[k,l])=>s+SOURCE.facilities[k]*l*(l+1
 const matchPrize=avg(Object.values(SOURCE.matchPrize));
 const localFinalAverage=avg([175,100,65,65,25,25,25,25]);
 
-function build({level,matches,staff,facilities,roster,localLeague}){
+function build({level,matches,staff,facilities,roster,appearancePlayersUsedPerMatch,localLeague}){
   const rep=(level-1)*100,p=A.facilities[facilities];
   const staffWeekly=A.staff[staff].reduce((x,y)=>x+y,0);
   const overall=Math.min(90,SOURCE.startingRosterOverallTotal/SOURCE.startingPlayers+0.35*(level-1));
-  const playerWeekly=roster*overall*SOURCE.weeklyWagePerOverall;
+  const contractedWeeklyPlayers=SOURCE.startingPlayers;
+  const playerWeekly=contractedWeeklyPlayers*overall*SOURCE.weeklyWagePerOverall;
+  const appearanceWagesPerMatch=appearancePlayersUsedPerMatch*SOURCE.freeAgentAppearanceWages.expectedAveragePerAppearance;
   const staffDaily=staffWeekly/7,payrollDaily=playerWeekly*A.payrollFactor/7;
   const upkeepDaily=value(p)*A.upkeepRate,trainingDaily=roster*A.trainingCost;
   const matchRate=matches/7,stadiumBonus=1+0.06*(p.stadium??0);
   const matchIncome=matchRate*matchPrize*stadiumBonus,matchOps=matchRate*A.matchCost;
+  const appearanceWagesDaily=appearanceWagesPerMatch*matchRate;
   const localMatch=localLeague?A.localMatchesPer90d/90*avg(Object.values(SOURCE.localLeague.matchCoins)):0;
   const localFinal=localLeague?localFinalAverage/90:0;
   const sponsor=candidateSponsor(level,rep),income=sponsor+matchIncome+localMatch+localFinal;
-  const expense=staffDaily+payrollDaily+upkeepDaily+trainingDaily+matchOps,net=income-expense;
+  const expense=staffDaily+payrollDaily+upkeepDaily+trainingDaily+matchOps+appearanceWagesDaily,net=income-expense;
   const horizons=[30,90,180].map(days=>({days,endBalance:round(A.balance+net*days),solvent:A.balance+net*days>=0}));
   const shares=[sponsor,matchIncome,localMatch+localFinal].filter(x=>x>0);
   return {
-    level,reputation:rep,matchesPerWeek:matches,staff,facilities,rosterSize:roster,localLeague,
+    level,reputation:rep,matchesPerWeek:matches,staff,facilities,rosterSize:roster,appearancePlayersUsedPerMatch,localLeague,
     weeklyPlayerWages:round(playerWeekly),currentSponsorDaily:round(currentSponsor(level,rep)),
     candidateSponsorDaily:round(sponsor),currentNetDaily:round(currentSponsor(level,rep)+matchIncome-staffDaily),
     candidate:{
       incomeDaily:round(income),expenseDaily:round(expense),netDaily:round(net),
-      expenseBreakdown:{staff:round(staffDaily),playerPayroll:round(payrollDaily),facilityUpkeep:round(upkeepDaily),training:round(trainingDaily),matchOperations:round(matchOps)},
+      expenseBreakdown:{staff:round(staffDaily),playerPayroll:round(payrollDaily),facilityUpkeep:round(upkeepDaily),training:round(trainingDaily),matchOperations:round(matchOps),appearanceWages:round(appearanceWagesDaily)},
       incomeBreakdown:{sponsorship:round(sponsor),competitionMatches:round(matchIncome),localLeague:round(localMatch+localFinal)},
       horizons,bankruptcyDays:net<0?round(A.balance/-net):null,
       largestIncomeSourceShare:round(Math.max(...shares)/shares.reduce((x,y)=>x+y,0)),
@@ -60,10 +64,10 @@ function build({level,matches,staff,facilities,roster,localLeague}){
 const all=[];
 for(const level of A.levels)for(const matches of A.matches)
  for(const staff of Object.keys(A.staff))for(const facilities of Object.keys(A.facilities))
-  for(const roster of A.rosters)for(const localLeague of [false,true])
-   all.push(build({level,matches,staff,facilities,roster,localLeague}));
+  for(const roster of A.rosters)for(const appearancePlayersUsedPerMatch of (roster===18?[0]:[0,2,5]))for(const localLeague of [false,true])
+   all.push(build({level,matches,staff,facilities,roster,appearancePlayersUsedPerMatch,localLeague}));
 
-assert.equal(all.length,960);
+assert.equal(all.length,1920);
 assert.ok(all.every(s=>Number.isFinite(s.candidate.netDaily)&&s.candidate.expenseDaily>=0));
 assert.ok(all.some(s=>s.candidate.bankruptcyDays!==null)&&all.some(s=>s.candidate.netDaily>0));
 assert.equal(round(SOURCE.startingRosterOverallTotal*SOURCE.weeklyWagePerOverall),24576);
@@ -86,10 +90,11 @@ const result={
  assumptions:{
   openingBalance:A.balance,payrollFactor:A.payrollFactor,facilityUpkeepDailyRate:A.upkeepRate,
   trainingCostPerPlayerDaily:A.trainingCost,competitiveMatchOperatingCost:A.matchCost,
-  levels:A.levels,matchesPerWeek:A.matches,rosterSizes:A.rosters,staffProfiles:A.staff,facilityPortfolios:A.facilities,
+  levels:A.levels,matchesPerWeek:A.matches,rosterSizes:A.rosters,appearancePlayersUsedPerMatch:[0,2,5],staffProfiles:A.staff,facilityPortfolios:A.facilities,
   levelAverageOverall:"level 1 exact weighted starting-roster average; above level 1 adds 0.35 overall/level as synthetic proxy",
   staffWages:"only 500/week starter staff is source-confirmed; other wages are stress-test assumptions",
-  rosterSizes:"18 source-confirmed starting squad; 23 expanded-squad stress test",
+  rosterSizes:"18 club-contract starters; 23-player stress test adds five appearance-contract market players",
+  appearanceWages:"0/2/5 appearance-contract players used per match; expected fee 719.5/player/appearance from the generated free-agent tier mix",
   facilityCapex:"owned facilities assumed already purchased; capex is reported but not deducted from opening balance",
   localLeague:"one seven-match season per 90 days; eight-team rank distribution",
   sponsor:"candidate curve excludes commercial-facility bonus; current curve is pre-commercial multiplier",
@@ -112,7 +117,7 @@ const result={
   groupWalletAndGroupTreasury:"excluded from club treasury",
  },
  notes:[
-  "Player payroll, facility upkeep, training operations and match operations are candidate sinks, not current production debits.",
+  "Player payroll applies only to club-contract players in this model; appearance-contract free agents are modeled separately by per-match appearance fee. Facility upkeep, training operations and match operations remain candidate sinks.",
   "45% payroll factor is a calibration variable, not an approved contract rule.",
   "High-level player overall and non-starter staff wages are explicit synthetic assumptions; query live distributions before production use.",
   "Transfers are zero-sum between buyer and seller; academy intake has no direct coin debit in the inspected monthly function.",

@@ -5,12 +5,12 @@
 
 ## Coverage
 
-The simulator evaluates **960 combinations**:
+The simulator evaluates **1,920 combinations**:
 - Club levels: 1, 10, 30, 60, 100
 - Competitive matches per week: 0, 2, 5, 7
 - Staff profiles: ordinary, mixed, premium
 - Facility portfolios: none, essentials, balanced, maxed
-- Squad sizes: 18 and 23
+- Squad profiles: 18 weekly-contract starters, or 23 players including five appearance-contract market players; for the expanded squad, 0, 2 or 5 appearance-contract players are tested as match participants
 - Local league participation: on/off
 
 Each combination reports cash flow, income/expense breakdown, 30/90/180-day balances, bankruptcy-warning horizon, income-source concentration, and facility capital expenditure. The script runs through the root test command.
@@ -18,7 +18,8 @@ Each combination reports cash flow, income/expense breakdown, 30/90/180-day bala
 ## Values grounded in source code
 
 - Starting squad: 18 players, distributed as 8 base, 8 prospect and 2 elite.
-- Weekly player wage: \`max(100, overall × 24)\`; source-derived expected starting payroll is 24,576 coins/week.
+- Weekly player wage: `max(100, overall × 24)` for club-contract players; source-derived expected starting payroll is 24,576 coins/week.
+- Generated free agents use appearance contracts with weekly wage 0 and per-match wages: base 120–419, prospect 400–949, elite 900–2,099. The generated market mix (5 base, 2 prospect, 3 elite) averages 719.5 coins per appearance.
 - Competitive match prizes: win 2,500; draw 1,250; loss 500.
 - Facility base prices: training ground 18,000; medical center 22,000; scouting network 26,000; stadium 30,000.
 - Local-league club-coin match bonus: win 20; draw 15; loss 10.
@@ -29,7 +30,8 @@ Each combination reports cash flow, income/expense breakdown, 30/90/180-day bala
 
 ## Explicit candidate assumptions
 
-- Player payroll: 45% of stored weekly wages, charged daily.
+- Player payroll: 45% of stored weekly wages for club-contract players, charged daily.
+- Appearance-contract players: charged per match appearance, not daily; the expanded-squad stress test uses 0, 2 or 5 appearance players per match at the source-derived expected average of 719.5 coins each.
 - Facility upkeep: 0.15% daily of the sum of base facility value × owned level.
 - Training operations: 4 coins per contracted player per day.
 - Match operations: 400 coins per competitive match.
@@ -43,13 +45,13 @@ Each combination reports cash flow, income/expense breakdown, 30/90/180-day bala
 
 | Club level | P10 daily net | Median daily net | P90 daily net | Positive balance after 90 days |
 |---:|---:|---:|---:|---:|
-| 1 | −1,639.83 | −490.30 | 555.78 | 140 / 192 |
-| 10 | −864.88 | 285.46 | 1,355.02 | 180 / 192 |
-| 30 | −143.41 | 1,060.93 | 2,082.78 | 190 / 192 |
-| 60 | 325.98 | 1,591.75 | 2,534.46 | 192 / 192 |
-| 100 | 605.65 | 1,964.97 | 2,819.94 | 192 / 192 |
+| 1 | −1,473.31 | −229.26 | 728.35 | 304 / 384 |
+| 10 | −674.07 | 569.99 | 1,527.60 | 376 / 384 |
+| 30 | 101.40 | 1,345.46 | 2,303.07 | 384 / 384 |
+| 60 | 634.08 | 1,878.14 | 2,835.75 | 384 / 384 |
+| 100 | 1,008.31 | 2,252.36 | 3,209.97 | 384 / 384 |
 
-These are distributions across modeled scenarios, not predictions for every club. Low-activity level-1 clubs with expensive staff and maxed facilities are most fragile. High activity improves liquidity, but it should not be required just to keep a club solvent.
+These are distributions across modeled scenarios, not predictions for every club. The expanded squad is not charged a second full weekly payroll: the original 18 club-contract players retain weekly wages, while up to five additional appearance-contract players incur per-match fees only when selected. Low-activity level-1 clubs with expensive staff and maxed facilities are most fragile. High activity improves liquidity, but it should not be required just to keep a club solvent. The appearance-fee stress tests also show why contract type and actual match participation must be respected before any payroll change.
 
 ## Balance implications
 
