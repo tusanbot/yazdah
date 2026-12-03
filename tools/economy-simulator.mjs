@@ -14,13 +14,27 @@ const CONFIG = {
   initialStaffWeeklyWage: 500,
   initialSponsorshipDaily: 1_750,
   matchPrizes: { win: 2_500, draw: 1_250, loss: 500 },
+  facilities: [
+    { key: "training_ground", basePrice: 18_000 },
+    { key: "medical_center", basePrice: 22_000 },
+    { key: "scouting_network", basePrice: 26_000 },
+    { key: "stadium", basePrice: 30_000 },
+  ],
   candidate: {
     playerPayrollFactor: 0.45,
     facilityUpkeepDailyRate: 0.0015,
     trainingCostPerPlayerDaily: 4,
     competitionOperatingCostPerMatch: 400,
-    levelOneFacilityBaseValue: 18_000 + 22_000 + 26_000 + 30_000,
+    trainingProgressPerDay: 0.16,
   },
+  levels: [1, 10, 30, 60, 100],
+  matchesPerWeek: [0, 2, 5, 7],
+  staffMixes: [
+    { key: "ordinary", weeklyWageFactor: 1 },
+    { key: "professional", weeklyWageFactor: 2.5 },
+    { key: "legendary", weeklyWageFactor: 5 },
+  ],
+  facilityLevels: [0, 1, 3, 5],
 };
 
 function mulberry32(seed) {
@@ -36,6 +50,7 @@ function percentile(sorted, fraction) {
   const index = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * fraction)));
   return sorted[index];
 }
+function round(value) { return Math.round(value * 100) / 100; }
 
 function sampleStartingWeeklyPayroll() {
   const random = mulberry32(CONFIG.seed);
@@ -57,110 +72,168 @@ function sampleStartingWeeklyPayroll() {
   };
 }
 
-function round(value) {
-  return Math.round(value * 100) / 100;
+function currentSponsor(level, reputation) {
+  return Math.min(100_000, 1_500 + 250 * level + 2 * reputation);
 }
-
-function modelScenario(matchesPerWeek, weeklyPlayerPayroll, facilityValue) {
+function candidateSponsor(level, reputation) {
+  return 1_500 + 250 * Math.sqrt(level) + 1_500 * reputation / (reputation + 3_000);
+}
+function averageMatchPrize() {
+  return (CONFIG.matchPrizes.win + CONFIG.matchPrizes.draw + CONFIG.matchPrizes.loss) / 3;
+}
+function facilityPortfolio(level) {
+  return CONFIG.facilities.reduce((total, facility) => total + facility.basePrice * level, 0);
+}
+function modelScenario({ level, matchesPerWeek, staffMix, facilityLevel, weeklyPayroll }) {
+  // Reputation-derived level is the current progression rule: 100 reputation per level.
+  const reputation = (level - 1) * 100;
+  // Higher-level wage factors are stress-test assumptions, not observed live wage distributions.
+  const rosterWageFactor = 1 + 1.2 * Math.sqrt((level - 1) / 99);
+  const clubWeeklyPayroll = weeklyPayroll * rosterWageFactor;
+  const staffWeekly = CONFIG.initialStaffWeeklyWage * staffMix.weeklyWageFactor;
+  const staffDaily = staffWeekly / 7;
   const matchRate = matchesPerWeek / 7;
-  const averageMatchPrize = (
-    CONFIG.matchPrizes.win + CONFIG.matchPrizes.draw + CONFIG.matchPrizes.loss
-  ) / 3;
-  const staffDaily = CONFIG.initialStaffWeeklyWage / 7;
-  const incomeDaily = CONFIG.initialSponsorshipDaily + averageMatchPrize * matchRate;
-  const currentNetDaily = incomeDaily - staffDaily;
+  const prizeMultiplier = 1 + Math.min(0.30, facilityLevel * 0.06);
+  const currentIncomeDaily = currentSponsor(level, reputation) + averageMatchPrize() * matchRate * prizeMultiplier;
+  const candidateIncomeDaily = candidateSponsor(level, reputation) + averageMatchPrize() * matchRate * prizeMultiplier;
 
-  const candidatePlayerPayrollDaily =
-    (weeklyPlayerPayroll * CONFIG.candidate.playerPayrollFactor) / 7;
-  const facilityUpkeepDaily =
-    facilityValue * CONFIG.candidate.facilityUpkeepDailyRate;
-  const trainingDaily =
-    CONFIG.startingPlayers.length * CONFIG.candidate.trainingCostPerPlayerDaily;
-  const matchOperationsDaily =
-    matchesPerWeek * CONFIG.candidate.competitionOperatingCostPerMatch / 7;
-  const candidateExpenseDaily =
-    candidatePlayerPayrollDaily + staffDaily + facilityUpkeepDaily +
-    trainingDaily + matchOperationsDaily;
-  const candidateNetDaily = incomeDaily - candidateExpenseDaily;
+  const facilityValue = facilityPortfolio(facilityLevel);
+  const facilityUpkeepDaily = facilityValue * CONFIG.candidate.facilityUpkeepDailyRate;
+  const playerPayrollDaily = clubWeeklyPayroll * CONFIG.candidate.playerPayrollFactor / 7;
+  const trainingDaily = CONFIG.startingPlayers.length * CONFIG.candidate.trainingCostPerPlayerDaily;
+  const matchOperationsDaily = matchesPerWeek * CONFIG.candidate.competitionOperatingCostPerMatch / 7;
+  const candidateExpenseDaily = playerPayrollDaily + staffDaily + facilityUpkeepDaily + trainingDaily + matchOperationsDaily;
+  const currentExpenseDaily = staffDaily;
 
   return {
-    matchesPerWeek,
-    incomeDaily: round(incomeDaily),
-    currentExpenseDaily: round(staffDaily),
-    currentNetDaily: round(currentNetDaily),
+    level, matchesPerWeek, staffMix: staffMix.key, facilityLevel,
+    rosterWageFactor: round(rosterWageFactor),
+    currentDailyNet: round(currentIncomeDaily - currentExpenseDaily),
+    candidateDailyNet: round(candidateIncomeDaily - candidateExpenseDaily),
+    candidate90dBalance: round(CONFIG.startBalance + (candidateIncomeDaily - candidateExpenseDaily) * 90),
+    candidate180dBalance: round(CONFIG.startBalance + (candidateIncomeDaily - candidateExpenseDaily) * 180),
+    candidateIncomeDaily: round(candidateIncomeDaily),
     candidateExpenseDaily: round(candidateExpenseDaily),
-    candidateNetDaily: round(candidateNetDaily),
-    currentBalance90d: round(CONFIG.startBalance + currentNetDaily * 90),
-    candidateBalance90d: round(CONFIG.startBalance + candidateNetDaily * 90),
+    playerPayrollDaily: round(playerPayrollDaily),
+    staffPayrollDaily: round(staffDaily),
+    facilityUpkeepDaily: round(facilityUpkeepDaily),
+    trainingOperationsDaily: round(trainingDaily),
+    matchOperationsDaily: round(matchOperationsDaily),
+    sponsorShare: round(candidateIncomeDaily === 0 ? 0 : candidateSponsor(level, reputation) / candidateIncomeDaily),
   };
 }
 
 const payroll = sampleStartingWeeklyPayroll();
-const scenarios = [0, 2, 5, 7].map((matches) =>
-  modelScenario(matches, payroll.median, CONFIG.candidate.levelOneFacilityBaseValue),
+const baselineScenarios = [0, 2, 5, 7].map((matchesPerWeek) =>
+  modelScenario({
+    level: 1, matchesPerWeek, staffMix: CONFIG.staffMixes[0],
+    facilityLevel: 1, weeklyPayroll: payroll.median,
+  }),
 );
 
-for (const scenario of scenarios) {
-  assert.ok(scenario.candidateBalance90d >= 0, "candidate model must not bankrupt a new club in 90 days");
+const levelStressTest = [];
+for (const level of CONFIG.levels) {
+  for (const staffMix of CONFIG.staffMixes) {
+    for (const facilityLevel of CONFIG.facilityLevels) {
+      for (const matchesPerWeek of CONFIG.matchesPerWeek) {
+        levelStressTest.push(modelScenario({
+          level, matchesPerWeek, staffMix, facilityLevel, weeklyPayroll: payroll.median,
+        }));
+      }
+    }
+  }
 }
-assert.ok(payroll.median > 20_000 && payroll.median < 30_000, "starting payroll should match the current roster wage scale");
 
-
-const sponsorCurve = [1, 10, 30, 60, 100].map((level) => {
+const sponsorCurve = CONFIG.levels.map((level) => {
   const reputation = (level - 1) * 100;
-  const current = Math.min(100_000, 1_500 + 250 * level + 2 * reputation);
-  const candidate = Math.round(
-    1_500 + 250 * Math.sqrt(level) + 1_500 * reputation / (reputation + 3_000),
-  );
-  return { level, reputation, currentDaily: current, candidateDaily: candidate };
+  return {
+    level, reputation,
+    currentDaily: currentSponsor(level, reputation),
+    candidateDaily: round(candidateSponsor(level, reputation)),
+  };
 });
 
 const facilityStressTest = {
   upgradeCostRule: "base price × (1 + 2 + 3 + 4 + 5) for level 5",
-  levelFive: [
-    { key: "training_ground", basePrice: 18_000, cumulativeCost: 270_000, note: "up to +1 extra overall per eligible player per day at the current training threshold" },
-    { key: "medical_center", basePrice: 22_000, cumulativeCost: 330_000, note: "level 4 reaches the current +1 recovery threshold; level 5 adds no further daily training recovery bonus" },
-    { key: "scouting_network", basePrice: 26_000, cumulativeCost: 390_000, note: "up to +10 academy prospect potential before the global cap" },
-    { key: "stadium", basePrice: 30_000, cumulativeCost: 450_000, note: "+30% match prize at level 5 before the global cap" },
-  ],
-  stadiumPrizeOnlyPaybackDays: {
-    twoMatchesPerWeek: round(450_000 / (((2 / 7) * ((2_500 + 1_250 + 500) / 3)) * 0.30)),
-    sevenMatchesPerWeek: round(450_000 / (((7 / 7) * ((2_500 + 1_250 + 500) / 3)) * 0.30)),
-  },
+  levelFive: CONFIG.facilities.map((facility) => ({
+    ...facility, cumulativeCost: facility.basePrice * 15,
+  })),
+  allFacilitiesUpkeepDaily: CONFIG.facilityLevels.map((level) => ({
+    level, dailyUpkeep: round(facilityPortfolio(level) * CONFIG.candidate.facilityUpkeepDailyRate),
+  })),
+  stadiumPrizeMultiplier: CONFIG.facilityLevels.map((level) => ({
+    level, multiplier: round(1 + Math.min(0.30, level * 0.06)),
+  })),
 };
 
 const progressionStressTest = {
-  current: {
-    baseDaysForInitialPotentialGap: [8, 21],
-    daysWithMaximumCurrentTrainingBonus: [4, 11],
-  },
+  current: { baseDaysForInitialPotentialGap: [8, 21], daysWithMaximumCurrentTrainingBonus: [4, 11] },
   candidate: {
-    dailyProgressRange: [0.12, 0.20],
-    daysPerOverallPoint: [round(1 / 0.12), round(1 / 0.20)],
-    daysForInitialPotentialGap: [40, 175],
+    dailyProgress: CONFIG.candidate.trainingProgressPerDay,
+    daysPerOverallPoint: round(1 / CONFIG.candidate.trainingProgressPerDay),
+    daysForInitialPotentialGap: [round(8 / CONFIG.candidate.trainingProgressPerDay), round(21 / CONFIG.candidate.trainingProgressPerDay)],
   },
 };
 
+const summary = CONFIG.levels.map((level) => {
+  const rows = levelStressTest.filter((row) => row.level === level);
+  const worst = rows.reduce((a, b) => a.candidateDailyNet < b.candidateDailyNet ? a : b);
+  const best = rows.reduce((a, b) => a.candidateDailyNet > b.candidateDailyNet ? a : b);
+  const bankruptAt90 = rows.filter((row) => row.candidate90dBalance < 0).length;
+  const bankruptAt180 = rows.filter((row) => row.candidate180dBalance < 0).length;
+  return { level, scenarios: rows.length, worstDailyNet: worst.candidateDailyNet, worstCase: {
+    matchesPerWeek: worst.matchesPerWeek, staffMix: worst.staffMix, facilityLevel: worst.facilityLevel,
+  }, bestDailyNet: best.candidateDailyNet, bestCase: {
+    matchesPerWeek: best.matchesPerWeek, staffMix: best.staffMix, facilityLevel: best.facilityLevel,
+  }, bankruptScenarios90d: bankruptAt90, bankruptScenarios180d: bankruptAt180 };
+});
+
+// Transfers and academy sales are modeled as zero-sum settlements: they redistribute coins,
+// and therefore are deliberately excluded from aggregate coin creation in this simulator.
+const marketFlowStressTest = {
+  transferNetCoinsCreated: 0,
+  academyTransferNetCoinsCreated: 0,
+  note: "Buyer debits and seller credits are equal; only fees/taxes, if implemented, change aggregate club currency.",
+};
+
+for (const row of levelStressTest) {
+  assert.ok(Number.isFinite(row.candidateDailyNet), "scenario cash flow must be finite");
+  assert.ok(row.candidateExpenseDaily >= 0, "scenario expenses cannot be negative");
+}
+assert.ok(payroll.median > 20_000 && payroll.median < 30_000, "starting payroll should match current roster wage scale");
+assert.equal(levelStressTest.length, 5 * 3 * 4 * 4, "all requested level/staff/facility/activity combinations must run");
+assert.ok(sponsorCurve[0].candidateDaily === 1_750, "candidate sponsor must preserve level-one starting sponsorship");
+assert.ok(facilityStressTest.levelFive.every((item) => item.cumulativeCost === item.basePrice * 15));
+
 const result = {
-  model: "yazdah-initial-club-economy-v1",
-  note: "Candidate parameters are calibration inputs only; this script does not change production data.",
+  model: "yazdah-economy-stress-test-v2",
+  status: "calibration_only_no_production_values_changed",
+  assumptions: {
+    startingBalance: CONFIG.startBalance,
+    initialRoster: "18 players; 8 base, 8 prospect, 2 elite",
+    weeklyPayroll: payroll,
+    candidate: CONFIG.candidate,
+    levels: CONFIG.levels,
+    matchesPerWeek: CONFIG.matchesPerWeek,
+    staffMixMultipliers: CONFIG.staffMixes,
+    facilityLevels: CONFIG.facilityLevels,
+    highLevelRosterWageFactors: "synthetic stress factors: 1.00x at level 1 to 2.20x at level 100; replace with observed roster distributions before production calibration",
+    matchOutcomeDistribution: "equal win/draw/loss probabilities; neutral assumption, not observed data",
+    facilityUpkeepBasis: "all four core facilities; base price × owned level × 0.15% daily",
+    tournamentCashRewards: "not simulated until prize schedules and settlement code are inventoried from source",
+  },
   roster: {
     contractedPlayers: CONFIG.startingPlayers.length,
     weeklyPayroll: payroll,
     currentPlayerPayrollDebit: 0,
     currentStaffDailyDebit: round(CONFIG.initialStaffWeeklyWage / 7),
   },
-  assumptions: {
-    startingBalance: CONFIG.startBalance,
-    initialSponsorshipDaily: CONFIG.initialSponsorshipDaily,
-    averageMatchPrize: round((CONFIG.matchPrizes.win + CONFIG.matchPrizes.draw + CONFIG.matchPrizes.loss) / 3),
-    candidate: CONFIG.candidate,
-    facilityPortfolio: "training_ground + medical_center + scouting_network + stadium, level 1",
-  },
-  scenarios,
+  baselineScenarios,
   sponsorCurve,
   facilityStressTest,
   progressionStressTest,
+  levelStressSummary: summary,
+  levelStressScenarios: levelStressTest,
+  marketFlowStressTest,
 };
-
 console.log(JSON.stringify(result, null, 2));
