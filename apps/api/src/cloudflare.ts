@@ -100,7 +100,7 @@ async function handleTelegramSection(request: Request, supabase: any, internalSe
       supabase.from("ledger_transactions").select("id,reason,created_at,entries:ledger_entries(amount,memo)").eq("club_id", clubId).order("created_at", { ascending: false }).limit(5),
     ]);
     if (economy.error || ledger.error) return json({ error: "club_finance_load_failed" }, 500);
-    return json({ section, balance: economy.data.balance, transactions: ledger.data ?? [] });
+    return json({ section, balance: economy.data.balance, updatedAt: economy.data.updated_at, transactions: ledger.data ?? [] });
   }
   if (section === "missions") {
     const { data, error } = await supabase.from("mission_definitions").select("id,title,description,target_count,reward_coins,progress:club_mission_progress(progress,claimed_at)")

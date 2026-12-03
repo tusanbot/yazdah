@@ -51,6 +51,8 @@ type ShopPack = { pack_key: "epic" | "legendary" | "iconic"; title: string; pric
 type ShopFacility = { facility_key: string; level: number };
 type ShopInventory = { item_key: string; quantity: number };
 type ClubMission = { id: string; title: string; description: string; target_count: number; reward_coins: number; progress: number; claimedAt: string | null };
+type FinanceTransaction = { id: string; reason: string; created_at: string; entries?: { amount: number | string; memo: string }[] | null };
+type ClubFinance = { balance: number; updatedAt: string | null; transactions: FinanceTransaction[] };
 type ClubUnion = { id: string; name: string; tag: string; leader_club_id: string; members?: { count: number }[] };
 type AdminOverview = {
   role: string;
@@ -73,6 +75,18 @@ type ClubProfile = {
 function countryFlag(code?: string | null): string {
   if (!code || !/^[A-Za-z]{2}$/.test(code)) return "";
   return String.fromCodePoint(...code.toUpperCase().split("").map((char) => 127397 + char.charCodeAt(0)));
+}
+
+function financeReasonLabel(reason: string): string {
+  const labels: Record<string, string> = {
+    daily_sponsorship: "درآمد حامی مالی روزانه",
+    competition_match_prize: "پاداش مسابقه رسمی",
+    local_league_reward: "پاداش مسابقه لیگ محلی",
+    local_league_final_reward: "پاداش نهایی لیگ محلی",
+    shop_purchase: "خرید از فروشگاه",
+    staff_upgrade: "ارتقای کادر فنی",
+  };
+  return labels[reason] ?? reason.replaceAll("_", " ");
 }
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
@@ -149,6 +163,9 @@ export default function HomePage() {
   const [trainingStatus, setTrainingStatus] = useState("");
   const [contractStatus, setContractStatus] = useState("");
   const [matches, setMatches] = useState<ClubMatch[]>([]);
+  const [clubFinance, setClubFinance] = useState<ClubFinance | null>(null);
+  const [financeBusy, setFinanceBusy] = useState(false);
+  const [financeStatus, setFinanceStatus] = useState("");
   const [matchBusyId, setMatchBusyId] = useState("");
   const [matchStatus, setMatchStatus] = useState("");
   const [leagueData, setLeagueData] = useState<PyramidLeagueDashboard | null>(null);
@@ -481,6 +498,32 @@ export default function HomePage() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "بارگذاری مسابقات ناموفق بود.");
     setMatches(body.matches as ClubMatch[]);
+  }
+
+  async function loadFinance(accessToken: string) {
+    setFinanceBusy(true);
+    setFinanceStatus("");
+    try {
+      const response = await fetch(`${API_URL}/clubs/me/finance`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const body = await response.json() as {
+        error?: string;
+        balance?: number | string;
+        updatedAt?: string | null;
+        transactions?: FinanceTransaction[];
+      };
+      if (!response.ok) throw new Error(body.error ?? "بارگذاری دفتر مالی ناموفق بود.");
+      setClubFinance({
+        balance: Number(body.balance ?? 0),
+        updatedAt: body.updatedAt ?? null,
+        transactions: Array.isArray(body.transactions) ? body.transactions : [],
+      });
+    } catch (error) {
+      setFinanceStatus(error instanceof Error ? error.message : "بارگذاری دفتر مالی ناموفق بود.");
+    } finally {
+      setFinanceBusy(false);
+    }
   }
 
   async function loadLeague(accessToken: string) {
@@ -1109,6 +1152,7 @@ export default function HomePage() {
                 <a className="game-tile tile-shop" href="#shop-heading" onClick={(event) => { event.preventDefault(); setActiveTab("shop"); if (session) void loadShop(session.accessToken); }}><span className="tile-icon">🛒</span><strong>فروشگاه</strong><small>امکانات، تجهیزات و بسته بازیکن</small></a>
                 <a className="game-tile tile-academy" href="#academy-heading"><span className="tile-icon">🎓</span><strong>آکادمی</strong><small>پرورش استعدادها</small></a>
                 <a className="game-tile tile-shop" href="#facilities-heading" onClick={(event) => { event.preventDefault(); setActiveTab("club"); setClubSubTab("facilities"); if (session) void loadShop(session.accessToken); }}><span className="tile-icon">🏟️</span><strong>امکانات باشگاه</strong><small>استادیوم، هتل، بدنسازی و تجهیزات</small></a>
+                <a className="game-tile tile-finance" href="#finance-heading" onClick={(event) => { event.preventDefault(); setActiveTab("club"); setClubSubTab("finance"); if (session) void loadFinance(session.accessToken); }}><span className="tile-icon">💰</span><strong>مالی و خزانه</strong><small>درآمد، هزینه و دفتر کل</small></a>
               </div>
             </section>
             <nav className="game-bottom-nav" aria-label="پیمایش اصلی">
@@ -1192,7 +1236,39 @@ export default function HomePage() {
               <button type="button" className={clubSubTab === "tactics" ? "active" : ""} onClick={() => setClubSubTab("tactics")}>🧠 تاکتیک</button>
               <button type="button" className={clubSubTab === "academy" ? "active" : ""} onClick={() => { setClubSubTab("academy"); if (session) void loadAcademy(session.accessToken); }}>🎓 آکادمی</button>
               <button type="button" className={clubSubTab === "facilities" ? "active" : ""} onClick={() => { setClubSubTab("facilities"); if (session) void loadShop(session.accessToken); }}>🏟️ امکانات و تجهیزات</button>
+              <button type="button" className={clubSubTab === "finance" ? "active" : ""} onClick={() => { setClubSubTab("finance"); if (session) void loadFinance(session.accessToken); }}>💰 مالی و خزانه</button>
             </nav>
+            <section hidden={activeTab !== "club" || clubSubTab !== "finance"} className="academy finance-dashboard" aria-labelledby="finance-heading">
+              <h2 id="finance-heading">💰 دفتر مالی باشگاه</h2>
+              <div className="finance-balance-card">
+                <small>موجودی ثبت‌شده در خزانه</small>
+                <strong>{(clubFinance?.balance ?? clubProfile?.economy.balance ?? 0).toLocaleString("fa-IR")} سکه</strong>
+                <span>{clubFinance?.updatedAt ? "آخرین به‌روزرسانی: " + new Date(clubFinance.updatedAt).toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }) : "موجودی از دفتر حسابداری باشگاه خوانده می‌شود."}</span>
+              </div>
+              <div className="finance-list-heading"><h3>آخرین تراکنش‌ها</h3><span>۵ رویداد ثبت‌شده در دفتر کل</span></div>
+              {financeBusy && <p className="muted">در حال دریافت اطلاعات مالی…</p>}
+              {financeStatus && <p className="notice" role="status">{financeStatus}</p>}
+              {!financeBusy && !financeStatus && clubFinance && clubFinance.transactions.length === 0 && <p className="muted finance-empty">هنوز تراکنشی برای این باشگاه ثبت نشده است.</p>}
+              <div className="finance-transaction-list">
+                {(clubFinance?.transactions ?? []).map((transaction) => {
+                  const amount = (transaction.entries ?? []).reduce((total, entry) => total + Number(entry.amount ?? 0), 0);
+                  const memo = (transaction.entries ?? []).map((entry) => entry.memo).filter(Boolean).join("، ");
+                  const amountSign = amount > 0 ? "+" : amount < 0 ? "−" : "";
+                  const timestamp = new Date(transaction.created_at);
+                  const dateLabel = Number.isNaN(timestamp.getTime()) ? "زمان نامشخص" : timestamp.toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" });
+                  return <article className={`finance-transaction ${amount > 0 ? "income" : amount < 0 ? "expense" : "neutral"}`} key={transaction.id}>
+                    <div className="finance-transaction-copy">
+                      <strong>{financeReasonLabel(transaction.reason)}</strong>
+                      <small>{memo || "ثبت در دفتر کل باشگاه"}</small>
+                      <time dateTime={transaction.created_at}>{dateLabel}</time>
+                    </div>
+                    <b className="finance-amount">{amountSign}{Math.abs(amount).toLocaleString("fa-IR")} سکه</b>
+                  </article>;
+                })}
+              </div>
+              <button type="button" className="secondary-button" disabled={financeBusy || !session} onClick={() => session && void loadFinance(session.accessToken)}>به‌روزرسانی دفتر مالی</button>
+              <p className="muted">مبالغ از تراکنش‌های واقعی دفتر کل خوانده می‌شوند؛ این بخش درآمد یا هزینه تخمینی نمایش نمی‌دهد.</p>
+            </section>
             <section hidden={activeTab !== "club" || clubSubTab !== "facilities"} className="academy" aria-labelledby="facilities-heading">
               <h2 id="facilities-heading">🏟️ امکانات و تجهیزات باشگاه</h2>
               <div className="club-topline"><div><span className="club-level">توسعه زیرساخت</span><p>سطح باشگاه {shopClubLevel} · هر ۱۰۰ اعتبار یک سطح جدید باز می‌کند</p></div><div className="wallet"><span>🪙 {shopBalance.toLocaleString("fa-IR")}</span><small>موجودی باشگاه</small></div></div>
