@@ -1,0 +1,71 @@
+/* Yazdah mobile dashboard polish — December 2026 */
+.game-dashboard {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: calc(94px + env(safe-area-inset-bottom)) !important;
+}
+.game-dashboard::-webkit-scrollbar { display: none; }
+.game-dashboard .game-tile-grid {
+  flex: 0 0 auto;
+  min-height: auto;
+  grid-template-rows: none;
+  grid-auto-rows: minmax(78px, auto);
+  align-content: start;
+  gap: 10px;
+}
+.game-dashboard .game-tile {
+  min-width: 0;
+  min-height: 78px;
+  padding: 10px 11px;
+  border-color: rgba(215, 197, 133, .34);
+  box-shadow: 0 8px 18px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.14);
+}
+.game-dashboard .game-tile:focus-visible {
+  outline: 2px solid #f3d37e;
+  outline-offset: 3px;
+}
+.game-dashboard .game-tile small {
+  overflow-wrap: anywhere;
+}
+.game-dashboard .dashboard-heading {
+  position: relative;
+  padding: 4px 2px 6px;
+}
+.game-dashboard .dashboard-heading:after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 54px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #e7c56e, transparent);
+}
+.game-dashboard .stadium-hero {
+  min-height: 118px;
+  border-color: rgba(232, 207, 135, .62);
+}
+.game-dashboard .club-topline {
+  flex-shrink: 0;
+}
+.game-dashboard .game-tile:active {
+  border-color: #e8cd80;
+}
+@media (max-width: 380px) {
+  .game-dashboard { padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important; }
+  .game-dashboard .game-tile-grid { gap: 7px; grid-auto-rows: minmax(72px, auto); }
+  .game-dashboard .game-tile { grid-template-columns: 31px minmax(0,1fr); column-gap: 7px; padding: 8px; }
+  .game-dashboard .tile-icon { width: 30px; height: 30px; font-size: 18px; }
+  .game-dashboard .game-tile strong { font-size: 13px; }
+  .game-dashboard .game-tile small { font-size: 8px; }
+}
+@media (min-width: 700px) {
+  .game-dashboard .game-tile-grid { grid-auto-rows: minmax(104px, auto); gap: 13px; }
+  .game-dashboard .game-tile { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-dashboard .game-tile { transition: none; }
+}
