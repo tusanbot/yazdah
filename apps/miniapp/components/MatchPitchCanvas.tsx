@@ -61,6 +61,7 @@ type Scene = {
   eventPlayerId: string | null;
   receiverPlayerId: string | null;
   keeperPlayerId: string | null;
+  receiveControlProgress: number;
   celebration: Graphics;
   celebrationProgress: number;
   impact: Graphics;
@@ -545,6 +546,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         eventPlayerId: latest.eventPlayerId ?? null,
         receiverPlayerId: latest.receiverPlayerId ?? null,
         keeperPlayerId: latest.keeperPlayerId ?? null,
+        receiveControlProgress: 0,
         celebration,
         celebrationProgress: 1,
         impact,
@@ -564,20 +566,27 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         if (!current) return;
         const step = reducedMotion ? 1 : Math.min(1, ticker.deltaMS / 300);
         current.players.forEach((player) => {
-          const deltaX = player.targetX - player.root.x;
-          const deltaY = player.targetY - player.root.y;
+          const poseActive = !reducedMotion && player.poseType !== "idle";
+          if (poseActive) player.poseElapsed += ticker.deltaMS / 1000;
+          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "receive" ? 0.56 : 0.46;
+          const poseProgress = poseActive ? Math.min(1, player.poseElapsed / poseDuration) : 1;
+          const posePulse = poseActive ? Math.sin(poseProgress * Math.PI) : 0;
+          const diveDirection = player.targetY < HEIGHT / 2 ? -1 : 1;
+          const diveReach = player.poseType === "dive" ? posePulse : 0;
+          const visualTargetX = player.targetX + (player.poseType === "dive" ? (player.home ? 1 : -1) * diveReach * 17 : 0);
+          const visualTargetY = player.targetY + (player.poseType === "dive" ? diveDirection * diveReach * 8 : 0);
+          const deltaX = visualTargetX - player.root.x;
+          const deltaY = visualTargetY - player.root.y;
           const movement = Math.min(1, Math.hypot(deltaX, deltaY) / 34);
           player.root.x += deltaX * step;
           const aerialProgress = player.aerialHeight > 0 && !reducedMotion
             ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
             : 1;
           const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
-          player.root.y += (player.targetY - aerialLift - player.root.y) * step;
-          player.root.rotation += (player.targetRotation - player.root.rotation) * step;
+          player.root.y += (visualTargetY - aerialLift - player.root.y) * step;
+          const diveLean = player.poseType === "dive" ? diveDirection * posePulse * 0.58 : 0;
+          player.root.rotation += ((player.targetRotation + diveLean) - player.root.rotation) * Math.min(1, step * 1.8);
           // Alternating leg swing follows actual player displacement; idle players keep a natural stance.
-          const poseActive = !reducedMotion && player.poseType !== "idle";
-          if (poseActive) player.poseElapsed += ticker.deltaMS / 1000;
-          const posePulse = poseActive ? Math.sin(Math.min(1, player.poseElapsed / (player.poseType === "dive" ? 0.58 : 0.46)) * Math.PI) : 0;
           const poseStrideBoost = player.poseType === "dribble" ? 1.55 : player.poseType === "tackle" ? 1.2 : 1;
           const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58) * poseStrideBoost;
           const receiveBrace = player.poseType === "receive" ? posePulse * 0.42 : 0;
@@ -590,8 +599,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const diveSquash = player.poseType === "dive" ? posePulse : 0;
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           player.root.scale.set(
-            (1 + aerialLift / 180) * (1 + diveSquash * 0.42),
-            (1 + aerialLift / 180) * (1 - diveSquash * 0.48 - receiveCrouch * 0.1),
+            (1 + aerialLift / 180) * (1 + diveSquash * 0.72),
+            (1 + aerialLift / 180) * (1 - diveSquash * 0.58 - receiveCrouch * 0.14),
           );
           player.shadow.y = 10 + aerialLift;
           player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
@@ -610,6 +619,18 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           current.ball.x = from.x + (to.x - from.x) * eased;
           current.ball.y = from.y + (to.y - from.y) * eased
             - Math.sin(segmentProgress * Math.PI) * current.ballArc;
+        }
+        if ((current.eventType === "pass" || current.eventType === "cross") && current.receiverPlayerId && current.ballProgress >= 0.9 && !reducedMotion) {
+          const receiver = current.players.find((player) => player.id === current.receiverPlayerId);
+          if (receiver) {
+            current.receiveControlProgress = Math.min(1, current.receiveControlProgress + ticker.deltaMS / 260);
+            const control = current.receiveControlProgress;
+            const settle = control * control * (3 - 2 * control);
+            const footOffset = receiver.home ? 13 : -13;
+            const touchPulse = Math.sin(elapsed * 10) * (1 - settle) * 2.2;
+            current.ball.x += (receiver.root.x + footOffset - current.ball.x) * (0.12 + settle * 0.22);
+            current.ball.y += (receiver.root.y + 13 + touchPulse - current.ball.y) * (0.12 + settle * 0.22);
+          }
         }
         if (current.eventType === "carry" && current.eventPlayerId && current.ballProgress >= 0.72) {
           const carrier = current.players.find((player) => player.id === current.eventPlayerId);
@@ -670,6 +691,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.eventPlayerId = eventPlayerId ?? null;
     scene.receiverPlayerId = receiverPlayerId ?? null;
     scene.keeperPlayerId = keeperPlayerId ?? null;
+    scene.receiveControlProgress = 0;
     scene.players.forEach((player) => { player.poseType = "idle"; player.poseElapsed = 0; });
     scene.celebration.alpha = 0;
     scene.celebrationProgress = 1;
