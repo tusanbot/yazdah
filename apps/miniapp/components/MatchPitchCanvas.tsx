@@ -28,6 +28,8 @@ type PlayerActor = {
   root: Container;
   highlight: Graphics;
   shadow: Graphics;
+  leftLeg: Container;
+  rightLeg: Container;
   home: boolean;
   role: "keeper" | "defender" | "midfielder" | "attacker";
   baseX: number;
@@ -56,6 +58,7 @@ type Scene = {
   celebrationProgress: number;
   impact: Graphics;
   impactProgress: number;
+  crowdLights: Graphics;
 };
 
 const WIDTH = 900;
@@ -295,11 +298,19 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   body.moveTo(-7, -3).lineTo(-12, 5).stroke({ color, width: 4, cap: "round" });
   body.moveTo(7, -3).lineTo(12, 5).stroke({ color, width: 4, cap: "round" });
   body.roundRect(-7, 9, 14, 8, 2).fill({ color: 0x14251f }).stroke({ color: 0xffffff, width: 0.8, alpha: 0.55 });
-  body.moveTo(-4, 16).lineTo(-5, 23).stroke({ color: 0xe7e9e4, width: 3.2, cap: "round" });
-  body.moveTo(4, 16).lineTo(5, 23).stroke({ color: 0xe7e9e4, width: 3.2, cap: "round" });
-  body.moveTo(-5, 23).lineTo(-8, 24).stroke({ color: 0x17221c, width: 3.2, cap: "round" });
-  body.moveTo(5, 23).lineTo(8, 24).stroke({ color: 0x17221c, width: 3.2, cap: "round" });
-  root.addChild(body);
+  const leftLeg = new PIXI.Container();
+  leftLeg.position.set(-4, 15);
+  const leftLimb = new PIXI.Graphics();
+  leftLimb.moveTo(0, 0).lineTo(-1, 8).stroke({ color: 0xe7e9e4, width: 3.2, cap: "round" });
+  leftLimb.moveTo(-1, 8).lineTo(-4, 10).stroke({ color: 0x17221c, width: 3.2, cap: "round" });
+  leftLeg.addChild(leftLimb);
+  const rightLeg = new PIXI.Container();
+  rightLeg.position.set(4, 15);
+  const rightLimb = new PIXI.Graphics();
+  rightLimb.moveTo(0, 0).lineTo(1, 8).stroke({ color: 0xe7e9e4, width: 3.2, cap: "round" });
+  rightLimb.moveTo(1, 8).lineTo(4, 10).stroke({ color: 0x17221c, width: 3.2, cap: "round" });
+  rightLeg.addChild(rightLimb);
+  root.addChild(leftLeg, rightLeg, body);
 
   const numberText = new PIXI.Text({
     text: String(number),
@@ -309,7 +320,7 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   numberText.position.set(0, 1);
   root.addChild(numberText);
   root.position.set(x, y);
-  return { root, highlight, shadow };
+  return { root, highlight, shadow, leftLeg, rightLeg };
 }
 
 export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
@@ -363,6 +374,13 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         stadium.circle(x, HEIGHT - 22, 18).fill({ color: 0xb9e8ff, alpha: 0.055 });
       }
       stage.addChild(stadium);
+      const crowdLights = new PIXI.Graphics();
+      for (let i = 0; i < 52; i += 1) {
+        const x = 34 + i * 16.3;
+        crowdLights.circle(x, 13 + (i % 2) * 2, 1.5).fill({ color: i % 4 === 0 ? 0xffe6a3 : 0xd8f4e8, alpha: 0.9 });
+        crowdLights.circle(x, HEIGHT - 13 - (i % 2) * 2, 1.5).fill({ color: i % 5 === 0 ? 0xffe6a3 : 0xd8f4e8, alpha: 0.85 });
+      }
+      stage.addChild(crowdLights);
 
       const turf = new PIXI.Graphics();
       turf.rect(0, 0, WIDTH, HEIGHT).fill({ color: FIELD });
@@ -423,7 +441,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const x = home ? point.x : WIDTH - point.x;
             const created = createPlayer(PIXI, home, index + 1, x, point.y, role);
             stage.addChild(created.root);
-            players.push({ id: player.id, root: created.root, highlight: created.highlight, shadow: created.shadow, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
+            players.push({ id: player.id, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
           });
         } else {
           HOME_FORMATION.forEach(([baseX, baseY], index) => {
@@ -431,7 +449,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
             const created = createPlayer(PIXI, home, index + 1, x, baseY, role);
             stage.addChild(created.root);
-            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
+            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
           });
         }
       }
@@ -491,6 +509,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         celebrationProgress: 1,
         impact,
         impactProgress: 1,
+        crowdLights,
       };
       movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId, latest.receiverPlayerId, latest.receiverX, latest.receiverY, latest.keeperPlayerId);
       players.forEach((player) => { player.highlight.visible = Boolean(latest.eventPlayerId && player.id === latest.eventPlayerId); });
@@ -505,13 +524,20 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         if (!current) return;
         const step = reducedMotion ? 1 : Math.min(1, ticker.deltaMS / 300);
         current.players.forEach((player) => {
-          player.root.x += (player.targetX - player.root.x) * step;
+          const deltaX = player.targetX - player.root.x;
+          const deltaY = player.targetY - player.root.y;
+          const movement = Math.min(1, Math.hypot(deltaX, deltaY) / 34);
+          player.root.x += deltaX * step;
           const aerialProgress = player.aerialHeight > 0 && !reducedMotion
             ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
             : 1;
           const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
           player.root.y += (player.targetY - aerialLift - player.root.y) * step;
           player.root.rotation += (player.targetRotation - player.root.rotation) * step;
+          // Alternating leg swing follows actual player displacement; idle players keep a natural stance.
+          const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58);
+          player.leftLeg.rotation += (stride - player.leftLeg.rotation) * Math.min(1, step * 2.4);
+          player.rightLeg.rotation += (-stride - player.rightLeg.rotation) * Math.min(1, step * 2.4);
           player.root.scale.set(1 + aerialLift / 180);
           player.shadow.y = 10 + aerialLift;
           player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
@@ -531,6 +557,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           current.ball.y = from.y + (to.y - from.y) * eased
             - Math.sin(segmentProgress * Math.PI) * current.ballArc;
         }
+        current.crowdLights.alpha = 0.76 + Math.sin(elapsed * 2.2) * 0.12 + (current.eventType === "goal" ? Math.max(0, Math.sin(elapsed * 9)) * 0.18 : 0);
         const pulse = current.eventType === "goal" ? 0.11 : 0.035;
         current.ball.scale.set(1 + Math.sin(elapsed * (current.eventType === "goal" ? 12 : 7)) * pulse);
         if (current.celebrationProgress < 1) {
