@@ -74,3 +74,20 @@ Before changing production economics:
 - add a ledger-backed 7-day / 30-day finance breakdown to the Mini App.
 
 Run locally with \`pnpm economy:simulate\`.
+
+
+## Production operating-cost rollout prepared
+
+Migration: `20261204120000_daily_club_operating_costs.sql`
+
+- Daily contracted-player payroll: 45% of weekly contracted wages, divided by seven and rounded up. Appearance-contract free agents are excluded from weekly payroll.
+- Daily training operations: 4 coins per active club-contract player.
+- Daily facility upkeep: 0.15% of original base price × facility level, rounded up.
+- Competitive-match operations: 400 coins per club per competition match, charged after the match prize is credited. Friendly matches are excluded.
+- Unpaid daily operating costs accumulate in `club_operating_arrears`; the balance is never allowed to go negative. Later income pays down arrears automatically.
+- The daily expenses RPC is protected by a `club_daily_state.expenses_applied` lock and a ledger idempotency key.
+- Worker schedules sponsorship before staff payroll and club expenses, then training. Existing staff payroll remains unchanged and separately idempotent.
+
+For a new 18-player club with 24,576 weekly player wages and no facilities, modeled daily player payroll is 1,585 coins and training operations are 72 coins. Facility and match costs are additional and depend on owned assets and actual competitive fixtures.
+
+The SQL migration has been committed but **has not been applied** to the hosted Supabase project. Supabase MCP still denies database write/read actions; apply it only after review in the Yazdah project's SQL Editor.

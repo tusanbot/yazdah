@@ -21,6 +21,19 @@ const A={
   },
 };
 const round=n=>Math.round(n*100)/100;
+function dailyOperatingCosts({weeklyPlayerWages,rosterSize,facilityBaseValue}){
+ return {
+  playerPayroll:Math.ceil(weeklyPlayerWages*A.payrollFactor/7),
+  training:rosterSize*A.trainingCost,
+  facilityUpkeep:Math.ceil(facilityBaseValue*A.upkeepRate),
+ };
+}
+const startingOperatingCosts=dailyOperatingCosts({weeklyPlayerWages:24576,rosterSize:18,facilityBaseValue:0});
+assert.equal(startingOperatingCosts.playerPayroll,1585);
+assert.equal(startingOperatingCosts.training,72);
+assert.equal(startingOperatingCosts.facilityUpkeep,0);
+assert.equal(startingOperatingCosts.playerPayroll+startingOperatingCosts.training,1657);
+
 const trainingPlanBase={recovery:0.08,balanced:0.12,development:0.18};
 const maxTrainingProgressPerDay=0.25;
 function trainingDaysForGap(gap,plan,growthBonus=0){

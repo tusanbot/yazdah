@@ -90,6 +90,19 @@ async function applyDailySponsorship(job: Job) {
   console.info(JSON.stringify({ event: "daily_sponsorship_applied", clubId, stateDate, income: data }));
 }
 
+async function applyDailyClubExpenses(job: Job) {
+  const clubId = job.payload.club_id;
+  const stateDate = job.payload.state_date;
+  if (typeof clubId !== "string" || typeof stateDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(stateDate)) {
+    throw new Error("club_expenses_payload_invalid");
+  }
+  const { data, error } = await supabase.rpc("apply_daily_club_expenses", {
+    p_club_id: clubId, p_state_date: stateDate,
+  });
+  if (error) throw new Error(error.message);
+  console.info(JSON.stringify({ event: "daily_club_expenses_applied", clubId, stateDate, result: data }));
+}
+
 async function processJob(job: Job) {
   switch (job.job_type) {
     case "match.resolve":
@@ -103,6 +116,9 @@ async function processJob(job: Job) {
       return;
     case "club.sponsorship":
       await applyDailySponsorship(job);
+      return;
+    case "club.expenses":
+      await applyDailyClubExpenses(job);
       return;
     default:
       throw new Error(`unsupported_job_type:${job.job_type}`);
@@ -135,8 +151,9 @@ async function enqueueDueWork(runDailyJobs: boolean) {
 
   for (const club of clubs ?? []) {
     const jobs = [
-      { job_type: "staff.payroll", payload: { club_id: club.id, state_date: stateDate }, idempotency_key: `staff.payroll:${stateDate}:${club.id}` },
       { job_type: "club.sponsorship", payload: { club_id: club.id, state_date: stateDate }, idempotency_key: `club.sponsorship:${stateDate}:${club.id}` },
+      { job_type: "staff.payroll", payload: { club_id: club.id, state_date: stateDate }, idempotency_key: `staff.payroll:${stateDate}:${club.id}` },
+      { job_type: "club.expenses", payload: { club_id: club.id, state_date: stateDate }, idempotency_key: `club.expenses:${stateDate}:${club.id}` },
       { job_type: "players.training", payload: { club_id: club.id, state_date: stateDate }, idempotency_key: `players.training:${stateDate}:${club.id}` },
     ];
     for (const job of jobs) {
