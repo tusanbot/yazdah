@@ -486,7 +486,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
             const created = createPlayer(PIXI, home, index + 1, x, baseY, role);
             stage.addChild(created.root);
-            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0 });
+            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
           });
         }
       }
