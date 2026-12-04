@@ -41,7 +41,7 @@ type PlayerActor = {
   targetRotation: number;
   aerialHeight: number;
   aerialElapsed: number;
-  poseType: "idle" | "receive" | "dribble" | "tackle" | "recover" | "dive";
+  poseType: "idle" | "receive" | "dribble" | "tackle" | "contact" | "recover" | "dive";
   poseElapsed: number;
 };
 
@@ -190,7 +190,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     } else if (isCarrier && (type === "carry" || type === "dribble" || type === "attack")) {
       player.poseType = "dribble";
     } else if (isGroundDuel && (isCarrier || player === pressingPlayer)) {
-      player.poseType = "tackle";
+      // Both participants brace for contact; this is a visual collision cue, not a result/possession decision.
+      player.poseType = "contact";
     } else if (isRecovery && isCarrier) {
       player.poseType = "recover";
     }
@@ -588,7 +589,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         current.players.forEach((player) => {
           const poseActive = !reducedMotion && player.poseType !== "idle";
           if (poseActive) player.poseElapsed += ticker.deltaMS / 1000;
-          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "receive" ? 0.56 : 0.46;
+          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "receive" ? 0.56 : player.poseType === "contact" ? 0.62 : 0.46;
           const poseProgress = poseActive ? Math.min(1, player.poseElapsed / poseDuration) : 1;
           const posePulse = poseActive ? Math.sin(poseProgress * Math.PI) : 0;
           const diveDirection = player.targetY < HEIGHT / 2 ? -1 : 1;
@@ -597,12 +598,14 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const tackleVectorY = player.targetY - player.baseY;
           const tackleVectorLength = Math.max(1, Math.hypot(tackleVectorX, tackleVectorY));
           const tackleLunge = player.poseType === "tackle" ? posePulse * 12 : 0;
+          // Brief counter-movement gives both duel participants a readable body-contact reaction.
+          const contactRecoil = player.poseType === "contact" ? posePulse * 7 : 0;
           const visualTargetX = player.targetX
             + (player.poseType === "dive" ? (player.home ? 1 : -1) * diveReach * 17 : 0)
-            + (tackleVectorX / tackleVectorLength) * tackleLunge;
+            + (tackleVectorX / tackleVectorLength) * (tackleLunge - contactRecoil);
           const visualTargetY = player.targetY
             + (player.poseType === "dive" ? diveDirection * diveReach * 8 : 0)
-            + (tackleVectorY / tackleVectorLength) * tackleLunge;
+            + (tackleVectorY / tackleVectorLength) * (tackleLunge - contactRecoil);
           const deltaX = visualTargetX - player.root.x;
           const deltaY = visualTargetY - player.root.y;
           const movement = Math.min(1, Math.hypot(deltaX, deltaY) / 34);
@@ -619,16 +622,17 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58) * poseStrideBoost;
           const receiveBrace = player.poseType === "receive" ? posePulse * 0.42 : 0;
           const tackleReach = player.poseType === "tackle" ? posePulse * 0.62 : 0;
+          const contactBrace = player.poseType === "contact" ? posePulse * 0.58 : 0;
           const recoveryReach = player.poseType === "recover" ? posePulse * 0.5 : 0;
-          player.leftLeg.rotation += (stride + tackleReach * 0.55 - player.leftLeg.rotation) * Math.min(1, step * 2.4);
-          player.rightLeg.rotation += (-stride - tackleReach * 0.3 - player.rightLeg.rotation) * Math.min(1, step * 2.4);
-          player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - player.leftArm.rotation) * Math.min(1, step * 2.1);
-          player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 - player.rightArm.rotation) * Math.min(1, step * 2.1);
+          player.leftLeg.rotation += (stride + tackleReach * 0.55 - contactBrace * 0.3 - player.leftLeg.rotation) * Math.min(1, step * 2.4);
+          player.rightLeg.rotation += (-stride - tackleReach * 0.3 + contactBrace * 0.3 - player.rightLeg.rotation) * Math.min(1, step * 2.4);
+          player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - contactBrace - player.leftArm.rotation) * Math.min(1, step * 2.1);
+          player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 + contactBrace - player.rightArm.rotation) * Math.min(1, step * 2.1);
           const diveSquash = player.poseType === "dive" ? posePulse : 0;
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           player.root.scale.set(
-            (1 + aerialLift / 180) * (1 + diveSquash * 0.72 + tackleReach * 0.12),
-            (1 + aerialLift / 180) * (1 - diveSquash * 0.58 - receiveCrouch * 0.14 - tackleReach * 0.1),
+            (1 + aerialLift / 180) * (1 + diveSquash * 0.72 + tackleReach * 0.12 + contactBrace * 0.1),
+            (1 + aerialLift / 180) * (1 - diveSquash * 0.58 - receiveCrouch * 0.14 - tackleReach * 0.1 - contactBrace * 0.07),
           );
           player.shadow.y = 10 + aerialLift;
           player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
