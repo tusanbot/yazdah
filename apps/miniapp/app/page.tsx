@@ -1139,11 +1139,11 @@ export default function HomePage() {
             </>}
             <section id="club-dashboard" hidden={activeTab !== "home"} className="game-dashboard" aria-label="نمای کلی باشگاه">
               <div className="club-topline">
-                <div><span className="club-level">سطح {clubProfile?.level ?? 1}</span><h2>{clubProfile?.name ?? "باشگاه من"} {countryFlag(clubProfile?.country_code)}</h2><p>{clubProfile?.city ?? "مرکز تمرین"} · مسیر قهرمانی</p></div>
+                <div className="yz-club-identity"><img className="yz-club-crest" src="/assets/yazdah/club-crest.svg" alt="نشان باشگاه" /><div><span className="club-level">سطح {clubProfile?.level ?? 1}</span><h2>{clubProfile?.name ?? "باشگاه من"} {countryFlag(clubProfile?.country_code)}</h2><p>{clubProfile?.city ?? "مرکز تمرین"} · مسیر قهرمانی</p></div></div>
                 <div className="wallet"><span>🪙 {clubProfile?.economy.balance.toLocaleString("fa-IR") ?? "۰"}</span><small>موجودی باشگاه</small></div>
               </div>
               <a className="stadium-hero" href="#matches-heading">
-                <div className="stadium-lights" aria-hidden="true">🏟️</div>
+                <div className="stadium-lights yz-stadium-art" aria-hidden="true"><img src="/assets/yazdah/stadium.svg" alt="" /><span className="yz-stadium-beam" /></div>
                 <div className="stadium-copy"><span>خانهٔ باشگاه</span><strong>استادیوم و مسابقه</strong><small>برنامه بازی‌ها و مسیر توسعهٔ تیم</small></div>
                 <span className="hero-arrow" aria-hidden="true">‹</span>
               </a>
@@ -1393,7 +1393,7 @@ export default function HomePage() {
                     <div><strong>⚽ {leagueData.currentSeason.name}</strong><p>فصل {Number(leagueData.currentSeason.seasonNo).toLocaleString("fa-IR")} · ۸ باشگاه · ۱۴ هفته</p><small>لیگ فعال است؛ مسابقات طبق برنامه به‌صورت خودکار برگزار می‌شوند.</small></div>
                     {(() => {
                       const next = leagueData.matches.filter((m) => (m.homeClubId === clubId || m.awayClubId === clubId) && m.status === "scheduled").sort((a,b) => a.kickoffAt.localeCompare(b.kickoffAt))[0];
-                      return next ? <div className="next-fixture"><b>بازی بعدی</b><strong>{next.homeClubName} - {next.awayClubName}</strong><small>{new Date(next.kickoffAt).toLocaleString("fa-IR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"})}</small></div> : <small>تمام مسابقات این فصل برگزار شده‌اند.</small>;
+                      return next ? <div className="next-fixture"><img className="yz-fixture-ball yz-ball-spin" src="/assets/yazdah/football.svg" alt="" /><b>بازی بعدی</b><strong>{next.homeClubName} - {next.awayClubName}</strong><small>{new Date(next.kickoffAt).toLocaleString("fa-IR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"})}</small></div> : <small>تمام مسابقات این فصل برگزار شده‌اند.</small>;
                     })()}
                   </article> : leagueData?.queue?.status === "waiting" ? <article className="prospect league-status-card">
                     <strong>⏳ باشگاه در صف انتظار لیگ قرار دارد</strong>

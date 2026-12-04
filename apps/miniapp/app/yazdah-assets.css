@@ -1,0 +1,17 @@
+/* Original Yazdah local visual assets. No remote asset requests. */
+.yz-club-identity{display:flex;align-items:center;gap:12px;min-width:0}
+.yz-club-crest{width:62px;height:70px;object-fit:contain;filter:drop-shadow(0 8px 13px #0008);flex:0 0 auto}
+.yz-club-identity>div{min-width:0}
+.game-dashboard .stadium-hero{position:relative;isolation:isolate;overflow:hidden}
+.game-dashboard .stadium-lights.yz-stadium-art{position:absolute;inset:0 auto 0 0;width:46%;display:grid;place-items:center;opacity:.94;pointer-events:none}
+.yz-stadium-art img{width:min(100%,150px);height:auto;filter:drop-shadow(0 8px 18px #0008) drop-shadow(0 0 14px #d9b66f55);animation:yz-stadium-glow 3.2s ease-in-out infinite}
+.yz-stadium-beam{position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#d9b66f1c 48%,transparent 72%);transform:translateX(-120%);animation:yz-beam-sweep 7s ease-in-out infinite}
+.yz-fixture-ball{width:28px;height:28px;object-fit:contain;filter:drop-shadow(0 3px 6px #0008)}
+.league-workspace .next-fixture{position:relative;padding-inline-start:48px}
+.league-workspace .next-fixture .yz-fixture-ball{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%)}
+.league-workspace .next-fixture .yz-fixture-ball.yz-ball-spin{transform-origin:center}
+@keyframes yz-stadium-glow{0%,100%{filter:drop-shadow(0 8px 18px #0008) drop-shadow(0 0 5px #d9b66f22)}50%{filter:drop-shadow(0 8px 18px #0008) drop-shadow(0 0 17px #d9b66f88)}}
+@keyframes yz-beam-sweep{0%,72%,100%{transform:translateX(-120%)}84%{transform:translateX(120%)}}
+@keyframes yz-ball-spin{to{rotate:360deg}}
+@media(max-width:390px){.yz-club-crest{width:50px;height:58px}.game-dashboard .stadium-lights.yz-stadium-art{width:40%}}
+@media(prefers-reduced-motion:reduce){.yz-stadium-art img,.yz-stadium-beam,.yz-fixture-ball{animation:none!important}}
