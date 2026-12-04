@@ -1224,14 +1224,6 @@ app.get<{ Params: { matchId: string } }>("/clubs/me/matches/:matchId/simulation"
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(matchId)) {
     return reply.code(400).send({ error: "match_id_invalid" });
   }
-  let clubId: string | null;
-  try { clubId = await ownedClubId(userId); }
-  catch (error) {
-    request.log.error({ err: error }, "club ownership lookup failed");
-    return reply.code(500).send({ error: "club_lookup_failed" });
-  }
-  if (!clubId) return reply.code(404).send({ error: "club_not_found" });
-
   const { data: match, error: matchError } = await supabase.from("matches")
     .select("id,competition_id,home_club_id,away_club_id,kickoff_at,status,home_score,away_score,match_data")
     .eq("id", matchId).maybeSingle();
@@ -1240,9 +1232,14 @@ app.get<{ Params: { matchId: string } }>("/clubs/me/matches/:matchId/simulation"
     return reply.code(500).send({ error: "match_simulation_load_failed" });
   }
   if (!match) return reply.code(404).send({ error: "match_not_found" });
-  if (match.home_club_id !== clubId && match.away_club_id !== clubId) {
-    return reply.code(403).send({ error: "match_not_owned" });
+  const { data: membership, error: membershipError } = await supabase.from("club_memberships")
+    .select("club_id").eq("user_id", userId).eq("role", "owner")
+    .in("club_id", [match.home_club_id, match.away_club_id]).limit(1).maybeSingle();
+  if (membershipError) {
+    request.log.error({ err: membershipError }, "match simulation ownership lookup failed");
+    return reply.code(500).send({ error: "club_lookup_failed" });
   }
+  if (!membership) return reply.code(403).send({ error: "match_not_owned" });
   if (match.status !== "completed") return reply.code(409).send({ error: "match_not_completed" });
 
   const [home, away, competition] = await Promise.all([

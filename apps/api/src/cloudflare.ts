@@ -1141,16 +1141,14 @@ async function handleWorkerApiRoute(request: Request, supabase: any, sessionSecr
       return addCors(json({ error: "match_simulation_load_failed" }, 500), request, allowedOrigins);
     }
     if (!match) return addCors(json({ error: "match_not_found" }, 404), request, allowedOrigins);
-    let clubId: string | null;
-    try { clubId = await workerOwnedClubId(supabase, userId); }
-    catch (error) {
-      logSupabaseError("miniapp.match_simulation.ownership", error);
+    const { data: membership, error: membershipError } = await supabase.from("club_memberships")
+      .select("club_id").eq("user_id", userId).eq("role", "owner")
+      .in("club_id", [match.home_club_id, match.away_club_id]).limit(1).maybeSingle();
+    if (membershipError) {
+      logSupabaseError("miniapp.match_simulation.ownership", membershipError);
       return addCors(json({ error: "club_lookup_failed" }, 500), request, allowedOrigins);
     }
-    if (!clubId) return addCors(json({ error: "club_not_found" }, 404), request, allowedOrigins);
-    if (match.home_club_id !== clubId && match.away_club_id !== clubId) {
-      return addCors(json({ error: "match_not_owned" }, 403), request, allowedOrigins);
-    }
+    if (!membership) return addCors(json({ error: "match_not_owned" }, 403), request, allowedOrigins);
     if (match.status !== "completed") return addCors(json({ error: "match_not_completed" }, 409), request, allowedOrigins);
     const [home, away, competition] = await Promise.all([
       supabase.from("clubs").select("name").eq("id", match.home_club_id).maybeSingle(),

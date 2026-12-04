@@ -137,6 +137,11 @@ function getEventSide(teamName: string | undefined, homeName: string, awayName: 
   return 0;
 }
 
+function getFacingRotation(fromX: number, fromY: number, toX: number, toY: number) {
+  // Player sprites face upward at rotation 0; add 90° so their chest points along travel.
+  return Math.atan2(toY - fromY, toX - fromX) + Math.PI / 2;
+}
+
 function getEventTarget(index: number, type: string, side: number, eventX?: number, eventY?: number) {
   if (type === "kickoff" || type === "halftime" || type === "fulltime" || side === 0) {
     return { x: WIDTH / 2, y: HEIGHT / 2, arc: 0, duration: 520 };
@@ -144,14 +149,14 @@ function getEventTarget(index: number, type: string, side: number, eventX?: numb
   const direction = side > 0 ? 1 : -1;
   const lane = 253 + Math.sin(index * 1.31) * (type === "shot" || type === "goal" ? 62 : 105);
   if (Number.isFinite(eventX) && Number.isFinite(eventY)) {
-    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "keeper_punch" ? 52 : type === "rebound" || type === "second_ball" ? 26 : type === "ground_duel" ? 8 : type === "pass_interception" ? 12 : type === "shot_block" ? 18 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 760 : type === "header" ? 680 : type === "keeper_claim" || type === "keeper_punch" ? 680 : type === "rebound" || type === "second_ball" ? 560 : type === "ground_duel" ? 460 : type === "pass_interception" ? 420 : type === "shot_block" ? 390 : type === "shot" || type === "goal" || type === "save" ? 620 : 430 };
+    return { x: 18 + Math.max(0, Math.min(1, eventX as number)) * (WIDTH - 36), y: 18 + Math.max(0, Math.min(1, eventY as number)) * (HEIGHT - 36), arc: type === "cross" ? 76 : type === "header" ? 42 : type === "keeper_punch" ? 52 : type === "rebound" || type === "second_ball" ? 26 : type === "ground_duel" ? 8 : type === "pass_interception" ? 12 : type === "shot_block" ? 18 : type === "shot" || type === "goal" ? 30 : type === "pass" ? 10 : 0, duration: type === "cross" ? 1400 : type === "header" ? 1250 : type === "keeper_claim" || type === "keeper_punch" ? 1250 : type === "rebound" || type === "second_ball" ? 1050 : type === "ground_duel" ? 900 : type === "pass_interception" ? 900 : type === "shot_block" ? 850 : type === "shot" || type === "goal" || type === "save" ? 1150 : 950 };
   }
-  if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 760 };
-  if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 680 };
-  if (type === "shot" || type === "save") return { x: direction > 0 ? 815 : 85, y: lane, arc: 52, duration: 620 };
-  if (type === "pass") return { x: direction > 0 ? 535 : 365, y: lane, arc: 18, duration: 430 };
-  if (type === "attack") return { x: direction > 0 ? 650 : 250, y: lane, arc: 10, duration: 520 };
-  return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 500 };
+  if (type === "cross") return { x: direction > 0 ? 748 : 152, y: lane, arc: 76, duration: 1400 };
+  if (type === "goal") return { x: direction > 0 ? 854 : 46, y: 253, arc: 34, duration: 1250 };
+  if (type === "shot" || type === "save") return { x: direction > 0 ? 815 : 85, y: lane, arc: 52, duration: 1150 };
+  if (type === "pass") return { x: direction > 0 ? 535 : 365, y: lane, arc: 18, duration: 950 };
+  if (type === "attack") return { x: direction > 0 ? 650 : 250, y: lane, arc: 10, duration: 1100 };
+  return { x: direction > 0 ? 520 : 380, y: lane, arc: 0, duration: 1000 };
 }
 
 function movePlayers(scene: Scene, type: string, side: number, targetX: number, targetY: number, eventPlayerId?: string | null, receiverPlayerId?: string | null, receiverX?: number, receiverY?: number, keeperPlayerId?: string | null) {
@@ -171,7 +176,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
-    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+    .sort((a, b) => Math.hypot(a.root.x - targetX, a.root.y - targetY) - Math.hypot(b.root.x - targetX, b.root.y - targetY))
     .slice(0, 3);
   const pressingPlayer = pressingPlayers[0];
   const coverPlayer = pressingPlayers[1];
@@ -205,6 +210,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       player.poseType = "receive";
     } else if (isCarrier && (type === "carry" || type === "dribble" || type === "attack")) {
       player.poseType = "dribble";
+        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
     } else if (isCarrier && type === "shot") {
       player.poseType = "shoot";
     } else if (isCarrier && (type === "header" || type === "header_goal" || type === "header_clearance")) {
@@ -275,6 +281,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       } else if (isCarrier) {
         player.targetX = targetX - direction * (isHeader ? 28 : type === "shot" ? 5 : 15);
         player.targetY = ballLane;
+        player.targetRotation = getFacingRotation(player.baseX, player.baseY, player.targetX, player.targetY);
       } else if ((type === "carry" || type === "dribble") && player.role === "attacker") {
         // One forward attacks the space behind the defence while the other stays available for a return pass.
         player.targetX += direction * (laneOffset > 0 ? 58 : 26);
@@ -295,30 +302,30 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         if (isGroundDuel) {
           player.targetX = targetX - direction * 16;
           player.targetY = ballLane + (player.baseY < ballLane ? -7 : 7);
-          player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+          player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
         } else {
         // The closest opponent attacks the ball carrier immediately after possession changes.
         player.targetX = targetX - direction * (isRecovery ? 8 : 24);
         player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
-        player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
         }
       } else if (player === coverPlayer && isProgression) {
         // The second defender screens the central passing lane while the first player presses.
         player.targetX = targetX - direction * 38;
         player.targetY = ballLane + (player.baseY < ballLane ? -34 : 34);
-        player.targetRotation = Math.atan2(ballLane - player.baseY, targetX - player.baseX);
+        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, ballLane);
       } else if (player === balancePlayer && isProgression) {
         // The third defender balances the far side instead of joining the same press lane.
         player.targetX = targetX - direction * 54;
         player.targetY = ballLane + (player.baseY < ballLane ? 66 : -66);
-        player.targetRotation = Math.atan2(ballLane - player.baseY, targetX - player.baseX);
+        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, ballLane);
       } else {
         player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
       }
       if (isGroundDuel && isCarrier) {
         player.targetX = targetX - direction * 8;
         player.targetY = ballLane;
-        player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
       }
     }
 
@@ -328,7 +335,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       const lateralShift = Math.max(-24, Math.min(24, (ballLane - player.baseY) * 0.14));
       player.targetX = player.baseX + direction * lineShift;
       player.targetY = player.baseY + lateralShift;
-      player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+      player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
     }
 
     if (isCounterTransition) {
@@ -359,7 +366,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         if (player === pressingPlayer) {
           player.targetX = targetX - direction * 18;
           player.targetY = ballLane + (player.baseY < ballLane ? -10 : 10);
-          player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+          player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
         } else if (player === coverPlayer) {
           player.targetX = player.baseX - direction * 22;
           player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.48;
@@ -867,7 +874,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             current.ball.y += (receiver.root.y + 13 + touchPulse - current.ball.y) * (0.12 + settle * 0.22);
           }
         }
-        if ((current.eventType === "carry" || current.eventType === "dribble") && current.eventPlayerId && current.ballProgress >= 0.72) {
+        if (["recover", "attack", "carry", "dribble"].includes(current.eventType) && current.eventPlayerId) {
           const carrier = current.players.find((player) => player.id === current.eventPlayerId);
           if (carrier) {
             const travelX = carrier.targetX - carrier.baseX;
@@ -882,6 +889,9 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const targetBallY = carrier.root.y + 13 + directionY * forwardTouch + directionX * lateralTouch;
             current.ball.x += (targetBallX - current.ball.x) * 0.22;
             current.ball.y += (targetBallY - current.ball.y) * 0.22;
+            current.ballShadow.position.set(current.ball.x, current.ball.y + 5);
+            current.ballShadow.alpha = 0.42;
+            current.ballShadow.scale.set(1);
           }
         }
         const isLooseBallMoment = ["rebound", "save", "keeper_punch", "shot_block", "pass_interception", "second_ball", "ground_duel"].includes(current.eventType);
@@ -956,6 +966,18 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       scene.celebrationProgress = 0;
     }
     movePlayers(scene, eventType, side, target.x, target.y, eventPlayerId, receiverPlayerId, receiverX, receiverY, keeperPlayerId);
+    if (["recover", "attack", "carry", "dribble"].includes(eventType) && eventPlayerId) {
+      const carrier = scene.players.find((player) => player.id === eventPlayerId);
+      if (carrier) {
+        // Possession events start at the player's feet; the ball then stays connected to the moving carrier.
+        scene.ballProgress = 1;
+        scene.ball.x = carrier.root.x + (carrier.home ? 13 : -13);
+        scene.ball.y = carrier.root.y + 13;
+        scene.ballShadow.position.set(scene.ball.x, scene.ball.y + 5);
+        scene.ballShadow.alpha = 0.42;
+        scene.ballShadow.scale.set(1);
+      }
+    }
     scene.players.forEach((player) => { player.highlight.visible = Boolean(eventPlayerId && player.id === eventPlayerId); });
   }, [eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, eventX, eventY, ballPath, homeName, awayName]);
 
