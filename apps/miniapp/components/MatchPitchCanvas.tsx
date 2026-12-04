@@ -186,15 +186,17 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const attackingTeam = scene.players.filter((player) => side !== 0 && ((player.home && side > 0) || (!player.home && side < 0)));
   const attackingForwards = attackingTeam
     .filter((player) => player.role === "attacker" && player.id !== eventPlayerId)
-    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+    .sort((a, b) => Math.hypot(a.root.x - targetX, a.root.y - targetY) - Math.hypot(b.root.x - targetX, b.root.y - targetY))
     .slice(0, 2);
   const attackingMidfielder = attackingTeam
     .filter((player) => player.role === "midfielder" && player.id !== eventPlayerId)
-    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))[0];
+    .sort((a, b) => Math.hypot(a.root.x - targetX, a.root.y - targetY) - Math.hypot(b.root.x - targetX, b.root.y - targetY))[0];
 
   for (const player of scene.players) {
-    player.targetX = player.baseX;
-    player.targetY = player.baseY;
+    // Keep the live position as the next event's starting point. Resetting to the
+    // original formation here made every event pull all players backwards first.
+    player.targetX = player.root.x;
+    player.targetY = player.root.y;
     player.targetRotation = 0;
     player.sprintFactor = 1;
     player.aerialHeight = 0;
@@ -335,8 +337,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       // Back four shifts as a connected line with the ball while preserving its staggered shape.
       const lineShift = Math.max(-30, Math.min(36, (targetX - WIDTH / 2) * direction * 0.1));
       const lateralShift = Math.max(-24, Math.min(24, (ballLane - player.baseY) * 0.14));
-      player.targetX = player.baseX + direction * lineShift;
-      player.targetY = player.baseY + lateralShift;
+      player.targetX = player.root.x + direction * lineShift;
+      player.targetY = player.root.y + lateralShift;
       player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
     }
 
@@ -352,7 +354,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         } else if (player.role === "midfielder") {
           // One runner supports beyond the ball; the next remains as a safe outlet.
           const supportRank = attackingTeam.filter((actor) => actor.role === "midfielder")
-            .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+            .sort((a, b) => Math.hypot(a.root.x - targetX, a.root.y - targetY) - Math.hypot(b.root.x - targetX, b.root.y - targetY))
             .findIndex((actor) => actor.id === player.id);
           player.targetX = targetX - direction * (supportRank === 0 ? 34 : 92);
           player.targetY = ballLane + (player.baseY < ballLane ? -42 : 42);
@@ -375,16 +377,16 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         } else if (player.role === "defender") {
           const ownGoalX = player.home ? 48 : WIDTH - 48;
           const retreatDepth = player.baseX < WIDTH / 2 ? 18 : 28;
-          player.targetX = player.baseX - direction * retreatDepth;
-          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.72;
+          player.targetX = player.root.x - direction * retreatDepth;
+          player.targetY = HEIGHT / 2 + (player.root.y - HEIGHT / 2) * 0.72;
           player.targetX = player.home ? Math.max(ownGoalX + 34, player.targetX) : Math.min(ownGoalX - 34, player.targetX);
         } else if (player.role === "midfielder") {
-          player.targetX = player.baseX - direction * 34;
-          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.62;
+          player.targetX = player.root.x - direction * 34;
+          player.targetY = HEIGHT / 2 + (player.root.y - HEIGHT / 2) * 0.62;
         } else if (player.role === "attacker") {
           // Forwards recover into a compact first screen, not all the way to the back line.
-          player.targetX = player.baseX - direction * 18;
-          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.78;
+          player.targetX = player.root.x - direction * 18;
+          player.targetY = HEIGHT / 2 + (player.root.y - HEIGHT / 2) * 0.78;
         }
       }
     } else if (isStructuredPossession && isAttacking) {
@@ -706,7 +708,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       app.canvas.style.borderRadius = "18px";
 
       const latest = latestEventRef.current;
-      const side = getEventSide(latest.eventTeamName, latest.homeName, latest.awayName);
+      const side = getEventSide(latest.eventTeamName, latest.homeName, latest.awayName, latest.eventTeamSide);
       const target = getEventTarget(latest.eventIndex, latest.eventType, side, latest.eventX, latest.eventY);
       const scene: Scene = {
         app, ball, ballShadow, players,
