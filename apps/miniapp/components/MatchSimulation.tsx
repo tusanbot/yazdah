@@ -105,7 +105,7 @@ export default function MatchSimulation({
         }
         return index + 1;
       });
-    }, 1900);
+    }, 2600);
     return () => window.clearTimeout(timer);
   }, [playing, activeIndex, events.length]);
 
