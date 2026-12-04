@@ -749,8 +749,13 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const visualTargetY = player.targetY
             + (player.poseType === "dive" ? diveDirection * diveReach * 8 : 0)
             + (tackleVectorY / tackleVectorLength) * (tackleLunge - contactRecoil + stumbleDrop * 0.35);
+          const aerialProgress = player.aerialHeight > 0 && !reducedMotion
+            ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
+            : 1;
+          const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
+          const movementTargetY = visualTargetY - aerialLift;
           const deltaX = visualTargetX - player.root.x;
-          const deltaY = visualTargetY - player.root.y;
+          const deltaY = movementTargetY - player.root.y;
           const distance = Math.hypot(deltaX, deltaY);
           const movement = Math.min(1, distance / 34);
           const dt = Math.min(0.05, ticker.deltaMS / 1000);
@@ -758,7 +763,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const acceleration = 920 * player.sprintFactor;
           if (reducedMotion) {
             player.root.x = visualTargetX;
-            player.root.y = visualTargetY;
+            player.root.y = movementTargetY;
             player.velocityX = 0;
             player.velocityY = 0;
           } else if (distance < Math.max(2, maxSpeed * dt)) {
@@ -778,11 +783,6 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             player.root.x += player.velocityX * dt;
             player.root.y += player.velocityY * dt;
           }
-          const aerialProgress = player.aerialHeight > 0 && !reducedMotion
-            ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
-            : 1;
-          const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
-          if (!reducedMotion) player.root.y -= aerialLift * step;
           const diveLean = player.poseType === "dive" ? diveDirection * posePulse * 0.58 : 0;
           const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.62 : 0;
           const stumbleRebalance = player.poseType === "stumble" && poseProgress > 0.58 ? (poseProgress - 0.58) * -0.5 : 0;
