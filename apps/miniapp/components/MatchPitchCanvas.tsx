@@ -167,9 +167,18 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
     .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
-    .slice(0, 2);
+    .slice(0, 3);
   const pressingPlayer = pressingPlayers[0];
   const coverPlayer = pressingPlayers[1];
+  const balancePlayer = pressingPlayers[2];
+  const attackingTeam = scene.players.filter((player) => side !== 0 && ((player.home && side > 0) || (!player.home && side < 0)));
+  const attackingForwards = attackingTeam
+    .filter((player) => player.role === "attacker" && player.id !== eventPlayerId)
+    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+    .slice(0, 2);
+  const attackingMidfielder = attackingTeam
+    .filter((player) => player.role === "midfielder" && player.id !== eventPlayerId)
+    .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))[0];
 
   for (const player of scene.players) {
     player.targetX = player.baseX;
@@ -219,7 +228,9 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
 
     if (isAttacking) {
       if (player.role === "attacker") {
-        const runDepth = isCross ? 178 : isHeader ? 94 : isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18;
+        const forwardRank = attackingForwards.findIndex((actor) => actor.id === player.id);
+        const supportRun = forwardRank === 0 ? 34 : forwardRank === 1 ? 8 : 0;
+        const runDepth = (isCross ? 178 : isHeader ? 94 : isRecovery ? 68 : isShot ? 54 : type === "goal" ? 72 : isProgression ? 42 : 18) + supportRun;
         player.targetX += direction * runDepth;
         // During a cross, forwards attack near-post, central and far-post channels.
         const supportLane = isCross
@@ -228,9 +239,22 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetY = isCross
           ? Math.max(105, Math.min(HEIGHT - 105, ballLane + supportLane))
           : ballLane + supportLane;
+        if (forwardRank === 0) {
+          // First forward attacks the channel behind the defensive line.
+          player.targetY = Math.max(82, Math.min(HEIGHT - 82, ballLane + (player.baseY < ballLane ? -48 : 48)));
+        } else if (forwardRank === 1) {
+          // Second forward stays a little deeper as a short passing option.
+          player.targetX -= direction * 24;
+          player.targetY = ballLane + (player.baseY < ballLane ? -18 : 18);
+        }
       } else if (player.role === "midfielder") {
         player.targetX += direction * (isCross ? 112 : isRecovery ? 34 : isProgression ? 30 : 16);
         player.targetY += (ballLane - player.baseY) * (isCross ? 0.48 : isShot ? 0.2 : 0.32);
+        if (player === attackingMidfielder && isProgression) {
+          // A central midfielder offers a diagonal outlet behind the first line of pressure.
+          player.targetX = targetX - direction * 48;
+          player.targetY = ballLane + (player.baseY < ballLane ? -38 : 38);
+        }
       } else if (player.role === "defender") {
         const isWideDefender = player.baseY < 150 || player.baseY > HEIGHT - 150;
         player.targetX += direction * (isWideDefender && isProgression ? (isRecovery ? 30 : 24) : isRecovery ? 12 : 5);
@@ -272,10 +296,15 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
         player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
         }
-      } else if (isRecovery && player === coverPlayer) {
-        // The second defender protects the first forward passing lane instead of chasing the ball.
+      } else if (player === coverPlayer && isProgression) {
+        // The second defender screens the central passing lane while the first player presses.
         player.targetX = targetX - direction * 38;
         player.targetY = ballLane + (player.baseY < ballLane ? -34 : 34);
+        player.targetRotation = Math.atan2(ballLane - player.baseY, targetX - player.baseX);
+      } else if (player === balancePlayer && isProgression) {
+        // The third defender balances the far side instead of joining the same press lane.
+        player.targetX = targetX - direction * 54;
+        player.targetY = ballLane + (player.baseY < ballLane ? 66 : -66);
         player.targetRotation = Math.atan2(ballLane - player.baseY, targetX - player.baseX);
       } else {
         player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
@@ -285,6 +314,15 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         player.targetY = ballLane;
         player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
       }
+    }
+
+    if (!isAttacking && player.role === "defender" && player !== pressingPlayer && player !== coverPlayer && player !== balancePlayer) {
+      // Back four shifts as a connected line with the ball while preserving its staggered shape.
+      const lineShift = Math.max(-30, Math.min(36, (targetX - WIDTH / 2) * direction * 0.1));
+      const lateralShift = Math.max(-24, Math.min(24, (ballLane - player.baseY) * 0.14));
+      player.targetX = player.baseX + direction * lineShift;
+      player.targetY = player.baseY + lateralShift;
+      player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
     }
 
     if (player.role === "keeper" && (isShot || isCross || type === "attack" || isKeeperClaim || isKeeperPunch)) {
