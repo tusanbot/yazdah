@@ -374,7 +374,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       }
     } else if (isStructuredPossession && isAttacking) {
       // In settled possession, stagger midfield support and let only the wide defenders overlap.
-      if (player.role === "midfielder" && player.position !== "DM") {
+      if (player.role === "midfielder") {
         const supportSide = player.baseY < HEIGHT / 2 ? -1 : 1;
         player.targetY = Math.max(68, Math.min(HEIGHT - 68, player.targetY + supportSide * 10));
       }
