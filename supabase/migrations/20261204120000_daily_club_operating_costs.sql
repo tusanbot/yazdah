@@ -138,6 +138,8 @@ DECLARE
   v_home_rate numeric := 0;
   v_away_rate numeric := 0;
   v_match_cost bigint := 400;
+  v_home_balance bigint := 0;
+  v_away_balance bigint := 0;
 BEGIN
   SELECT * INTO v_match FROM public.matches WHERE id=p_match_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'match_not_found' USING errcode='P0002'; END IF;
@@ -168,8 +170,25 @@ BEGIN
 
   PERFORM public.post_club_ledger(v_match.home_club_id,'match-prize:'||v_match.id::text||':home','competition_match_prize',v_home_prize,'Competition match prize');
   PERFORM public.post_club_ledger(v_match.away_club_id,'match-prize:'||v_match.id::text||':away','competition_match_prize',v_away_prize,'Competition match prize');
-  PERFORM public.post_club_ledger(v_match.home_club_id,'match-ops:'||v_match.id::text||':home','competition_match_operations',-v_match_cost,'Competitive match operating cost');
-  PERFORM public.post_club_ledger(v_match.away_club_id,'match-ops:'||v_match.id::text||':away','competition_match_operations',-v_match_cost,'Competitive match operating cost');
+
+  SELECT balance INTO v_home_balance FROM public.club_economy WHERE club_id=v_match.home_club_id FOR UPDATE;
+  SELECT balance INTO v_away_balance FROM public.club_economy WHERE club_id=v_match.away_club_id FOR UPDATE;
+
+  IF v_home_balance>=v_match_cost THEN
+    PERFORM public.post_club_ledger(v_match.home_club_id,'match-ops:'||v_match.id::text||':home','competition_match_operations',-v_match_cost,'Competitive match operating cost');
+  ELSE
+    INSERT INTO public.club_operating_arrears(club_id,outstanding,updated_at)
+    VALUES(v_match.home_club_id,v_match_cost,now())
+    ON CONFLICT(club_id) DO UPDATE SET outstanding=public.club_operating_arrears.outstanding+excluded.outstanding,updated_at=now();
+  END IF;
+
+  IF v_away_balance>=v_match_cost THEN
+    PERFORM public.post_club_ledger(v_match.away_club_id,'match-ops:'||v_match.id::text||':away','competition_match_operations',-v_match_cost,'Competitive match operating cost');
+  ELSE
+    INSERT INTO public.club_operating_arrears(club_id,outstanding,updated_at)
+    VALUES(v_match.away_club_id,v_match_cost,now())
+    ON CONFLICT(club_id) DO UPDATE SET outstanding=public.club_operating_arrears.outstanding+excluded.outstanding,updated_at=now();
+  END IF;
 
   RETURN jsonb_build_object(
     'match_id',v_match.id,'settled',true,

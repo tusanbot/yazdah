@@ -28,6 +28,13 @@ function dailyOperatingCosts({weeklyPlayerWages,rosterSize,facilityBaseValue}){
   facilityUpkeep:Math.ceil(facilityBaseValue*A.upkeepRate),
  };
 }
+function settleOperatingArrears(balance,outstanding,due){
+ const nextOutstanding=outstanding+due;
+ const paid=Math.min(balance,nextOutstanding);
+ return {balance:balance-paid,outstanding:nextOutstanding-paid,paid};
+}
+assert.deepEqual(settleOperatingArrears(100,50,400),{balance:0,outstanding:350,paid:100});
+assert.deepEqual(settleOperatingArrears(500,350,0),{balance:150,outstanding:0,paid:350});
 const startingOperatingCosts=dailyOperatingCosts({weeklyPlayerWages:24576,rosterSize:18,facilityBaseValue:0});
 assert.equal(startingOperatingCosts.playerPayroll,1585);
 assert.equal(startingOperatingCosts.training,72);

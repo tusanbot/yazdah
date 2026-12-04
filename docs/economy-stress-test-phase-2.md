@@ -84,7 +84,7 @@ Migration: `20261204120000_daily_club_operating_costs.sql`
 - Daily training operations: 4 coins per active club-contract player.
 - Daily facility upkeep: 0.15% of original base price × facility level, rounded up.
 - Competitive-match operations: 400 coins per club per competition match, charged after the match prize is credited. Friendly matches are excluded.
-- Unpaid daily operating costs accumulate in `club_operating_arrears`; the balance is never allowed to go negative. Later income pays down arrears automatically.
+- Unpaid daily operating costs and match-operation charges accumulate in `club_operating_arrears`; the balance is never allowed to go negative. Later income pays down arrears automatically.
 - The daily expenses RPC is protected by a `club_daily_state.expenses_applied` lock and a ledger idempotency key.
 - Worker schedules sponsorship before staff payroll and club expenses, then training. Existing staff payroll remains unchanged and separately idempotent.
 
