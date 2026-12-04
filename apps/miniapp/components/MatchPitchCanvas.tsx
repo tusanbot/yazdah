@@ -303,6 +303,26 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       player.targetRotation = Math.atan2(travelX, -travelY);
     }
   }
+
+  // Loose-ball moments trigger a real race: the nearest outfield players from
+  // both teams accelerate toward the landing point while teammates hold shape.
+  const isLooseBall = ["rebound", "save", "keeper_punch", "shot_block", "pass_interception", "second_ball", "ground_duel"].includes(type);
+  if (isLooseBall && side !== 0) {
+    for (const home of [true, false]) {
+      const chasers = scene.players
+        .filter((player) => player.home === home && player.role !== "keeper")
+        .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+        .slice(0, 2);
+      chasers.forEach((player, index) => {
+        const lane = index === 0 ? -15 : 15;
+        player.targetX = Math.max(38, Math.min(WIDTH - 38, targetX + (home ? -1 : 1) * (index === 0 ? 13 : 31)));
+        player.targetY = Math.max(45, Math.min(HEIGHT - 45, targetY + lane));
+        player.poseType = "recover";
+        player.poseElapsed = 0;
+        player.targetRotation = Math.atan2(targetX - player.baseX, -(targetY - player.baseY));
+      });
+    }
+  }
 }
 
 function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: number, x: number, y: number, role: PlayerActor["role"]) {
