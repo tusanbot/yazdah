@@ -11,6 +11,7 @@ type Props = {
   eventIndex: number;
   eventType: string;
   eventTeamName?: string;
+  eventTeamSide?: number;
   eventPlayerId?: string | null;
   receiverPlayerId?: string | null;
   keeperPlayerId?: string | null;
@@ -131,7 +132,8 @@ function getPlayerFormationPoint(position: string, index: number, count: number,
   return { x, y: Math.max(70, Math.min(HEIGHT - 70, y)) };
 }
 
-function getEventSide(teamName: string | undefined, homeName: string, awayName: string) {
+function getEventSide(teamName: string | undefined, homeName: string, awayName: string, explicitSide?: number) {
+  if (explicitSide === 1 || explicitSide === -1) return explicitSide;
   if (teamName && teamName === homeName) return 1;
   if (teamName && teamName === awayName) return -1;
   return 0;
@@ -526,10 +528,10 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   return { root, highlight, shadow, leftLeg, rightLeg, leftArm, rightArm };
 }
 
-export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
+export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventTeamSide, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath });
-  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath };
+  const latestEventRef = useRef({ homeName, awayName, eventIndex, eventType, eventTeamName, eventTeamSide, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath });
+  latestEventRef.current = { homeName, awayName, eventIndex, eventType, eventTeamName, eventTeamSide, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath };
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -926,7 +928,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const side = getEventSide(eventTeamName, homeName, awayName);
+    const side = getEventSide(eventTeamName, homeName, awayName, eventTeamSide);
     const target = getEventTarget(eventIndex, eventType, side, eventX, eventY);
     scene.ballFromX = scene.ball.x;
     scene.ballFromY = scene.ball.y;
@@ -979,7 +981,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       }
     }
     scene.players.forEach((player) => { player.highlight.visible = Boolean(eventPlayerId && player.id === eventPlayerId); });
-  }, [eventIndex, eventType, eventTeamName, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, eventX, eventY, ballPath, homeName, awayName]);
+  }, [eventIndex, eventType, eventTeamName, eventTeamSide, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, eventX, eventY, ballPath, homeName, awayName]);
 
   return (
     <div className="match-pixi-shell" aria-label={`زمین مسابقه؛ ${homeName} مقابل ${awayName}`}>
