@@ -110,6 +110,16 @@ export default function MatchSimulation({
   }, [playing, activeIndex, events.length]);
 
   const activeEvent = events[activeIndex];
+  // Player identity is more reliable than display-name equality when resolving the side in the canvas.
+  const eventTeamSide = activeEvent?.playerId && simulation?.lineups?.home.some((player) => player.id === activeEvent.playerId)
+    ? 1
+    : activeEvent?.playerId && simulation?.lineups?.away.some((player) => player.id === activeEvent.playerId)
+      ? -1
+      : activeEvent?.teamName === simulation?.homeName
+        ? 1
+        : activeEvent?.teamName === simulation?.awayName
+          ? -1
+          : 0;
   const receiverEvent = activeEvent?.type === "pass" && events[activeIndex + 1]?.type === "carry"
     ? events[activeIndex + 1]
     : activeEvent?.type === "cross" && events[activeIndex + 1]?.type === "shot"
@@ -164,7 +174,7 @@ export default function MatchSimulation({
             <b>{simulation.homeScore} <i>:</i> {simulation.awayScore}</b>
             <div><span className="simulation-crest">⚔️</span><strong>{simulation.awayName}</strong></div>
           </div>
-          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventPlayerId={activeEvent?.playerId} keeperPlayerId={activeEvent && ["keeper_claim", "keeper_punch", "rebound"].includes(activeEvent.type) ? activeEvent.keeperId ?? defendingKeeper?.id : defendingKeeper?.id} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
+          <MatchPitchCanvas homeName={simulation.homeName} awayName={simulation.awayName} lineups={simulation.lineups} eventIndex={activeIndex} eventType={canvasEventType} eventTeamName={activeEvent?.teamName ?? undefined} eventTeamSide={eventTeamSide} eventPlayerId={activeEvent?.playerId} keeperPlayerId={activeEvent && ["keeper_claim", "keeper_punch", "rebound"].includes(activeEvent.type) ? activeEvent.keeperId ?? defendingKeeper?.id : defendingKeeper?.id} receiverPlayerId={hasReceiver ? receiverPlayerId : undefined} receiverX={hasReceiver ? receiverEvent?.x : undefined} receiverY={hasReceiver ? receiverEvent?.y : undefined} eventX={activeEvent?.x} eventY={activeEvent?.y} ballPath={activeEvent?.ballPath} minute={activeEvent?.minute ?? 0} />
           <div className="simulation-now">
             <strong>{activeEvent ? `${activeEvent.minute.toLocaleString("fa-IR")}′ · ${activeEvent.title}` : "آماده شروع"}</strong>
             <p>{isHeaderEvent && activeEvent?.type === "save" && defendingKeeper
