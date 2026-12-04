@@ -163,6 +163,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const isRecovery = type === "recover";
   const isGroundDuel = type === "ground_duel" || type === "pass_interception" || type === "shot_block" || type === "second_ball" || type === "rebound" || type === "save" || type === "keeper_punch";
   const isProgression = isRecovery || type === "attack" || type === "carry" || type === "dribble" || type === "pass" || type === "pass_interception" || type === "second_ball" || type === "rebound" || type === "save" || type === "keeper_punch" || isCross;
+  const isCounterTransition = ["recover", "pass_interception", "second_ball", "rebound", "save", "keeper_punch", "shot_block"].includes(type);
+  const isStructuredPossession = ["pass", "carry", "dribble", "attack", "cross"].includes(type);
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
@@ -323,6 +325,62 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       player.targetX = player.baseX + direction * lineShift;
       player.targetY = player.baseY + lateralShift;
       player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+    }
+
+    if (isCounterTransition) {
+      if (isAttacking) {
+        // First seconds after regaining possession: stretch the pitch and attack forward space.
+        if (player.role === "attacker" && !isCarrier) {
+          const wideChannel = player.baseY < HEIGHT / 2 ? -1 : 1;
+          const forwardLane = player === attackingForwards[0] ? wideChannel * 54 : player === attackingForwards[1] ? -wideChannel * 34 : laneOffset * 26;
+          player.targetX = player.baseX + direction * (player === attackingForwards[0] ? 112 : 76);
+          player.targetY = Math.max(72, Math.min(HEIGHT - 72, ballLane + forwardLane));
+        } else if (player.role === "midfielder") {
+          // One runner supports beyond the ball; the next remains as a safe outlet.
+          const supportRank = attackingTeam.filter((actor) => actor.role === "midfielder")
+            .sort((a, b) => Math.hypot(a.baseX - targetX, a.baseY - targetY) - Math.hypot(b.baseX - targetX, b.baseY - targetY))
+            .findIndex((actor) => actor.id === player.id);
+          player.targetX = targetX - direction * (supportRank === 0 ? 34 : 92);
+          player.targetY = ballLane + (player.baseY < ballLane ? -42 : 42);
+        } else if (player.role === "defender") {
+          // Keep a compact rest-defence platform instead of sending every defender forward.
+          const isWideDefender = player.baseY < 150 || player.baseY > HEIGHT - 150;
+          player.targetX = player.baseX + direction * (isWideDefender ? 22 : 8);
+          player.targetY = player.baseY + (ballLane - player.baseY) * (isWideDefender ? 0.1 : 0.04);
+        }
+      } else {
+        // On losing possession, recover goal-side first; only the nearest player presses.
+        if (player === pressingPlayer) {
+          player.targetX = targetX - direction * 18;
+          player.targetY = ballLane + (player.baseY < ballLane ? -10 : 10);
+          player.targetRotation = Math.atan2(targetY - player.baseY, targetX - player.baseX);
+        } else if (player === coverPlayer) {
+          player.targetX = player.baseX - direction * 22;
+          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.48;
+        } else if (player.role === "defender") {
+          const ownGoalX = player.home ? 48 : WIDTH - 48;
+          const retreatDepth = player.baseX < WIDTH / 2 ? 18 : 28;
+          player.targetX = player.baseX - direction * retreatDepth;
+          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.72;
+          player.targetX = player.home ? Math.max(ownGoalX + 34, player.targetX) : Math.min(ownGoalX - 34, player.targetX);
+        } else if (player.role === "midfielder") {
+          player.targetX = player.baseX - direction * 34;
+          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.62;
+        } else if (player.role === "attacker") {
+          // Forwards recover into a compact first screen, not all the way to the back line.
+          player.targetX = player.baseX - direction * 18;
+          player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.78;
+        }
+      }
+    } else if (isStructuredPossession && isAttacking) {
+      // In settled possession, stagger midfield support and let only the wide defenders overlap.
+      if (player.role === "midfielder" && player.position !== "DM") {
+        const supportSide = player.baseY < HEIGHT / 2 ? -1 : 1;
+        player.targetY = Math.max(68, Math.min(HEIGHT - 68, player.targetY + supportSide * 10));
+      }
+      if (player.role === "defender" && (player.baseY < 150 || player.baseY > HEIGHT - 150)) {
+        player.targetX += direction * 12;
+      }
     }
 
     if (player.role === "keeper" && (isShot || isCross || type === "attack" || isKeeperClaim || isKeeperPunch)) {
