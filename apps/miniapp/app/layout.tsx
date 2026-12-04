@@ -1,4 +1,5 @@
 import "./game-visuals.css";
+import "./dashboard-polish.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Script from "next/script";
