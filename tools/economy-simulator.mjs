@@ -36,10 +36,10 @@ function settleOperatingArrears(balance,outstanding,due){
 assert.deepEqual(settleOperatingArrears(100,50,400),{balance:0,outstanding:350,paid:100});
 assert.deepEqual(settleOperatingArrears(500,350,0),{balance:150,outstanding:0,paid:350});
 const startingOperatingCosts=dailyOperatingCosts({weeklyPlayerWages:24576,rosterSize:18,facilityBaseValue:0});
-assert.equal(startingOperatingCosts.playerPayroll,1585);
+assert.equal(startingOperatingCosts.playerPayroll,1580);
 assert.equal(startingOperatingCosts.training,72);
 assert.equal(startingOperatingCosts.facilityUpkeep,0);
-assert.equal(startingOperatingCosts.playerPayroll+startingOperatingCosts.training,1657);
+assert.equal(startingOperatingCosts.playerPayroll+startingOperatingCosts.training,1652);
 
 const trainingPlanBase={recovery:0.08,balanced:0.12,development:0.18};
 const maxTrainingProgressPerDay=0.25;

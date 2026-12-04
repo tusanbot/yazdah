@@ -88,6 +88,6 @@ Migration: `20261204120000_daily_club_operating_costs.sql`
 - The daily expenses RPC is protected by a `club_daily_state.expenses_applied` lock and a ledger idempotency key.
 - Worker schedules sponsorship before staff payroll and club expenses, then training. Existing staff payroll remains unchanged and separately idempotent.
 
-For a new 18-player club with 24,576 weekly player wages and no facilities, modeled daily player payroll is 1,585 coins and training operations are 72 coins. Facility and match costs are additional and depend on owned assets and actual competitive fixtures.
+For a new 18-player club with 24,576 weekly player wages and no facilities, modeled daily player payroll is 1,580 coins and training operations are 72 coins. Facility and match costs are additional and depend on owned assets and actual competitive fixtures.
 
 The SQL migration has been committed but **has not been applied** to the hosted Supabase project. Supabase MCP still denies database write/read actions; apply it only after review in the Yazdah project's SQL Editor.
