@@ -592,7 +592,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         current.players.forEach((player) => {
           const poseActive = !reducedMotion && player.poseType !== "idle";
           if (poseActive) player.poseElapsed += ticker.deltaMS / 1000;
-          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "receive" ? 0.56 : player.poseType === "contact" ? 0.62 : player.poseType === "stumble" ? 0.82 : 0.46;
+          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "receive" ? 0.56 : player.poseType === "contact" ? 0.7 : player.poseType === "stumble" ? 0.96 : player.poseType === "recover" ? 0.58 : 0.46;
           const poseProgress = poseActive ? Math.min(1, player.poseElapsed / poseDuration) : 1;
           const posePulse = poseActive ? Math.sin(poseProgress * Math.PI) : 0;
           const diveDirection = player.targetY < HEIGHT / 2 ? -1 : 1;
@@ -620,8 +620,10 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
           player.root.y += (visualTargetY - aerialLift - player.root.y) * step;
           const diveLean = player.poseType === "dive" ? diveDirection * posePulse * 0.58 : 0;
-          const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.48 : 0;
-          player.root.rotation += ((player.targetRotation + diveLean + stumbleLean) - player.root.rotation) * Math.min(1, step * 1.8);
+          const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.62 : 0;
+          const stumbleRebalance = player.poseType === "stumble" && poseProgress > 0.58 ? (poseProgress - 0.58) * -0.5 : 0;
+          const recoveryLean = player.poseType === "recover" ? -posePulse * 0.16 : 0;
+          player.root.rotation += ((player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean) - player.root.rotation) * Math.min(1, step * 1.8);
           // Alternating leg swing follows actual player displacement; idle players keep a natural stance.
           const poseStrideBoost = player.poseType === "dribble" ? 1.55 : player.poseType === "tackle" ? 1.2 : 1;
           const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58) * poseStrideBoost;
@@ -629,11 +631,13 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const tackleReach = player.poseType === "tackle" ? posePulse * 0.62 : 0;
           const contactBrace = player.poseType === "contact" ? posePulse * 0.58 : 0;
           const stumbleBrace = player.poseType === "stumble" ? posePulse * 0.85 : 0;
-          const recoveryReach = player.poseType === "recover" ? posePulse * 0.5 : 0;
-          player.leftLeg.rotation += (stride + tackleReach * 0.55 - contactBrace * 0.3 - player.leftLeg.rotation) * Math.min(1, step * 2.4);
-          player.rightLeg.rotation += (-stride - tackleReach * 0.3 + contactBrace * 0.3 - player.rightLeg.rotation) * Math.min(1, step * 2.4);
-          player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - contactBrace - player.leftArm.rotation) * Math.min(1, step * 2.1);
-          player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 + contactBrace - player.rightArm.rotation) * Math.min(1, step * 2.1);
+          const recoveryReach = player.poseType === "recover" ? posePulse * 0.72 : 0;
+          const stumbleArmSpread = player.poseType === "stumble" ? stumbleBrace * 0.82 : 0;
+          const recoveryArmDrive = player.poseType === "recover" ? recoveryReach * 0.55 : 0;
+          player.leftLeg.rotation += (stride + tackleReach * 0.55 - contactBrace * 0.3 - stumbleBrace * 0.38 - player.leftLeg.rotation) * Math.min(1, step * 2.4);
+          player.rightLeg.rotation += (-stride - tackleReach * 0.3 + contactBrace * 0.3 + stumbleBrace * 0.38 - player.rightLeg.rotation) * Math.min(1, step * 2.4);
+          player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - contactBrace - stumbleArmSpread - recoveryArmDrive - player.leftArm.rotation) * Math.min(1, step * 2.1);
+          player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 + contactBrace + stumbleArmSpread + recoveryArmDrive - player.rightArm.rotation) * Math.min(1, step * 2.1);
           const diveSquash = player.poseType === "dive" ? posePulse : 0;
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           const stumbleSquash = player.poseType === "stumble" ? stumbleBrace : 0;
@@ -688,9 +692,10 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             current.ball.y += (targetBallY - current.ball.y) * 0.22;
           }
         }
-        const crowdExcitement = current.eventType === "goal" ? 0.2 : ["shot", "save", "header", "header_save", "cross", "shot_block", "keeper_punch"].includes(current.eventType) ? 0.11 : 0;
+        const isLooseBallMoment = ["rebound", "save", "keeper_punch", "shot_block", "pass_interception", "second_ball", "ground_duel"].includes(current.eventType);
+        const crowdExcitement = current.eventType === "goal" ? 0.2 : isLooseBallMoment ? 0.14 : ["shot", "header", "header_save", "cross"].includes(current.eventType) ? 0.11 : 0;
         current.crowdLights.alpha = 0.76 + Math.sin(elapsed * 2.2) * 0.12 + crowdExcitement * (0.5 + Math.max(0, Math.sin(elapsed * (current.eventType === "goal" ? 9 : 5))));
-        const pulse = current.eventType === "goal" ? 0.11 : 0.035;
+        const pulse = current.eventType === "goal" ? 0.11 : isLooseBallMoment ? 0.075 : 0.035;
         current.ball.scale.set(1 + Math.sin(elapsed * (current.eventType === "goal" ? 12 : 7)) * pulse);
         if (current.celebrationProgress < 1) {
           current.celebrationProgress = Math.min(1, current.celebrationProgress + ticker.deltaMS / 1650);
