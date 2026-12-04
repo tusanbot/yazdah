@@ -271,19 +271,31 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   highlight.visible = false;
   root.addChild(highlight);
   const color = role === "keeper" ? KEEPER : home ? HOME : AWAY;
+  const trim = home ? 0xd9f4ff : 0xffe1dc;
   const shadow = new PIXI.Graphics();
-  shadow.ellipse(0, 10, 15, 7).fill({ color: 0x06150f, alpha: 0.42 });
+  shadow.ellipse(0, 17, 12, 5).fill({ color: 0x06150f, alpha: 0.48 });
   root.addChild(shadow);
-  const shirt = new PIXI.Graphics();
-  shirt.circle(0, 0, 13).fill({ color }).stroke({ color: 0xffffff, width: 2, alpha: 0.95 });
-  shirt.circle(0, 0, 4).fill({ color: 0xffffff, alpha: 0.92 });
-  root.addChild(shirt);
+
+  // Compact top-down footballer silhouette: head, shoulders, shirt, shorts and boots.
+  const body = new PIXI.Graphics();
+  body.ellipse(0, -12, 5.2, 5.8).fill({ color: 0xe9bd98 }).stroke({ color: 0x432d24, width: 1.1, alpha: 0.85 });
+  body.roundRect(-8, -7, 16, 18, 5).fill({ color }).stroke({ color: 0xffffff, width: 1.6, alpha: 0.95 });
+  body.roundRect(-2, -6, 4, 16, 1.5).fill({ color: trim, alpha: 0.9 });
+  body.moveTo(-7, -3).lineTo(-12, 5).stroke({ color, width: 4, cap: "round" });
+  body.moveTo(7, -3).lineTo(12, 5).stroke({ color, width: 4, cap: "round" });
+  body.roundRect(-7, 9, 14, 8, 2).fill({ color: 0x14251f }).stroke({ color: 0xffffff, width: 0.8, alpha: 0.55 });
+  body.moveTo(-4, 16).lineTo(-5, 23).stroke({ color: 0xe7e9e4, width: 3.2, cap: "round" });
+  body.moveTo(4, 16).lineTo(5, 23).stroke({ color: 0xe7e9e4, width: 3.2, cap: "round" });
+  body.moveTo(-5, 23).lineTo(-8, 24).stroke({ color: 0x17221c, width: 3.2, cap: "round" });
+  body.moveTo(5, 23).lineTo(8, 24).stroke({ color: 0x17221c, width: 3.2, cap: "round" });
+  root.addChild(body);
+
   const numberText = new PIXI.Text({
     text: String(number),
-    style: { fontFamily: "Arial", fontSize: 8, fontWeight: "900", fill: 0x10251c },
+    style: { fontFamily: "Arial", fontSize: 7, fontWeight: "900", fill: role === "keeper" ? 0x3a2a08 : home ? 0x092b42 : 0x4b1714 },
   });
   numberText.anchor.set(0.5);
-  numberText.position.set(0, -19);
+  numberText.position.set(0, 1);
   root.addChild(numberText);
   root.position.set(x, y);
   return { root, highlight, shadow };
