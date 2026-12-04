@@ -331,6 +331,28 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       }
 
       const stage = app.stage;
+
+      // Night-stadium perimeter and restrained floodlight glow, drawn behind the pitch.
+      const stadium = new PIXI.Graphics();
+      stadium.rect(0, 0, WIDTH, HEIGHT).fill({ color: 0x071b19 });
+      stadium.rect(0, 0, WIDTH, 18).fill({ color: 0x102c29 });
+      stadium.rect(0, HEIGHT - 18, WIDTH, 18).fill({ color: 0x102c29 });
+      stadium.rect(0, 18, 18, HEIGHT - 36).fill({ color: 0x102c29 });
+      stadium.rect(WIDTH - 18, 18, 18, HEIGHT - 36).fill({ color: 0x102c29 });
+      for (let i = 0; i < 104; i += 1) {
+        const x = 25 + i * 8.25;
+        const tint = i % 4 === 0 ? 0xffd98a : i % 3 === 0 ? 0xd8efff : 0x8db8a7;
+        stadium.circle(x, 8 + (i % 3) * 2, 1.35).fill({ color: tint, alpha: 0.8 });
+        stadium.circle(x, HEIGHT - 8 - (i % 3) * 2, 1.35).fill({ color: tint, alpha: 0.8 });
+      }
+      for (const x of [30, WIDTH - 30]) {
+        stadium.roundRect(x - 9, 20, 18, 4, 2).fill({ color: 0xe7f5ff, alpha: 0.95 });
+        stadium.roundRect(x - 9, HEIGHT - 24, 18, 4, 2).fill({ color: 0xe7f5ff, alpha: 0.95 });
+        stadium.circle(x, 22, 18).fill({ color: 0xb9e8ff, alpha: 0.055 });
+        stadium.circle(x, HEIGHT - 22, 18).fill({ color: 0xb9e8ff, alpha: 0.055 });
+      }
+      stage.addChild(stadium);
+
       const turf = new PIXI.Graphics();
       turf.rect(0, 0, WIDTH, HEIGHT).fill({ color: FIELD });
       for (let i = 0; i < 10; i += 1) {
@@ -358,6 +380,15 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       goals.rect(WIDTH - 19, 211, 16, 84).fill({ color: 0xeaf5ff, alpha: 0.85 });
       goals.rect(2, 208, 18, 90).stroke({ color: 0xffffff, width: 2, alpha: 0.65 });
       goals.rect(WIDTH - 20, 208, 18, 90).stroke({ color: 0xffffff, width: 2, alpha: 0.65 });
+      // Fine net lattice makes both goals read as 3D goal mouths at this camera angle.
+      for (let y = 216; y <= 290; y += 12) {
+        goals.moveTo(4, y).lineTo(17, y).stroke({ color: 0xffffff, width: 0.8, alpha: 0.42 });
+        goals.moveTo(WIDTH - 17, y).lineTo(WIDTH - 4, y).stroke({ color: 0xffffff, width: 0.8, alpha: 0.42 });
+      }
+      for (let x = 7; x <= 16; x += 5) {
+        goals.moveTo(x, 211).lineTo(x, 295).stroke({ color: 0xffffff, width: 0.7, alpha: 0.34 });
+        goals.moveTo(WIDTH - x, 211).lineTo(WIDTH - x, 295).stroke({ color: 0xffffff, width: 0.7, alpha: 0.34 });
+      }
       stage.addChild(goals);
 
       const players: PlayerActor[] = [];
@@ -403,6 +434,16 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       const celebration = new PIXI.Graphics();
       celebration.circle(0, 0, 34).stroke({ color: 0xffe28a, width: 5, alpha: 0.95 });
       celebration.circle(0, 0, 52).stroke({ color: 0xffffff, width: 2, alpha: 0.7 });
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (Math.PI * 2 * i) / 12;
+        const inner = 39;
+        const outer = i % 2 === 0 ? 66 : 58;
+        celebration.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner)
+          .lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer)
+          .stroke({ color: i % 2 === 0 ? 0xffe28a : 0xffffff, width: 2.5, alpha: 0.85 });
+        celebration.circle(Math.cos(angle) * (outer + 7), Math.sin(angle) * (outer + 7), 2.2)
+          .fill({ color: i % 3 === 0 ? 0x8de6bd : 0xffe28a, alpha: 0.95 });
+      }
       celebration.alpha = 0;
       stage.addChild(celebration);
 
