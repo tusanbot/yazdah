@@ -174,6 +174,10 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     const isCarrier = Boolean(eventPlayerId && player.id === eventPlayerId);
     if ((isHeader && isAttacking && isCarrier) || (isClearance && isCarrier)) player.aerialHeight = 32;
     else if ((isHeader || isClearance) && !isAttacking && player === pressingPlayer) player.aerialHeight = 22;
+    // Goal celebration: the scoring side reacts together instead of leaving the scorer isolated.
+    else if (type === "goal" && isAttacking && (player.role === "attacker" || player.role === "midfielder")) {
+      player.aerialHeight = player.role === "attacker" ? 19 : 12;
+    }
 
     if (isAttacking) {
       if (player.role === "attacker") {
@@ -257,7 +261,12 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
           : isKeeperAerialReaction && isTargetKeeper
             ? (player.home ? (isKeeperClaim || isKeeperPunch ? 112 : 64) : WIDTH - (isKeeperClaim || isKeeperPunch ? 112 : 64))
             : (player.home ? 48 : WIDTH - 48);
-        player.targetRotation = ballLane < HEIGHT / 2 ? -0.78 : 0.78;
+        // Goalkeepers lean and dive toward the shot lane, with a stronger response to low/high corners.
+        const shotLaneOffset = ballLane - HEIGHT / 2;
+        player.targetRotation = Math.max(-1.18, Math.min(1.18, shotLaneOffset / 82));
+        if (isShot && !isKeeperAerialReaction && type !== "goal") {
+          player.targetX += (player.home ? 1 : -1) * (Math.abs(shotLaneOffset) > 24 ? 9 : 3);
+        }
       }
     }
     player.targetX = Math.max(38, Math.min(WIDTH - 38, player.targetX));
