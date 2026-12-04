@@ -164,7 +164,7 @@ export default function LineupPitchEditor({ players, selectedPlayerIds, formatio
                 gap: 1, fontSize: 10, lineHeight: 1.15, boxShadow: "0 2px 7px rgba(0,0,0,.25)", cursor: "pointer",
               }}
             >
-              <span style={{ fontSize: 12, fontWeight: 800 }}>{player ? flag(player.nationality_code) || "⚽" : "+"}</span>
+              <span className={`yz-pitch-kit${player ? " is-filled" : ""}`} aria-hidden="true">{player ? <img src="/assets/yazdah/kit-player.svg" alt="" /> : "+"}</span>
               <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>
                 {player ? player.full_name.split(" ")[0] : slot.role}
               </span>
@@ -183,9 +183,11 @@ export default function LineupPitchEditor({ players, selectedPlayerIds, formatio
         <div className="prospects compact-list">
           {reserves.map((player) => (
             <article className="prospect compact-player" key={player.id}>
-              <div className="player-summary">
-                <strong>{flag(player.nationality_code)} {player.full_name}</strong>
-                <span className="player-stats"><b>⚽ {player.position}</b><b>⭐ {player.overall}</b><b>📈 {player.potential}</b><b>⚡ {player.fitness}</b></span>
+              <div className="player-summary yz-player-card-summary">
+                <span className="yz-player-avatar" aria-hidden="true"><img src="/assets/yazdah/kit-player.svg" alt="" /><b>{player.overall}</b></span>
+                <div className="yz-player-card-copy"><strong>{flag(player.nationality_code)} {player.full_name}</strong>
+                <span className="player-stats"><b>⚽ {player.position}</b><b>⭐ قدرت {player.overall}</b><b>📈 {player.potential}</b><b>⚡ {player.fitness}</b></span>
+                <span className="yz-player-power" role="meter" aria-label="قدرت بازیکن" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,player.overall))}><i style={{width: `${Math.max(0,Math.min(100,player.overall))}%`}} /></span></div>
               </div>
               <div className="player-actions">
                 <button type="button" className="secondary-button" onClick={() => chooseReserve(player.id)} disabled={selectedPlayerIds.length >= 11 && activeSlot === null}>

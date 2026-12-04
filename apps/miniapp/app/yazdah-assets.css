@@ -15,3 +15,16 @@
 @keyframes yz-ball-spin{to{rotate:360deg}}
 @media(max-width:390px){.yz-club-crest{width:50px;height:58px}.game-dashboard .stadium-lights.yz-stadium-art{width:40%}}
 @media(prefers-reduced-motion:reduce){.yz-stadium-art img,.yz-stadium-beam,.yz-fixture-ball{animation:none!important}}
+
+/* Player card and kit artwork */
+.yz-pitch-kit{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:linear-gradient(145deg,#d9b66f,#78551f);box-shadow:inset 0 1px #fff9,0 2px 6px #0005;font-size:17px;font-weight:900}
+.yz-pitch-kit img{width:20px;height:22px;object-fit:contain;filter:drop-shadow(0 2px 2px #0006)}
+.yz-pitch-kit.is-filled{background:linear-gradient(145deg,#d9b66f,#9a722b)}
+.yz-player-card-summary{display:grid!important;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:11px!important}
+.yz-player-avatar{position:relative;display:grid;place-items:center;width:56px;height:64px;border:1px solid #d9b66f99;border-radius:13px;background:radial-gradient(circle at 50% 20%,#f0d58b33,transparent 58%),linear-gradient(155deg,#1d6046,#08271d);box-shadow:inset 0 1px #fff3,0 5px 12px #0006}
+.yz-player-avatar img{width:43px;height:48px;object-fit:contain;filter:drop-shadow(0 3px 4px #0008)}
+.yz-player-avatar b{position:absolute;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;min-width:23px;height:23px;padding:0 4px;border:1px solid #ffe4a0;border-radius:8px;background:linear-gradient(145deg,#e1bd63,#79561f);color:#fff4ce;font:800 11px/1 Vazirmatn,sans-serif;box-shadow:0 2px 6px #0008}
+.yz-player-card-copy{display:grid;min-width:0;gap:6px}
+.yz-player-power{display:block;height:5px;overflow:hidden;border-radius:9px;background:#061710;border:1px solid #ffffff20}
+.yz-player-power i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4caa72,#d8bb66);box-shadow:0 0 8px #d8bb6688}
+@media(max-width:390px){.yz-player-card-summary{grid-template-columns:48px minmax(0,1fr);gap:8px!important}.yz-player-avatar{width:46px;height:54px}.yz-player-avatar img{width:36px;height:40px}}
