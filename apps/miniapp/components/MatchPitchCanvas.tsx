@@ -48,6 +48,7 @@ type PlayerActor = {
 type Scene = {
   app: Application;
   ball: Graphics;
+  ballShadow: Graphics;
   players: PlayerActor[];
   ballFromX: number;
   ballFromY: number;
@@ -516,6 +517,11 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         }
       }
 
+      const ballShadow = new PIXI.Graphics();
+      ballShadow.ellipse(0, 0, 10, 4).fill({ color: 0x07150e, alpha: 0.42 });
+      ballShadow.position.set(WIDTH / 2, HEIGHT / 2 + 5);
+      stage.addChild(ballShadow);
+
       const ball = new PIXI.Graphics();
       ball.circle(0, 0, 9).fill({ color: 0xffffff }).stroke({ color: 0x18251e, width: 2 });
       ball.circle(-2, -2, 3).fill({ color: 0x17221c });
@@ -561,7 +567,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       const side = getEventSide(latest.eventTeamName, latest.homeName, latest.awayName);
       const target = getEventTarget(latest.eventIndex, latest.eventType, side, latest.eventX, latest.eventY);
       const scene: Scene = {
-        app, ball, players,
+        app, ball, ballShadow, players,
         ballFromX: WIDTH / 2, ballFromY: HEIGHT / 2,
         ballTargetX: target.x, ballTargetY: target.y,
         ballWaypoints: [{ x: target.x, y: target.y }],
@@ -638,12 +644,13 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           player.rightLeg.rotation += (-stride - tackleReach * 0.3 + contactBrace * 0.3 + stumbleBrace * 0.38 - player.rightLeg.rotation) * Math.min(1, step * 2.4);
           player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - contactBrace - stumbleArmSpread - recoveryArmDrive - player.leftArm.rotation) * Math.min(1, step * 2.1);
           player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 + contactBrace + stumbleArmSpread + recoveryArmDrive - player.rightArm.rotation) * Math.min(1, step * 2.1);
+          const idleSway = !poseActive && !reducedMotion ? Math.sin(elapsed * 2.4 + player.baseX * 0.03 + player.baseY * 0.02) * 0.012 : 0;
           const diveSquash = player.poseType === "dive" ? posePulse : 0;
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           const stumbleSquash = player.poseType === "stumble" ? stumbleBrace : 0;
           player.root.scale.set(
-            (1 + aerialLift / 180) * (1 + diveSquash * 0.72 + tackleReach * 0.12 + contactBrace * 0.1 + stumbleSquash * 0.16),
-            (1 + aerialLift / 180) * (1 - diveSquash * 0.58 - receiveCrouch * 0.14 - tackleReach * 0.1 - contactBrace * 0.07 - stumbleSquash * 0.32),
+            (1 + aerialLift / 180) * (1 + idleSway + diveSquash * 0.72 + tackleReach * 0.12 + contactBrace * 0.1 + stumbleSquash * 0.16),
+            (1 + aerialLift / 180) * (1 - idleSway + idleSway * 0.35 - diveSquash * 0.58 - receiveCrouch * 0.14 - tackleReach * 0.1 - contactBrace * 0.07 - stumbleSquash * 0.32),
           );
           player.shadow.y = 10 + aerialLift;
           player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
@@ -660,8 +667,20 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const to = waypoints[segmentIndex];
           const eased = segmentProgress * segmentProgress * (3 - 2 * segmentProgress);
           current.ball.x = from.x + (to.x - from.x) * eased;
-          current.ball.y = from.y + (to.y - from.y) * eased
-            - Math.sin(segmentProgress * Math.PI) * current.ballArc;
+          const flightHeight = Math.sin(segmentProgress * Math.PI) * current.ballArc;
+          const looseBounce = ["rebound", "second_ball", "keeper_punch", "save"].includes(current.eventType)
+            ? Math.abs(Math.sin(elapsed * 13)) * 8 * (1 - progress * 0.55)
+            : 0;
+          current.ball.y = from.y + (to.y - from.y) * eased - flightHeight - looseBounce;
+          current.ball.rotation += ticker.deltaMS * (current.eventType === "cross" || current.eventType === "shot" ? 0.012 : 0.007);
+          current.ballShadow.position.set(current.ball.x, current.ball.y + flightHeight + looseBounce + 5);
+          current.ballShadow.scale.set(1 - Math.min(0.55, (flightHeight + looseBounce) / 150));
+          current.ballShadow.alpha = Math.max(0.16, 0.42 - (flightHeight + looseBounce) / 180);
+        }
+        if (current.ballProgress >= 1) {
+          current.ballShadow.position.set(current.ball.x, current.ball.y + 5);
+          current.ballShadow.scale.set(1);
+          current.ballShadow.alpha = 0.42;
         }
         if ((current.eventType === "pass" || current.eventType === "cross") && current.receiverPlayerId && current.ballProgress >= 0.9 && !reducedMotion) {
           const receiver = current.players.find((player) => player.id === current.receiverPlayerId);
