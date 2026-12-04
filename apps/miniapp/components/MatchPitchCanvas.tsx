@@ -39,6 +39,9 @@ type PlayerActor = {
   targetX: number;
   targetY: number;
   targetRotation: number;
+  velocityX: number;
+  velocityY: number;
+  sprintFactor: number;
   aerialHeight: number;
   aerialElapsed: number;
   poseType: "idle" | "receive" | "dribble" | "shoot" | "header" | "claim" | "punch" | "tackle" | "contact" | "stumble" | "recover" | "dive";
@@ -186,6 +189,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     player.targetX = player.baseX;
     player.targetY = player.baseY;
     player.targetRotation = 0;
+    player.sprintFactor = 1;
     player.aerialHeight = 0;
     player.aerialElapsed = 0;
     player.poseType = "idle";
@@ -329,6 +333,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
 
     if (isCounterTransition) {
       if (isAttacking) {
+        player.sprintFactor = player.role === "attacker" ? 1.42 : player.role === "midfielder" ? 1.24 : 1.08;
         // First seconds after regaining possession: stretch the pitch and attack forward space.
         if (player.role === "attacker" && !isCarrier) {
           const wideChannel = player.baseY < HEIGHT / 2 ? -1 : 1;
@@ -349,6 +354,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
           player.targetY = player.baseY + (ballLane - player.baseY) * (isWideDefender ? 0.1 : 0.04);
         }
       } else {
+        player.sprintFactor = player === pressingPlayer ? 1.32 : player.role === "defender" ? 1.22 : 1.14;
         // On losing possession, recover goal-side first; only the nearest player presses.
         if (player === pressingPlayer) {
           player.targetX = targetX - direction * 18;
@@ -418,6 +424,21 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     const travelY = player.targetY - player.baseY;
     if (Math.abs(player.targetRotation) < 0.01 && Math.hypot(travelX, travelY) > 22) {
       player.targetRotation = Math.atan2(travelX, -travelY);
+    }
+  }
+
+  // Defenders move as a connected unit: gently align their depth while preserving
+  // each player's lateral lane, so the back line does not look like isolated runners.
+  if (side !== 0) {
+    for (const home of [true, false]) {
+      const line = scene.players.filter((player) => player.home === home && player.role === "defender");
+      if (line.length > 1) {
+        const lineDepth = line.reduce((sum, player) => sum + player.targetX, 0) / line.length;
+        line.forEach((player) => {
+          player.targetX += (lineDepth - player.targetX) * 0.16;
+          player.targetY += (targetY - player.targetY) * 0.025;
+        });
+      }
     }
   }
 
@@ -616,7 +637,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const x = home ? point.x : WIDTH - point.x;
             const created = createPlayer(PIXI, home, index + 1, x, point.y, role);
             stage.addChild(created.root);
-            players.push({ id: player.id, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
+            players.push({ id: player.id, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, velocityX: 0, velocityY: 0, sprintFactor: 1, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
           });
         } else {
           HOME_FORMATION.forEach(([baseX, baseY], index) => {
@@ -624,7 +645,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const role: PlayerActor["role"] = index === 0 ? "keeper" : index <= 4 ? "defender" : index <= 7 ? "midfielder" : "attacker";
             const created = createPlayer(PIXI, home, index + 1, x, baseY, role);
             stage.addChild(created.root);
-            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
+            players.push({ id: `${home ? "home" : "away"}-fallback-${index + 1}`, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY, targetX: x, targetY: baseY, targetRotation: 0, velocityX: 0, velocityY: 0, sprintFactor: 1, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
           });
         }
       }
@@ -730,13 +751,38 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             + (tackleVectorY / tackleVectorLength) * (tackleLunge - contactRecoil + stumbleDrop * 0.35);
           const deltaX = visualTargetX - player.root.x;
           const deltaY = visualTargetY - player.root.y;
-          const movement = Math.min(1, Math.hypot(deltaX, deltaY) / 34);
-          player.root.x += deltaX * step;
+          const distance = Math.hypot(deltaX, deltaY);
+          const movement = Math.min(1, distance / 34);
+          const dt = Math.min(0.05, ticker.deltaMS / 1000);
+          const maxSpeed = (player.role === "keeper" ? 190 : player.role === "defender" ? 245 : player.role === "midfielder" ? 275 : 300) * player.sprintFactor;
+          const acceleration = 920 * player.sprintFactor;
+          if (reducedMotion) {
+            player.root.x = visualTargetX;
+            player.root.y = visualTargetY;
+            player.velocityX = 0;
+            player.velocityY = 0;
+          } else if (distance < Math.max(2, maxSpeed * dt)) {
+            player.root.x = visualTargetX;
+            player.root.y = visualTargetY;
+            player.velocityX = 0;
+            player.velocityY = 0;
+          } else {
+            const desiredVelocityX = (deltaX / distance) * maxSpeed;
+            const desiredVelocityY = (deltaY / distance) * maxSpeed;
+            const velocityDeltaX = desiredVelocityX - player.velocityX;
+            const velocityDeltaY = desiredVelocityY - player.velocityY;
+            const velocityDelta = Math.hypot(velocityDeltaX, velocityDeltaY);
+            const velocityStep = Math.min(1, (acceleration * dt) / Math.max(1, velocityDelta));
+            player.velocityX += velocityDeltaX * velocityStep;
+            player.velocityY += velocityDeltaY * velocityStep;
+            player.root.x += player.velocityX * dt;
+            player.root.y += player.velocityY * dt;
+          }
           const aerialProgress = player.aerialHeight > 0 && !reducedMotion
             ? Math.min(1, (player.aerialElapsed += ticker.deltaMS / 1000) / 0.72)
             : 1;
           const aerialLift = player.aerialHeight > 0 && !reducedMotion ? Math.sin(aerialProgress * Math.PI) * player.aerialHeight : 0;
-          player.root.y += (visualTargetY - aerialLift - player.root.y) * step;
+          if (!reducedMotion) player.root.y -= aerialLift * step;
           const diveLean = player.poseType === "dive" ? diveDirection * posePulse * 0.58 : 0;
           const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.62 : 0;
           const stumbleRebalance = player.poseType === "stumble" && poseProgress > 0.58 ? (poseProgress - 0.58) * -0.5 : 0;
