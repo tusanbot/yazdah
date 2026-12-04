@@ -54,6 +54,8 @@ type Scene = {
   eventType: string;
   celebration: Graphics;
   celebrationProgress: number;
+  impact: Graphics;
+  impactProgress: number;
 };
 
 const WIDTH = 900;
@@ -431,6 +433,18 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
       ball.position.set(WIDTH / 2, HEIGHT / 2);
       stage.addChild(ball);
 
+      const impact = new PIXI.Graphics();
+      impact.circle(0, 0, 15).stroke({ color: 0xdff7ff, width: 4, alpha: 0.95 });
+      impact.circle(0, 0, 28).stroke({ color: 0x8de6bd, width: 2, alpha: 0.75 });
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (Math.PI * 2 * i) / 8;
+        impact.moveTo(Math.cos(angle) * 32, Math.sin(angle) * 32)
+          .lineTo(Math.cos(angle) * 45, Math.sin(angle) * 45)
+          .stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
+      }
+      impact.alpha = 0;
+      stage.addChild(impact);
+
       const celebration = new PIXI.Graphics();
       celebration.circle(0, 0, 34).stroke({ color: 0xffe28a, width: 5, alpha: 0.95 });
       celebration.circle(0, 0, 52).stroke({ color: 0xffffff, width: 2, alpha: 0.7 });
@@ -466,6 +480,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         eventType: latest.eventType,
         celebration,
         celebrationProgress: 1,
+        impact,
+        impactProgress: 1,
       };
       movePlayers(scene, latest.eventType, side, target.x, target.y, latest.eventPlayerId, latest.receiverPlayerId, latest.receiverX, latest.receiverY, latest.keeperPlayerId);
       players.forEach((player) => { player.highlight.visible = Boolean(latest.eventPlayerId && player.id === latest.eventPlayerId); });
@@ -509,10 +525,16 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         const pulse = current.eventType === "goal" ? 0.11 : 0.035;
         current.ball.scale.set(1 + Math.sin(elapsed * (current.eventType === "goal" ? 12 : 7)) * pulse);
         if (current.celebrationProgress < 1) {
-          current.celebrationProgress = Math.min(1, current.celebrationProgress + ticker.deltaMS / 1350);
-          current.celebration.alpha = 1 - current.celebrationProgress;
-          const spread = 0.65 + current.celebrationProgress * 1.55;
-          current.celebration.scale.set(spread);
+          current.celebrationProgress = Math.min(1, current.celebrationProgress + ticker.deltaMS / 1650);
+          const progress = current.celebrationProgress;
+          current.celebration.alpha = (1 - progress) * (0.92 + Math.sin(elapsed * 18) * 0.08);
+          current.celebration.scale.set(0.55 + progress * 1.9);
+        }
+        if (current.impactProgress < 1) {
+          current.impactProgress = Math.min(1, current.impactProgress + ticker.deltaMS / 620);
+          const progress = current.impactProgress;
+          current.impact.alpha = (1 - progress) * 0.9;
+          current.impact.scale.set(0.55 + progress * 1.35);
         }
       });
     }).catch(() => {
@@ -548,6 +570,15 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.eventType = eventType;
     scene.celebration.alpha = 0;
     scene.celebrationProgress = 1;
+    scene.impact.alpha = 0;
+    scene.impactProgress = 1;
+    const isImpactEvent = ["save", "shot_block", "header_save", "keeper_claim", "keeper_punch", "rebound", "header", "shot"].includes(eventType);
+    if (isImpactEvent && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      scene.impact.position.set(target.x, target.y);
+      scene.impact.scale.set(0.55);
+      scene.impact.alpha = 0.9;
+      scene.impactProgress = 0;
+    }
     if (eventType === "goal") {
       scene.celebration.position.set(side > 0 ? WIDTH - 70 : 70, target.y);
       scene.celebration.scale.set(0.65);
