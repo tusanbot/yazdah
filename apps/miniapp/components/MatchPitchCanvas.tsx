@@ -160,8 +160,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
   const isShot = type === "shot" || type === "save" || type === "goal" || isHeader || isKeeperAerialReaction;
   const isCross = type === "cross";
   const isRecovery = type === "recover";
-  const isGroundDuel = type === "ground_duel" || type === "pass_interception" || type === "shot_block" || type === "second_ball";
-  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "pass" || type === "pass_interception" || type === "second_ball" || isCross;
+  const isGroundDuel = type === "ground_duel" || type === "pass_interception" || type === "shot_block" || type === "second_ball" || type === "rebound" || type === "save" || type === "keeper_punch";
+  const isProgression = isRecovery || type === "attack" || type === "carry" || type === "dribble" || type === "pass" || type === "pass_interception" || type === "second_ball" || type === "rebound" || type === "save" || type === "keeper_punch" || isCross;
   const defending = scene.players.filter((player) => side !== 0 && ((player.home && side < 0) || (!player.home && side > 0)));
   const pressingPlayers = defending
     .filter((player) => player.role !== "keeper")
@@ -187,7 +187,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     const isCarrier = Boolean(eventPlayerId && player.id === eventPlayerId);
     if ((type === "pass" || type === "cross") && receiverPlayerId && player.id === receiverPlayerId) {
       player.poseType = "receive";
-    } else if (isCarrier && (type === "carry" || type === "attack")) {
+    } else if (isCarrier && (type === "carry" || type === "dribble" || type === "attack")) {
       player.poseType = "dribble";
     } else if (isGroundDuel && (isCarrier || player === pressingPlayer)) {
       player.poseType = "tackle";
@@ -229,7 +229,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       } else if (isCarrier) {
         player.targetX = targetX - direction * (isHeader ? 28 : type === "shot" ? 5 : 15);
         player.targetY = ballLane;
-      } else if (type === "carry" && player.role === "attacker") {
+      } else if ((type === "carry" || type === "dribble") && player.role === "attacker") {
         // One forward attacks the space behind the defence while the other stays available for a return pass.
         player.targetX += direction * (laneOffset > 0 ? 58 : 26);
       }
@@ -573,8 +573,16 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const posePulse = poseActive ? Math.sin(poseProgress * Math.PI) : 0;
           const diveDirection = player.targetY < HEIGHT / 2 ? -1 : 1;
           const diveReach = player.poseType === "dive" ? posePulse : 0;
-          const visualTargetX = player.targetX + (player.poseType === "dive" ? (player.home ? 1 : -1) * diveReach * 17 : 0);
-          const visualTargetY = player.targetY + (player.poseType === "dive" ? diveDirection * diveReach * 8 : 0);
+          const tackleVectorX = player.targetX - player.baseX;
+          const tackleVectorY = player.targetY - player.baseY;
+          const tackleVectorLength = Math.max(1, Math.hypot(tackleVectorX, tackleVectorY));
+          const tackleLunge = player.poseType === "tackle" ? posePulse * 12 : 0;
+          const visualTargetX = player.targetX
+            + (player.poseType === "dive" ? (player.home ? 1 : -1) * diveReach * 17 : 0)
+            + (tackleVectorX / tackleVectorLength) * tackleLunge;
+          const visualTargetY = player.targetY
+            + (player.poseType === "dive" ? diveDirection * diveReach * 8 : 0)
+            + (tackleVectorY / tackleVectorLength) * tackleLunge;
           const deltaX = visualTargetX - player.root.x;
           const deltaY = visualTargetY - player.root.y;
           const movement = Math.min(1, Math.hypot(deltaX, deltaY) / 34);
@@ -599,8 +607,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const diveSquash = player.poseType === "dive" ? posePulse : 0;
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           player.root.scale.set(
-            (1 + aerialLift / 180) * (1 + diveSquash * 0.72),
-            (1 + aerialLift / 180) * (1 - diveSquash * 0.58 - receiveCrouch * 0.14),
+            (1 + aerialLift / 180) * (1 + diveSquash * 0.72 + tackleReach * 0.12),
+            (1 + aerialLift / 180) * (1 - diveSquash * 0.58 - receiveCrouch * 0.14 - tackleReach * 0.1),
           );
           player.shadow.y = 10 + aerialLift;
           player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
@@ -632,12 +640,21 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             current.ball.y += (receiver.root.y + 13 + touchPulse - current.ball.y) * (0.12 + settle * 0.22);
           }
         }
-        if (current.eventType === "carry" && current.eventPlayerId && current.ballProgress >= 0.72) {
+        if ((current.eventType === "carry" || current.eventType === "dribble") && current.eventPlayerId && current.ballProgress >= 0.72) {
           const carrier = current.players.find((player) => player.id === current.eventPlayerId);
           if (carrier) {
-            const touch = Math.sin(elapsed * 12) * 5;
-            current.ball.x += (carrier.root.x + (carrier.home ? 15 : -15) - current.ball.x) * 0.16;
-            current.ball.y += (carrier.root.y + 13 + touch - current.ball.y) * 0.16;
+            const travelX = carrier.targetX - carrier.baseX;
+            const travelY = carrier.targetY - carrier.baseY;
+            const travelLength = Math.max(1, Math.hypot(travelX, travelY));
+            const directionX = travelX / travelLength;
+            const directionY = travelY / travelLength;
+            const touchPhase = Math.sin(elapsed * 12);
+            const forwardTouch = 18 + Math.max(0, touchPhase) * 9;
+            const lateralTouch = Math.cos(elapsed * 6) * 3.2;
+            const targetBallX = carrier.root.x + directionX * forwardTouch - directionY * lateralTouch;
+            const targetBallY = carrier.root.y + 13 + directionY * forwardTouch + directionX * lateralTouch;
+            current.ball.x += (targetBallX - current.ball.x) * 0.22;
+            current.ball.y += (targetBallY - current.ball.y) * 0.22;
           }
         }
         const crowdExcitement = current.eventType === "goal" ? 0.2 : ["shot", "save", "header", "header_save", "cross", "shot_block", "keeper_punch"].includes(current.eventType) ? 0.11 : 0;
@@ -697,7 +714,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
     scene.celebrationProgress = 1;
     scene.impact.alpha = 0;
     scene.impactProgress = 1;
-    const isImpactEvent = ["save", "shot_block", "header_save", "keeper_claim", "keeper_punch", "rebound", "header", "shot"].includes(eventType);
+    const isImpactEvent = ["save", "shot_block", "header_save", "keeper_claim", "keeper_punch", "rebound", "header", "shot", "ground_duel", "pass_interception", "second_ball"].includes(eventType);
     if (isImpactEvent && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       scene.impact.position.set(target.x, target.y);
       scene.impact.scale.set(0.55);
