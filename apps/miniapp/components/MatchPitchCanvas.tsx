@@ -41,7 +41,7 @@ type PlayerActor = {
   targetRotation: number;
   aerialHeight: number;
   aerialElapsed: number;
-  poseType: "idle" | "receive" | "dribble" | "shoot" | "tackle" | "contact" | "stumble" | "recover" | "dive";
+  poseType: "idle" | "receive" | "dribble" | "shoot" | "header" | "claim" | "punch" | "tackle" | "contact" | "stumble" | "recover" | "dive";
   poseElapsed: number;
 };
 
@@ -192,6 +192,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       player.poseType = "dribble";
     } else if (isCarrier && type === "shot") {
       player.poseType = "shoot";
+    } else if (isCarrier && (type === "header" || type === "header_goal" || type === "header_clearance")) {
+      player.poseType = "header";
     } else if (isGroundDuel && isCarrier && (type === "pass_interception" || type === "shot_block")) {
       // These event types identify a disrupted carrier; show a brief stumble without changing match state.
       player.poseType = "stumble";
@@ -292,7 +294,12 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         if (isShot && !isKeeperAerialReaction && type !== "goal" && (!keeperPlayerId || isTargetKeeper)) {
           player.poseType = "dive";
         }
-        if (isKeeperAerialReaction && isTargetKeeper) player.aerialHeight = isKeeperClaim ? 22 : 18;
+        if (isKeeperAerialReaction && isTargetKeeper) {
+          player.aerialHeight = isKeeperClaim ? 22 : 18;
+          if (isKeeperClaim) player.poseType = "claim";
+          else if (isKeeperPunch) player.poseType = "punch";
+          else if (type === "header_save") player.poseType = "dive";
+        }
         player.targetY = Math.max(205, Math.min(301, ballLane));
         // Step off the line to attack an aerial delivery, otherwise hold the goal line.
         player.targetX = isCross
@@ -607,7 +614,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         current.players.forEach((player) => {
           const poseActive = !reducedMotion && player.poseType !== "idle";
           if (poseActive) player.poseElapsed += ticker.deltaMS / 1000;
-          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "shoot" ? 0.52 : player.poseType === "receive" ? 0.56 : player.poseType === "contact" ? 0.7 : player.poseType === "stumble" ? 0.96 : player.poseType === "recover" ? 0.58 : 0.46;
+          const poseDuration = player.poseType === "dive" ? 0.72 : player.poseType === "claim" ? 0.68 : player.poseType === "punch" ? 0.54 : player.poseType === "header" ? 0.62 : player.poseType === "shoot" ? 0.52 : player.poseType === "receive" ? 0.56 : player.poseType === "contact" ? 0.7 : player.poseType === "stumble" ? 0.96 : player.poseType === "recover" ? 0.58 : 0.46;
           const poseProgress = poseActive ? Math.min(1, player.poseElapsed / poseDuration) : 1;
           const posePulse = poseActive ? Math.sin(poseProgress * Math.PI) : 0;
           const diveDirection = player.targetY < HEIGHT / 2 ? -1 : 1;
@@ -645,6 +652,9 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const receiveBrace = player.poseType === "receive" ? posePulse * 0.42 : 0;
           const shootFollowThrough = player.poseType === "shoot" ? posePulse : 0;
           const diveArmReach = player.poseType === "dive" ? diveReach * 0.92 : 0;
+          const claimReach = player.poseType === "claim" ? posePulse : 0;
+          const punchReach = player.poseType === "punch" ? posePulse : 0;
+          const headerReach = player.poseType === "header" ? posePulse : 0;
           const tackleReach = player.poseType === "tackle" ? posePulse * 0.62 : 0;
           const contactBrace = player.poseType === "contact" ? posePulse * 0.58 : 0;
           const stumbleBrace = player.poseType === "stumble" ? posePulse * 0.85 : 0;
@@ -653,16 +663,17 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const recoveryArmDrive = player.poseType === "recover" ? recoveryReach * 0.55 : 0;
           player.leftLeg.rotation += (stride + tackleReach * 0.55 + shootFollowThrough * 0.72 - contactBrace * 0.3 - stumbleBrace * 0.38 - player.leftLeg.rotation) * Math.min(1, step * 2.4);
           player.rightLeg.rotation += (-stride - tackleReach * 0.3 - shootFollowThrough * 0.34 + contactBrace * 0.3 + stumbleBrace * 0.38 - player.rightLeg.rotation) * Math.min(1, step * 2.4);
-          player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - contactBrace - stumbleArmSpread - recoveryArmDrive - diveArmReach - player.leftArm.rotation) * Math.min(1, step * 2.1);
-          player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 + contactBrace + stumbleArmSpread + recoveryArmDrive + diveArmReach - player.rightArm.rotation) * Math.min(1, step * 2.1);
+          player.leftArm.rotation += (-stride * 0.72 - receiveBrace - tackleReach - recoveryReach - contactBrace - stumbleArmSpread - recoveryArmDrive - diveArmReach - claimReach * 0.95 - punchReach * 0.25 - headerReach * 0.5 - player.leftArm.rotation) * Math.min(1, step * 2.1);
+          player.rightArm.rotation += (stride * 0.72 + receiveBrace + tackleReach * 0.6 + contactBrace + stumbleArmSpread + recoveryArmDrive + diveArmReach + claimReach * 0.95 + punchReach * 0.9 + headerReach * 0.5 - player.rightArm.rotation) * Math.min(1, step * 2.1);
           const idleSway = !poseActive && !reducedMotion ? Math.sin(elapsed * 2.4 + player.baseX * 0.03 + player.baseY * 0.02) * 0.012 : 0;
           const diveSquash = player.poseType === "dive" ? posePulse : 0;
           const shotFollowThroughSquash = player.poseType === "shoot" ? shootFollowThrough : 0;
+          const aerialAction = Math.max(claimReach, punchReach, headerReach);
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           const stumbleSquash = player.poseType === "stumble" ? stumbleBrace : 0;
           player.root.scale.set(
-            (1 + aerialLift / 180) * (1 + idleSway + diveSquash * 0.72 + shotFollowThroughSquash * 0.16 + tackleReach * 0.12 + contactBrace * 0.1 + stumbleSquash * 0.16),
-            (1 + aerialLift / 180) * (1 - idleSway + idleSway * 0.35 - diveSquash * 0.58 - shotFollowThroughSquash * 0.12 - receiveCrouch * 0.14 - tackleReach * 0.1 - contactBrace * 0.07 - stumbleSquash * 0.32),
+            (1 + aerialLift / 180) * (1 + idleSway + diveSquash * 0.72 + shotFollowThroughSquash * 0.16 + aerialAction * 0.12 + tackleReach * 0.12 + contactBrace * 0.1 + stumbleSquash * 0.16),
+            (1 + aerialLift / 180) * (1 - idleSway + idleSway * 0.35 - diveSquash * 0.58 - shotFollowThroughSquash * 0.12 - aerialAction * 0.08 - receiveCrouch * 0.14 - tackleReach * 0.1 - contactBrace * 0.07 - stumbleSquash * 0.32),
           );
           player.shadow.y = 10 + aerialLift;
           player.shadow.scale.set(Math.max(0.45, 1 - aerialLift / 75), 1);
@@ -693,6 +704,14 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           current.ballShadow.position.set(current.ball.x, current.ball.y + 5);
           current.ballShadow.scale.set(1);
           current.ballShadow.alpha = 0.42;
+        }
+        if (current.eventType === "keeper_claim" && current.keeperPlayerId && current.ballProgress >= 0.88 && !reducedMotion) {
+          const keeper = current.players.find((player) => player.id === current.keeperPlayerId);
+          if (keeper) {
+            current.ball.x += (keeper.root.x + (keeper.home ? 9 : -9) - current.ball.x) * 0.24;
+            current.ball.y += (keeper.root.y - 2 - current.ball.y) * 0.24;
+            current.ball.scale.set(0.82);
+          }
         }
         if ((current.eventType === "pass" || current.eventType === "cross") && current.receiverPlayerId && current.ballProgress >= 0.9 && !reducedMotion) {
           const receiver = current.players.find((player) => player.id === current.receiverPlayerId);
