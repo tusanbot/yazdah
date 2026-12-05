@@ -801,7 +801,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.62 : 0;
           const stumbleRebalance = player.poseType === "stumble" && poseProgress > 0.58 ? (poseProgress - 0.58) * -0.5 : 0;
           const recoveryLean = player.poseType === "recover" ? -posePulse * 0.16 : 0;
-          player.visual.rotation += ((player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean) - player.root.rotation) * Math.min(1, step * 1.8);
+          player.visual.rotation += ((player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean) - player.visual.rotation) * Math.min(1, step * 1.8);
           // Alternating leg swing follows actual player displacement; idle players keep a natural stance.
           const poseStrideBoost = player.poseType === "dribble" ? 1.55 : player.poseType === "tackle" ? 1.2 : 1;
           const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58) * poseStrideBoost;
