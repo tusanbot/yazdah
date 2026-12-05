@@ -27,6 +27,7 @@ type Props = {
 type PlayerActor = {
   id: string;
   root: Container;
+  visual: Container;
   highlight: Graphics;
   shadow: Graphics;
   leftLeg: Container;
@@ -214,7 +215,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       player.poseType = "receive";
     } else if (isCarrier && (type === "carry" || type === "dribble" || type === "attack")) {
       player.poseType = "dribble";
-        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
+        player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, targetY);
     } else if (isCarrier && type === "shot") {
       player.poseType = "shoot";
     } else if (isCarrier && (type === "header" || type === "header_goal" || type === "header_clearance")) {
@@ -285,7 +286,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       } else if (isCarrier) {
         player.targetX = targetX - direction * (isHeader ? 28 : type === "shot" ? 5 : 15);
         player.targetY = ballLane;
-        player.targetRotation = getFacingRotation(player.baseX, player.baseY, player.targetX, player.targetY);
+        player.targetRotation = getFacingRotation(player.root.x, player.root.y, player.targetX, player.targetY);
       } else if ((type === "carry" || type === "dribble") && player.role === "attacker") {
         // One forward attacks the space behind the defence while the other stays available for a return pass.
         player.targetX += direction * (laneOffset > 0 ? 58 : 26);
@@ -306,30 +307,30 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         if (isGroundDuel) {
           player.targetX = targetX - direction * 16;
           player.targetY = ballLane + (player.baseY < ballLane ? -7 : 7);
-          player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
+          player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, targetY);
         } else {
         // The closest opponent attacks the ball carrier immediately after possession changes.
         player.targetX = targetX - direction * (isRecovery ? 8 : 24);
-        player.targetY = ballLane + (player.baseY < ballLane ? -12 : 12);
-        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
+        player.targetY = ballLane + (player.baseY < ballLane ? -18 : 18);
+        player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, targetY);
         }
       } else if (player === coverPlayer && isProgression) {
         // The second defender screens the central passing lane while the first player presses.
-        player.targetX = targetX - direction * 38;
-        player.targetY = ballLane + (player.baseY < ballLane ? -34 : 34);
-        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, ballLane);
+        player.targetX = targetX - direction * 62;
+        player.targetY = ballLane + (player.baseY < ballLane ? -58 : 58);
+        player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, ballLane);
       } else if (player === balancePlayer && isProgression) {
         // The third defender balances the far side instead of joining the same press lane.
-        player.targetX = targetX - direction * 54;
-        player.targetY = ballLane + (player.baseY < ballLane ? 66 : -66);
-        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, ballLane);
+        player.targetX = targetX - direction * 104;
+        player.targetY = ballLane + (player.baseY < ballLane ? 104 : -104);
+        player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, ballLane);
       } else {
         player.targetY += (HEIGHT / 2 - player.targetY) * compacting * 0.08;
       }
       if (isGroundDuel && isCarrier) {
         player.targetX = targetX - direction * 8;
         player.targetY = ballLane;
-        player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
+        player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, targetY);
       }
     }
 
@@ -339,7 +340,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
       const lateralShift = Math.max(-24, Math.min(24, (ballLane - player.baseY) * 0.14));
       player.targetX = player.root.x + direction * lineShift;
       player.targetY = player.root.y + lateralShift;
-      player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
+      player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, targetY);
     }
 
     if (isCounterTransition) {
@@ -370,7 +371,7 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
         if (player === pressingPlayer) {
           player.targetX = targetX - direction * 18;
           player.targetY = ballLane + (player.baseY < ballLane ? -10 : 10);
-          player.targetRotation = getFacingRotation(player.baseX, player.baseY, targetX, targetY);
+          player.targetRotation = getFacingRotation(player.root.x, player.root.y, targetX, targetY);
         } else if (player === coverPlayer) {
           player.targetX = player.baseX - direction * 22;
           player.targetY = HEIGHT / 2 + (player.baseY - HEIGHT / 2) * 0.48;
@@ -431,8 +432,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     player.targetX = Math.max(38, Math.min(WIDTH - 38, player.targetX));
     player.targetY = Math.max(45, Math.min(HEIGHT - 45, player.targetY));
     // Face the direction of travel unless a duel or goalkeeper action already set a deliberate pose.
-    const travelX = player.targetX - player.baseX;
-    const travelY = player.targetY - player.baseY;
+    const travelX = player.targetX - player.root.x;
+    const travelY = player.targetY - player.root.y;
     if (Math.abs(player.targetRotation) < 0.01 && Math.hypot(travelX, travelY) > 22) {
       player.targetRotation = Math.atan2(travelX, -travelY);
     }
@@ -517,7 +518,9 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   const rightArmShape = new PIXI.Graphics();
   rightArmShape.moveTo(0, 0).lineTo(5, 8).stroke({ color, width: 3.4, cap: "round" });
   rightArm.addChild(rightArmShape);
-  root.addChild(leftLeg, rightLeg, leftArm, rightArm, body);
+  const visual = new PIXI.Container();
+  visual.addChild(leftLeg, rightLeg, leftArm, rightArm, body);
+  root.addChild(visual);
 
   const numberText = new PIXI.Text({
     text: String(number),
@@ -527,7 +530,7 @@ function createPlayer(PIXI: typeof import("pixi.js"), home: boolean, number: num
   numberText.position.set(0, 1);
   root.addChild(numberText);
   root.position.set(x, y);
-  return { root, highlight, shadow, leftLeg, rightLeg, leftArm, rightArm };
+  return { root, visual, highlight, shadow, leftLeg, rightLeg, leftArm, rightArm };
 }
 
 export default function MatchPitchCanvas({ homeName, awayName, eventIndex, eventType, eventTeamName, eventTeamSide, eventPlayerId, receiverPlayerId, keeperPlayerId, receiverX, receiverY, lineups, eventX, eventY, ballPath, minute }: Props) {
@@ -648,7 +651,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             const x = home ? point.x : WIDTH - point.x;
             const created = createPlayer(PIXI, home, index + 1, x, point.y, role);
             stage.addChild(created.root);
-            players.push({ id: player.id, root: created.root, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, velocityX: 0, velocityY: 0, sprintFactor: 1, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
+            players.push({ id: player.id, root: created.root, visual: created.visual, highlight: created.highlight, shadow: created.shadow, leftLeg: created.leftLeg, rightLeg: created.rightLeg, leftArm: created.leftArm, rightArm: created.rightArm, home, role, baseX: x, baseY: point.y, targetX: x, targetY: point.y, targetRotation: 0, velocityX: 0, velocityY: 0, sprintFactor: 1, aerialHeight: 0, aerialElapsed: 0, poseType: "idle", poseElapsed: 0 });
           });
         } else {
           HOME_FORMATION.forEach(([baseX, baseY], index) => {
@@ -798,7 +801,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.62 : 0;
           const stumbleRebalance = player.poseType === "stumble" && poseProgress > 0.58 ? (poseProgress - 0.58) * -0.5 : 0;
           const recoveryLean = player.poseType === "recover" ? -posePulse * 0.16 : 0;
-          player.root.rotation += ((player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean) - player.root.rotation) * Math.min(1, step * 1.8);
+          player.visual.rotation += ((player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean) - player.root.rotation) * Math.min(1, step * 1.8);
           // Alternating leg swing follows actual player displacement; idle players keep a natural stance.
           const poseStrideBoost = player.poseType === "dribble" ? 1.55 : player.poseType === "tackle" ? 1.2 : 1;
           const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58) * poseStrideBoost;
@@ -824,7 +827,7 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
           const aerialAction = Math.max(claimReach, punchReach, headerReach);
           const receiveCrouch = player.poseType === "receive" ? posePulse : 0;
           const stumbleSquash = player.poseType === "stumble" ? stumbleBrace : 0;
-          player.root.scale.set(
+          player.visual.scale.set(
             (1 + aerialLift / 180) * (1 + idleSway + diveSquash * 0.72 + shotFollowThroughSquash * 0.16 + aerialAction * 0.12 + tackleReach * 0.12 + contactBrace * 0.1 + stumbleSquash * 0.16),
             (1 + aerialLift / 180) * (1 - idleSway + idleSway * 0.35 - diveSquash * 0.58 - shotFollowThroughSquash * 0.12 - aerialAction * 0.08 - receiveCrouch * 0.14 - tackleReach * 0.1 - contactBrace * 0.07 - stumbleSquash * 0.32),
           );
@@ -881,8 +884,8 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
         if (["recover", "attack", "carry", "dribble"].includes(current.eventType) && current.eventPlayerId) {
           const carrier = current.players.find((player) => player.id === current.eventPlayerId);
           if (carrier) {
-            const travelX = carrier.targetX - carrier.baseX;
-            const travelY = carrier.targetY - carrier.baseY;
+            const travelX = carrier.targetX - carrier.root.x;
+            const travelY = carrier.targetY - carrier.root.y;
             const travelLength = Math.max(1, Math.hypot(travelX, travelY));
             const directionX = travelX / travelLength;
             const directionY = travelY / travelLength;
