@@ -140,6 +140,14 @@ function getEventSide(teamName: string | undefined, homeName: string, awayName: 
   return 0;
 }
 
+function normalizeAngle(angle: number) {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+function approachAngle(current: number, target: number, amount: number) {
+  return current + normalizeAngle(target - current) * Math.max(0, Math.min(1, amount));
+}
+
 function getFacingRotation(fromX: number, fromY: number, toX: number, toY: number) {
   // Player sprites face upward at rotation 0; add 90° so their chest points along travel.
   return Math.atan2(toY - fromY, toX - fromX) + Math.PI / 2;
@@ -198,7 +206,8 @@ function movePlayers(scene: Scene, type: string, side: number, targetX: number, 
     // original formation here made every event pull all players backwards first.
     player.targetX = player.root.x;
     player.targetY = player.root.y;
-    player.targetRotation = 0;
+    // Preserve the current facing between events; only moving/action players request a new heading.
+    player.targetRotation = player.visual.rotation;
     player.sprintFactor = 1;
     player.aerialHeight = 0;
     player.aerialElapsed = 0;
@@ -780,28 +789,42 @@ export default function MatchPitchCanvas({ homeName, awayName, eventIndex, event
             player.root.y = movementTargetY;
             player.velocityX = 0;
             player.velocityY = 0;
-          } else if (distance < Math.max(2, maxSpeed * dt)) {
+          } else if (distance < 1.5 && Math.hypot(player.velocityX, player.velocityY) < 8) {
             player.root.x = visualTargetX;
             player.root.y = visualTargetY;
             player.velocityX = 0;
             player.velocityY = 0;
           } else {
-            const desiredVelocityX = (deltaX / distance) * maxSpeed;
-            const desiredVelocityY = (deltaY / distance) * maxSpeed;
+            // Brake according to stopping distance, then cap the final displacement.
+            // This prevents overshoot/reversal jitter when event targets change rapidly.
+            const brakingSpeed = Math.sqrt(Math.max(0, 2 * acceleration * distance));
+            const desiredSpeed = Math.min(maxSpeed, brakingSpeed);
+            const desiredVelocityX = distance > 0.001 ? (deltaX / distance) * desiredSpeed : 0;
+            const desiredVelocityY = distance > 0.001 ? (deltaY / distance) * desiredSpeed : 0;
             const velocityDeltaX = desiredVelocityX - player.velocityX;
             const velocityDeltaY = desiredVelocityY - player.velocityY;
             const velocityDelta = Math.hypot(velocityDeltaX, velocityDeltaY);
             const velocityStep = Math.min(1, (acceleration * dt) / Math.max(1, velocityDelta));
             player.velocityX += velocityDeltaX * velocityStep;
             player.velocityY += velocityDeltaY * velocityStep;
-            player.root.x += player.velocityX * dt;
-            player.root.y += player.velocityY * dt;
+            const stepX = player.velocityX * dt;
+            const stepY = player.velocityY * dt;
+            const stepLength = Math.hypot(stepX, stepY);
+            if (stepLength >= distance && distance > 0) {
+              player.root.x = visualTargetX;
+              player.root.y = movementTargetY;
+              player.velocityX = 0;
+              player.velocityY = 0;
+            } else {
+              player.root.x += stepX;
+              player.root.y += stepY;
+            }
           }
           const diveLean = player.poseType === "dive" ? diveDirection * posePulse * 0.58 : 0;
           const stumbleLean = player.poseType === "stumble" ? Math.sin(poseProgress * Math.PI) * (player.targetX >= player.baseX ? 1 : -1) * 0.62 : 0;
           const stumbleRebalance = player.poseType === "stumble" && poseProgress > 0.58 ? (poseProgress - 0.58) * -0.5 : 0;
           const recoveryLean = player.poseType === "recover" ? -posePulse * 0.16 : 0;
-          player.visual.rotation += ((player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean) - player.visual.rotation) * Math.min(1, step * 1.8);
+          player.visual.rotation = approachAngle(player.visual.rotation, player.targetRotation + diveLean + stumbleLean + stumbleRebalance + recoveryLean, Math.min(1, step * 1.8));
           // Alternating leg swing follows actual player displacement; idle players keep a natural stance.
           const poseStrideBoost = player.poseType === "dribble" ? 1.55 : player.poseType === "tackle" ? 1.2 : 1;
           const stride = reducedMotion ? 0 : Math.sin(elapsed * (player.role === "keeper" ? 11 : 17) + (player.home ? 0 : Math.PI)) * movement * (player.role === "keeper" ? 0.28 : 0.58) * poseStrideBoost;
